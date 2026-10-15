@@ -4,7 +4,7 @@
     "description": "Eslint rules for mocha.",
     "type": "module",
     "engines": {
-        "node": ">=22.0.0"
+        "node": "^22.13.0 || >=24.0.0"
     },
     "exports": "./target/build/source/plugin.js",
     "dependencies": {
