@@ -7,11 +7,15 @@ function extractSourceTextByRange(sourceCode: Readonly<SourceCode>, start: numbe
     return sourceCode.text.slice(start, end).trim();
 }
 
+function isArrowToken(token: Readonly<{ value: string }>): boolean {
+    return token.value === '=>';
+}
+
 function getTriviaBetweenArrowAndBody(
     sourceCode: Readonly<SourceCode>,
     fn: Readonly<ArrowFunctionExpression>
 ): string {
-    const arrow = sourceCode.getTokenBefore(fn.body, (token) => token.value === '=>')!;
+    const arrow = sourceCode.getTokenBefore(fn.body, isArrowToken)!;
     const tokenAfterArrow = sourceCode.getTokenAfter(arrow)!;
     return sourceCode.text.slice(arrow.range[1], tokenAfterArrow.range[0]);
 }
@@ -22,7 +26,7 @@ function formatFunctionHead(
     fn: Readonly<ArrowFunctionExpression>,
     includeTriviaAfterArrow = true
 ): string {
-    const arrow = sourceCode.getTokenBefore(fn.body, (token) => token.value === '=>');
+    const arrow = sourceCode.getTokenBefore(fn.body, isArrowToken);
     const beforeArrowToken = sourceCode.getTokenBefore(arrow!);
     let firstToken = sourceCode.getFirstToken(fn);
 
