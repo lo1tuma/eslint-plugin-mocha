@@ -7,7 +7,9 @@ function extractSourceTextByRange(sourceCode: Readonly<SourceCode>, start: numbe
     return sourceCode.text.slice(start, end).trim();
 }
 
-function isArrowToken(token: { readonly value: string; }): boolean {
+type TokenWithValue = { readonly value: string; };
+
+function isArrowToken(token: TokenWithValue): boolean {
     return token.value === '=>';
 }
 
