@@ -36,6 +36,21 @@ ruleTester.run('no-mocha-arrows', noMochaArrowsRule, {
             errors
         },
         {
+            code: 'it(() => (assert(something, false)))',
+            output: 'it(function() { return assert(something, false); })',
+            errors
+        },
+        {
+            code: 'it("resolves", () => (\n  Promise.resolve(1)\n));',
+            output: 'it("resolves", function() { return Promise.resolve(1); });',
+            errors
+        },
+        {
+            code: 'it("x", () => ({ a: 1 }));',
+            output: 'it("x", function() { return { a: 1 }; });',
+            errors
+        },
+        {
             code: 'it(done => assert(something, false))',
             output: 'it(function(done) { return assert(something, false); })',
             errors
