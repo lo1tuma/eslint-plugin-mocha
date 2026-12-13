@@ -5,13 +5,17 @@ import { findReturnStatement } from '../ast/return-statement.ts';
 import { prepareReturnEdit } from './mocha-return-suggestion.ts';
 import { isLiteralOrUndefinedReturn } from './mocha-return-rule.ts';
 
+function isAwaitableExpression(expression: { readonly type: string; } | null | undefined): boolean {
+    return expression?.type === 'CallExpression' || expression?.type === 'AwaitExpression';
+}
+
 function suggestAwaitingResult(
     context: Readonly<Rule.RuleContext>,
     callback: Readonly<AnyFunction>,
     statement: Readonly<ReturnStatement> | null
 ): NonNullable<Rule.ReportDescriptor['suggest']> {
     const expression = statement === null ? callback.body : statement.argument;
-    if (expression?.type !== 'CallExpression' && expression?.type !== 'AwaitExpression') {
+    if (!isAwaitableExpression(expression)) {
         return [];
     }
 

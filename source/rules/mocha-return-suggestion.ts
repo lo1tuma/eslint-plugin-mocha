@@ -1,11 +1,27 @@
 import { isArrowToken } from '@eslint-community/eslint-utils';
-import type { Rule, SourceCode } from 'eslint';
+import type { AST, Rule, SourceCode } from 'eslint';
 import { expectNodeRange } from '../ast/node-location.ts';
 import type { AnyFunction, ReturnStatement } from '../ast/node-types.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 
 type ReturnEdit = Readonly<Rule.Fix>;
 type Completion = 'await' | 'callback';
+
+function dropReturnToken(source: Readonly<SourceCode>, keyword: Readonly<AST.Token>): ReturnEdit | null {
+    if (source.getTokenAfter(keyword)?.value === '(') {
+        return null;
+    }
+    const [ start, end ] = keyword.range;
+    const spaces = /^[ \t]*/u.exec(source.text.slice(end))?.[0] ?? '';
+    return { range: [ start, end + spaces.length ], text: '' };
+}
+
+function shouldAddAwait(
+    completion: Completion,
+    expression: { readonly type: string; } | null | undefined
+): boolean {
+    return completion === 'await' && expression?.type !== 'AwaitExpression';
+}
 
 function replaceFinalReturn(
     sourceCode: Readonly<SourceCode>,
@@ -17,18 +33,9 @@ function replaceFinalReturn(
         return null;
     }
 
-    if (completion === 'await' && statement.argument?.type !== 'AwaitExpression') {
-        return { range: keyword.range, text: 'await' };
-    }
-
-    const firstArgument = sourceCode.getTokenAfter(keyword);
-    if (firstArgument?.value === '(') {
-        return null;
-    }
-
-    const [ start, end ] = keyword.range;
-    const spaces = /^[ \t]*/u.exec(sourceCode.text.slice(end))?.[0] ?? '';
-    return { range: [ start, end + spaces.length ], text: '' };
+    return shouldAddAwait(completion, statement.argument)
+        ? { range: keyword.range, text: 'await' }
+        : dropReturnToken(sourceCode, keyword);
 }
 
 function expandArrowBody(
@@ -37,19 +44,15 @@ function expandArrowBody(
     completion: Completion
 ): ReturnEdit | null {
     const arrow = sourceCode.getTokenBefore(asRuleNode(callback.body), { filter: isArrowToken });
-    if (arrow === null) {
-        return null;
-    }
-
-    const first = sourceCode.getTokenAfter(arrow);
-    if (first === null) {
+    const first = arrow === null ? null : sourceCode.getTokenAfter(arrow);
+    if (arrow === null || first === null) {
         return null;
     }
 
     const [ , end ] = expectNodeRange(callback);
     const body = sourceCode.text.slice(first.range[0], end);
     const trivia = sourceCode.text.slice(arrow.range[1], first.range[0]);
-    const prefix = completion === 'await' && callback.body.type !== 'AwaitExpression' ? 'await ' : '';
+    const prefix = shouldAddAwait(completion, callback.body) ? 'await ' : '';
     return {
         range: [ arrow.range[1], end ],
         text: ` {${trivia === '' ? ' ' : trivia}${prefix}${body}; }`
@@ -62,10 +65,7 @@ export function prepareReturnEdit(
     statement: Readonly<ReturnStatement> | null,
     completion: Completion
 ): ReturnEdit | null {
-    if (
-        Object.hasOwn(callback, 'returnType') &&
-        Object.getOwnPropertyDescriptor(callback, 'returnType')?.value !== undefined
-    ) {
+    if (Object.getOwnPropertyDescriptor(callback, 'returnType')?.value !== undefined) {
         return null;
     }
 
