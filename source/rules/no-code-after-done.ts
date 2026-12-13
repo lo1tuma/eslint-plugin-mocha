@@ -30,11 +30,15 @@ function singleStatement(block: Readonly<BlockStatement['body']>): Rule.Node | n
     return only !== undefined && block.length === 1 ? asRuleNode(only) : null;
 }
 
+function getSingleBranchStatement(branch: Readonly<TraversableNode>): Rule.Node | null {
+    return branch.type === 'BlockStatement' ? singleStatement(branch.body) : null;
+}
+
 function readErrorBranch(branch: Readonly<Rule.Node> | null): ErrorBranch | null {
     if (branch?.type !== 'IfStatement' || branch.alternate !== null || branch.test.type !== 'Identifier') {
         return null;
     }
-    const completion = branch.consequent.type === 'BlockStatement' ? singleStatement(branch.consequent.body) : null;
+    const completion = getSingleBranchStatement(branch.consequent);
     return completion === null ? null : { node: branch, error: branch.test.name, completion };
 }
 
@@ -74,6 +78,15 @@ function passesBranchError(source: Readonly<SourceCode>, branch: Readonly<ErrorB
     return binding === findVariable(source.getScope(node), error);
 }
 
+function matchesErrorBranch(
+    source: Readonly<SourceCode>,
+    branch: Readonly<ErrorBranch>,
+    callback: Readonly<Rule.Node>,
+    name: string
+): boolean {
+    return passesBranchError(source, branch) && isBoundCallbackCall(source, branch.completion, callback, name);
+}
+
 function followsErrorBranch(
     source: Readonly<SourceCode>,
     parameter: Rule.Node,
@@ -90,8 +103,7 @@ function followsErrorBranch(
     if (branch === null) {
         return null;
     }
-    const passesError = passesBranchError(source, branch);
-    return passesError && isBoundCallbackCall(source, branch.completion, callback, parameter.name) ? branch : null;
+    return matchesErrorBranch(source, branch, callback, parameter.name) ? branch : null;
 }
 
 function suggestReturningAfterError(
