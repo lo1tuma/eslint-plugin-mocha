@@ -4,6 +4,8 @@
 
 💼 This rule is enabled in the ✅ `recommended` [config](https://github.com/lo1tuma/eslint-plugin-mocha#configs).
 
+💡 This rule is manually fixable by [editor suggestions](https://eslint.org/docs/latest/use/core-concepts#rule-suggestions).
+
 <!-- end auto-generated rule header -->
 
 Mocha supports asynchronous tests and hooks in three distinct ways:
@@ -44,3 +46,7 @@ it('loads data', async function () {
 ## Further Reading
 
 - [Asynchronous code](https://mochajs.org/#asynchronous-code)
+
+## Editor suggestion
+
+When the completion mechanism is clear, the editor can remove an unused callback parameter or remove an unnecessary `async` keyword.
