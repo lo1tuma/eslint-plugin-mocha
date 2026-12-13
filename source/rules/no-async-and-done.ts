@@ -1,10 +1,10 @@
-import { findVariable } from '@eslint-community/eslint-utils';
 import type { Rule, Scope, SourceCode } from 'eslint';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
 import { type AnyFunction, isFunction } from '../ast/node-types.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 import { type TraversableNode, visitChildNodes, visitWithoutNestedFunctions } from '../ast/visit-child-nodes.ts';
 import { getIdentifierCallbackParameter, hasCallbackParameter } from '../mocha/callback-parameter.ts';
+import { getLastOrThrow } from '../list.ts';
 import { removeAsyncKeyword } from './async-keyword.ts';
 
 type Suggestions = NonNullable<Rule.ReportDescriptor['suggest']>;
@@ -44,12 +44,8 @@ function suggestPromiseMode(
         return [];
     }
 
-    const before = source.getTokenBefore(parameter);
-    const after = source.getTokenAfter(parameter);
-    if (before === null || after === null) {
-        return [];
-    }
-
+    const before = getLastOrThrow(source.getTokensBefore(parameter, 1));
+    const after = getLastOrThrow(source.getTokensAfter(parameter, 1));
     return [ {
         messageId: 'keepPromiseMode',
         fix(fixer) {
@@ -113,11 +109,12 @@ function suggestCompletionMode(context: Readonly<Rule.RuleContext>, node: Readon
     }
 
     const { sourceCode } = context;
-    const variable = findVariable(sourceCode.getScope(asRuleNode(node)), callback.name);
-    if (variable === null) {
-        return [];
-    }
-
+    const declarations = sourceCode.getDeclaredVariables(asRuleNode(node));
+    const variable = getLastOrThrow(declarations.filter(function (candidate) {
+        return candidate.identifiers.some(function (identifier) {
+            return Object.is(identifier, callback);
+        });
+    }));
     return variable.references.length === 0
         ? suggestPromiseMode(sourceCode, node, asRuleNode(callback))
         : suggestCallbackMode(sourceCode, node, variable);
