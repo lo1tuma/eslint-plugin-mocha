@@ -3,12 +3,19 @@ import { createMochaVisitors } from '../ast/mocha-visitors.ts';
 import { expectNodeRange } from '../ast/node-location.ts';
 import { type AnyFunction, isFunction } from '../ast/node-types.ts';
 import { type TraversableNode, visitChildNodes } from '../ast/visit-child-nodes.ts';
+import { getLastOrThrow } from '../list.ts';
+
+function requiresAsync(node: Readonly<TraversableNode>): boolean {
+    return node.type === 'AwaitExpression' ||
+        node.type === 'ForOfStatement' && node.await ||
+        node.type === 'VariableDeclaration' && node.kind === 'await using';
+}
 
 function containsDirectAwait(
     sourceCode: Readonly<SourceCode>,
     node: Readonly<AnyFunction['body'] | TraversableNode>
 ): boolean {
-    if (node.type === 'AwaitExpression') {
+    if (requiresAsync(node)) {
         return true;
     }
 
@@ -38,13 +45,14 @@ function fixAsyncFunction(
     fixer: Rule.RuleFixer,
     fn: Readonly<AnyFunction>
 ): Readonly<Rule.Fix | null> {
-    if (!containsDirectAwait(sourceCode, fn.body)) {
-        const asyncPrefixLength = 'async '.length;
-        const [ start ] = expectNodeRange(fn);
-
-        return fixer.removeRange([ start, start + asyncPrefixLength ]);
+    if (containsDirectAwait(sourceCode, fn.body)) {
+        return null;
     }
-    return null;
+
+    const firstTokens = sourceCode.getFirstTokens(fn, { count: 2, includeComments: true });
+    const afterAsync = getLastOrThrow(firstTokens);
+
+    return fixer.removeRange([ expectNodeRange(fn)[0], expectNodeRange(afterAsync)[0] ]);
 }
 
 export const noAsyncSuiteRule: Readonly<Rule.RuleModule> = {
