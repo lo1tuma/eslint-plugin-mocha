@@ -1,36 +1,14 @@
 import type { Rule, SourceCode } from 'eslint';
 import { createMochaVisitors, type VisitorContext } from '../ast/mocha-visitors.ts';
 import { expectNodeRange } from '../ast/node-location.ts';
-import { expectCallExpression, expectMemberExpression, type MemberExpression } from '../ast/node-types.ts';
-import { asRuleNode } from '../ast/rule-node.ts';
-
-type ImmutableCallNode<T> = { readonly [Key in keyof T]: T[Key]; };
-type ExclusiveCallNode = ImmutableCallNode<
-    Extract<Rule.Node, { readonly type: 'CallExpression'; }> & {
-        readonly callee: MemberExpression;
-    }
->;
+import { expectCallExpression, isMemberExpression, type MemberExpression } from '../ast/node-types.ts';
 
 function fixExclusiveTest(
     fixer: Rule.RuleFixer,
     sourceCode: Readonly<SourceCode>,
-    node: Readonly<ExclusiveCallNode>
-): Readonly<Rule.Fix | null> {
-    const range = expectNodeRange(node.callee);
-
-    return fixer.replaceTextRange(range, sourceCode.getText(node.callee.object));
-}
-
-function getExclusivePropertyNode(
-    node: Readonly<ExclusiveCallNode>
-): Readonly<MemberExpression['property']> {
-    return node.callee.property;
-}
-
-function createExclusiveTestReportDescriptor(
-    exclusivePropertyNode: Readonly<MemberExpression['property']>
-): Rule.ReportDescriptor & { readonly messageId: 'unexpectedExclusiveTest'; } {
-    return { node: exclusivePropertyNode, messageId: 'unexpectedExclusiveTest' };
+    callee: Readonly<MemberExpression>
+): Readonly<Rule.Fix> {
+    return fixer.replaceTextRange(expectNodeRange(callee), sourceCode.getText(callee.object));
 }
 
 export const noExclusiveTestsRule: Readonly<Rule.RuleModule> = {
@@ -57,18 +35,19 @@ export const noExclusiveTestsRule: Readonly<Rule.RuleModule> = {
                 return;
             }
 
-            const exclusiveCall = expectCallExpression(visitorContext.node);
-            const exclusiveNode: Readonly<ExclusiveCallNode> = {
-                ...exclusiveCall,
-                callee: expectMemberExpression(asRuleNode(exclusiveCall.callee))
-            };
-            const exclusivePropertyNode = getExclusivePropertyNode(exclusiveNode);
+            const { callee } = expectCallExpression(visitorContext.node);
+            if (!isMemberExpression(callee)) {
+                context.report({ node: callee, messageId: 'unexpectedExclusiveTest' });
+                return;
+            }
+
             context.report({
-                ...createExclusiveTestReportDescriptor(exclusivePropertyNode),
+                node: callee.property,
+                messageId: 'unexpectedExclusiveTest',
                 suggest: [ {
                     messageId: 'removeExclusiveModifier',
                     fix(fixer) {
-                        return fixExclusiveTest(fixer, sourceCode, exclusiveNode);
+                        return fixExclusiveTest(fixer, sourceCode, callee);
                     }
                 } ]
             });
