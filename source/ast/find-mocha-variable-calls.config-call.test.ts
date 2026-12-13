@@ -172,6 +172,19 @@ suite('findMochaVariableCalls() config calls', function () {
         assert.strictEqual(getCall(calls, 0).nameDetails.modifier, 'exclusive');
     });
 
+    test('does not resolve a custom registration method as a chained configuration call', function () {
+        const calls = findCalls('it("example", function () {}).timeout(1000).custom();', [ {
+            path: [ 'it', 'custom' ],
+            normalizedPath: [ 'it()', 'custom()' ],
+            interface: 'BDD',
+            type: 'testCase',
+            config: null,
+            modifier: null
+        } ]);
+
+        assert.deepStrictEqual(calls, []);
+    });
+
     test('preserves the full base path for nested config call references', function () {
         const calls = findCalls(
             'foo.bar().timeout();',
