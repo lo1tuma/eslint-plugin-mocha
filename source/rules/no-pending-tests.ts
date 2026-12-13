@@ -2,7 +2,6 @@ import { findVariable } from '@eslint-community/eslint-utils';
 import type { Rule, Scope, SourceCode } from 'eslint';
 import type { Comment as EstreeComment } from 'estree';
 import { createMochaVisitors, type VisitorContext } from '../ast/mocha-visitors.ts';
-import { expectNodeRange } from '../ast/node-location.ts';
 import {
     type AnyFunction,
     expectCallExpression,
@@ -16,6 +15,7 @@ import {
 } from '../ast/node-types.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 import { type TraversableNode, visitChildNodes } from '../ast/visit-child-nodes.ts';
+import { removeMochaModifier } from './remove-mocha-modifier.ts';
 import { getRuleOption, type InferSchemaOption } from '../rule-options.ts';
 
 const optionSchema = {
@@ -90,27 +90,16 @@ function isThisSkipCall(node: Readonly<CallExpression>): boolean {
     return isThisSkipMemberExpression(node.callee);
 }
 
-function fixPendingMemberExpression(
-    fixer: Rule.RuleFixer,
-    sourceCode: Readonly<SourceCode>,
-    callee: Readonly<PendingMemberCallee>
-): Readonly<Rule.Fix> {
-    const { object } = callee;
-    const range = expectNodeRange(callee);
-
-    return fixer.replaceTextRange(range, sourceCode.getText(object));
-}
-
 function fixPendingTest(
     fixer: Rule.RuleFixer,
     sourceCode: Readonly<SourceCode>,
     node: Readonly<RemovablePendingCallExpression>
-): Readonly<Rule.Fix> {
+): Rule.Fix | Rule.Fix[] | null {
     if (isIdentifier(node.callee)) {
         return fixer.replaceText(node.callee, node.callee.name.slice(1));
     }
 
-    return fixPendingMemberExpression(fixer, sourceCode, expectMemberExpression(asRuleNode(node.callee)));
+    return removeMochaModifier(sourceCode, fixer, expectMemberExpression(asRuleNode(node.callee)));
 }
 
 function hasKnownLocation(
