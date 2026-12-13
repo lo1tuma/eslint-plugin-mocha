@@ -74,6 +74,7 @@ export const noNestedTestsRule: Readonly<Rule.RuleModule> = {
             if (hooksNesting > 0) {
                 report(node, 'hookNestedInHook');
             }
+            registrations.push(node);
             hooksNesting += 1;
         }
 
