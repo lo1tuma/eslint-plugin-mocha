@@ -212,7 +212,11 @@ ruleTester.run('consistent-structure', consistentStructureRule, {
                 column: 50,
                 line: 1,
                 endLine: 1,
-                endColumn: 71
+                endColumn: 71,
+                suggestions: [ {
+                    desc: 'Reorder Mocha declarations.',
+                    output: 'describe(function() { before(function() {});\nbeforeEach(function() {}); });'
+                } ]
             } ],
             name: 'reports before hook after beforeEach hook'
         },
@@ -290,7 +294,11 @@ ruleTester.run('consistent-structure', consistentStructureRule, {
             errors: [ {
                 message: 'Unexpected Mocha `setup()` hook after `teardown()` hook.',
                 column: 45,
-                line: 1
+                line: 1,
+                suggestions: [ {
+                    desc: 'Reorder Mocha declarations.',
+                    output: 'suite(function() { setup(function() {});\nteardown(function() {}); });'
+                } ]
             } ]
         }),
         {

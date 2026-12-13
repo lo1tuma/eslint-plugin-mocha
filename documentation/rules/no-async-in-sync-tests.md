@@ -4,6 +4,8 @@
 
 💼 This rule is enabled in the ✅ `recommended` [config](https://github.com/lo1tuma/eslint-plugin-mocha#configs).
 
+💡 This rule is manually fixable by [editor suggestions](https://eslint.org/docs/latest/use/core-concepts#rule-suggestions).
+
 <!-- end auto-generated rule header -->
 
 Mocha only waits for asynchronous work when a test or hook uses one of Mocha's async entry points: a `done` callback, an `async` function, or a returned promise.
@@ -88,6 +90,10 @@ it('schedules work explicitly', function (done) {
     setTimeout(done, 0);
 });
 ```
+
+## Editor suggestion
+
+The editor can add `return` to an eligible final promise expression so Mocha waits for its result.
 
 ## When Not To Use It
 

@@ -1,5 +1,103 @@
-import type { Rule } from 'eslint';
+import type { Rule, SourceCode } from 'eslint';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
+import { asRuleNode } from '../ast/rule-node.ts';
+import type { TraversableNode } from '../ast/visit-child-nodes.ts';
+import { type AnyFunction, expectCallExpression, getParentNode, isFunction, type Program } from '../ast/node-types.ts';
+import { getLastOrThrow } from '../list.ts';
+import { builtinNames } from '../mocha/descriptors.ts';
+import { getMochaStatement, getStatementWithComments } from './mocha-structure-suggestion.ts';
+
+type RootHook = {
+    readonly node: Rule.Node;
+    readonly name: string;
+};
+
+function hasOnlyExpressions(body: readonly { readonly type: string; }[]): boolean {
+    return body.every(function (member) {
+        return member.type === 'ExpressionStatement';
+    });
+}
+
+function isParameterlessFunction(node: Readonly<TraversableNode> | undefined): node is AnyFunction {
+    return node !== undefined && isFunction(node) && node.params.length === 0;
+}
+
+function getSuiteBody(suite: Readonly<Rule.Node>): Rule.Node | null {
+    const callback = expectCallExpression(suite).arguments.at(-1);
+    if (
+        !isParameterlessFunction(callback) ||
+        callback.body.type !== 'BlockStatement'
+    ) {
+        return null;
+    }
+
+    return hasOnlyExpressions(callback.body.body) ? asRuleNode(callback.body) : null;
+}
+
+function isBuiltinRootHook(hook: Readonly<RootHook>): boolean {
+    return builtinNames.some(function (entry) {
+        return entry.type === 'hook' && hook.name === `${entry.path[0]}()`;
+    });
+}
+
+function collectRootStatements(
+    program: Readonly<Program>,
+    hooks: readonly RootHook[],
+    suite: Readonly<Rule.Node>
+): readonly Rule.Node[] {
+    const statements = hooks.filter(isBuiltinRootHook).map(function (hook) {
+        return getParentNode(hook.node);
+    });
+    const first = statements[0];
+    const start = program.body.findIndex(function (member) {
+        return Object.is(member, first);
+    });
+    if (
+        start === -1 || statements.length !== hooks.length ||
+        !Object.is(program.body[start + statements.length], getMochaStatement(suite))
+    ) {
+        return [];
+    }
+
+    const contiguous = statements.every(function (statement, index) {
+        return Object.is(program.body[start + index], statement);
+    });
+    return contiguous ? statements : [];
+}
+
+function suggestScopingRootHooks(
+    sourceCode: Readonly<SourceCode>,
+    program: Readonly<Program>,
+    hooks: readonly RootHook[],
+    suite: Readonly<Rule.Node>
+): NonNullable<Rule.ReportDescriptor['suggest']> {
+    const body = getSuiteBody(suite);
+    const statements = collectRootStatements(program, hooks, suite);
+    if (body === null || statements.length === 0) {
+        return [];
+    }
+
+    const opening = getLastOrThrow(sourceCode.getFirstTokens(body, 1));
+    const ranges = statements.map(function (statement) {
+        return getStatementWithComments(sourceCode, statement);
+    });
+    const text = ranges
+        .map(function (range) {
+            return sourceCode.text.slice(...range);
+        })
+        .join('\n');
+    return [ {
+        messageId: 'scopeRootHooks',
+        fix(fixer) {
+            return [
+                ...ranges.map(function (range) {
+                    return fixer.removeRange(range);
+                }),
+                fixer.insertTextAfter(opening, `\n${text}\n`)
+            ];
+        }
+    } ];
+}
 
 export const noRootHooksRule: Readonly<Rule.RuleModule> = {
     meta: {
@@ -9,34 +107,50 @@ export const noRootHooksRule: Readonly<Rule.RuleModule> = {
             recommended: false,
             url: 'https://github.com/lo1tuma/eslint-plugin-mocha/blob/main/documentation/rules/no-root-hooks.md'
         },
+        hasSuggestions: true,
         schema: [],
         messages: {
-            unexpectedRootHook: 'Unexpected use of Mocha `{{name}}` hook outside of a test suite'
+            unexpectedRootHook: 'Unexpected use of Mocha `{{name}}` hook outside of a test suite',
+            scopeRootHooks: 'Scope these hooks to this file’s suite.'
         },
         languages: [ 'js/js' ]
     },
     create(context) {
-        let testSuites = 0;
+        let suiteDepth = 0;
+        const rootHooks: RootHook[] = [];
+        const rootSuites: Rule.Node[] = [];
+        let rootTests = false;
 
         return createMochaVisitors(context, {
-            hook(visitorContext) {
-                if (testSuites === 0) {
-                    const { node } = visitorContext;
-
-                    context.report({
-                        node,
-                        messageId: 'unexpectedRootHook',
-                        data: { name: visitorContext.name }
-                    });
+            hook({ node, name }) {
+                if (suiteDepth === 0) {
+                    rootHooks.push({ node, name });
                 }
             },
-
-            suite() {
-                testSuites += 1;
+            testCase() {
+                rootTests = rootTests || suiteDepth === 0;
             },
-
+            suite({ node }) {
+                if (suiteDepth === 0) {
+                    rootSuites.push(node);
+                }
+                suiteDepth += 1;
+            },
             'suite:exit'() {
-                testSuites -= 1;
+                suiteDepth -= 1;
+            },
+            'Program:exit'(program) {
+                const suggestions = rootTests || rootSuites.length !== 1 ?
+                    [] :
+                    suggestScopingRootHooks(context.sourceCode, program, rootHooks, getLastOrThrow(rootSuites));
+                for (const [ index, hook ] of rootHooks.entries()) {
+                    context.report({
+                        node: hook.node,
+                        messageId: 'unexpectedRootHook',
+                        data: { name: hook.name },
+                        suggest: index === 0 ? suggestions : []
+                    });
+                }
             }
         });
     }

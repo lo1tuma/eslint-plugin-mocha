@@ -3,6 +3,7 @@ import type { Except } from 'type-fest';
 import { createMochaVisitors, type VisitorContext } from '../ast/mocha-visitors.ts';
 import { getLastOrThrow } from '../list.ts';
 import { getRuleOption } from '../rule-options.ts';
+import { createHookInlining } from './inline-mocha-hooks.ts';
 import {
     allowMochaCallOptionSchema,
     defaultAllowMochaCallOption,
@@ -32,6 +33,7 @@ export const noHooksForSingleChildRule: Readonly<Rule.RuleModule> = {
             recommended: false,
             url: 'https://github.com/lo1tuma/eslint-plugin-mocha/blob/main/documentation/rules/no-hooks-for-single-child.md'
         },
+        hasSuggestions: true,
         schema: [ allowMochaCallOptionSchema ],
         defaultOptions: [ defaultAllowMochaCallOption ],
         messages: {
@@ -42,6 +44,7 @@ export const noHooksForSingleChildRule: Readonly<Rule.RuleModule> = {
     create(context) {
         const { allow } = getRuleOption<ResolvedAllowMochaCallOption>(context);
         const allowedHooks = new Set(allow.map(normalizeMochaCallName));
+        const inlining = createHookInlining(context, allowedHooks, true);
         let layers: Layer[] = [];
 
         function increaseTestCount(): void {
@@ -67,7 +70,8 @@ export const noHooksForSingleChildRule: Readonly<Rule.RuleModule> = {
                             context.report({
                                 node: hookNode.node,
                                 messageId: 'unexpectedHookForSingleChild',
-                                data: { name: hookNode.name }
+                                data: { name: hookNode.name },
+                                suggest: inlining.suggest(hookNode.node)
                             });
                         });
                 }
@@ -76,6 +80,7 @@ export const noHooksForSingleChildRule: Readonly<Rule.RuleModule> = {
         }
 
         return createMochaVisitors(context, {
+            suiteCallback: inlining.trackSuite,
             suite(visitorContext) {
                 increaseTestCount();
                 layers.push(newSuiteLayer(visitorContext.node));

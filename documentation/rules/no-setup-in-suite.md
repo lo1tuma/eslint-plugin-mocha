@@ -4,6 +4,8 @@
 
 🚫 This rule is _disabled_ in the ✅ `recommended` [config](https://github.com/lo1tuma/eslint-plugin-mocha#configs).
 
+💡 This rule is manually fixable by [editor suggestions](https://eslint.org/docs/latest/use/core-concepts#rule-suggestions).
+
 <!-- end auto-generated rule header -->
 
 Setup for test cases in mocha should be done in `before`, `beforeEach`, or `it` blocks. Unfortunately there is nothing stopping you from doing setup directly inside a suite block.
@@ -118,3 +120,7 @@ describe('something', function () {
     it('should work', function () {});
 });
 ```
+
+## Editor suggestion
+
+For a suite of direct tests, the editor can move an eligible setup statement or fixture initializer into each test that owns it. This moves the work from suite registration to test execution.

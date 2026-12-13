@@ -1,6 +1,85 @@
 import type { Rule } from 'eslint';
+import {
+    type AnyFunction,
+    type BlockStatement,
+    getParentNode,
+    isBlockStatement,
+    isCallExpression,
+    isIdentifier
+} from '../ast/node-types.ts';
+import { asRuleNode } from '../ast/rule-node.ts';
+import type { TraversableNode } from '../ast/visit-child-nodes.ts';
 import { collectCodeAfterCallbackHandlingNodes } from '../callback-handling-paths.ts';
+import { getLastOrThrow } from '../list.ts';
 import { createTrackedCallbackVisitors, type TrackedCallbackFunction } from './callback-tracking.ts';
+
+function getPrecedingStatement(node: Rule.Node, body: Pick<BlockStatement, 'body'>): Rule.Node | null {
+    const parent = getParentNode(node);
+    if (Object.is(parent, body)) {
+        const index = body.body.findIndex(function (member) {
+            return Object.is(member, node);
+        });
+        const preceding = body.body[index - 1];
+        return preceding === undefined ? null : asRuleNode(preceding);
+    }
+
+    return getPrecedingStatement(parent, body);
+}
+
+type CompletionCall = Extract<TraversableNode, { readonly type: 'CallExpression'; }>;
+
+function passesErrorToCallback(call: Readonly<CompletionCall>, callbackName: string, errorName: string): boolean {
+    const { callee, arguments: args } = call;
+    if (!isIdentifier(callee) || callee.name !== callbackName || args.length !== 1) {
+        return false;
+    }
+    const error = getLastOrThrow(args);
+    return isIdentifier(error) && error.name === errorName;
+}
+
+function readCompletionStatement(
+    branch: Readonly<TraversableNode>,
+    callbackName: string,
+    errorName: string
+): Rule.Node | null {
+    if (!isBlockStatement(branch) || branch.body.length !== 1) {
+        return null;
+    }
+    const statement = getLastOrThrow(branch.body);
+    if (statement.type !== 'ExpressionStatement' || !isCallExpression(statement.expression)) {
+        return null;
+    }
+    return passesErrorToCallback(statement.expression, callbackName, errorName) ? asRuleNode(statement) : null;
+}
+
+function findErrorCompletion(callback: Readonly<AnyFunction>, name: string, later: Rule.Node): Rule.Node | null {
+    if (!isBlockStatement(callback.body)) {
+        return null;
+    }
+    const branch = getPrecedingStatement(later, callback.body);
+    if (branch?.type !== 'IfStatement' || branch.alternate !== null || !isIdentifier(branch.test)) {
+        return null;
+    }
+    return readCompletionStatement(branch.consequent, name, branch.test.name);
+}
+
+function suggestReturningAfterError(
+    tracked: Readonly<TrackedCallbackFunction>,
+    node: Rule.Node
+): NonNullable<Rule.ReportDescriptor['suggest']> {
+    const { callbackName, functionNode } = tracked;
+    const completion = callbackName === undefined ? null : findErrorCompletion(functionNode, callbackName, node);
+    if (completion === null) {
+        return [];
+    }
+
+    return [ {
+        messageId: 'returnAfterReportingError',
+        fix(fixer) {
+            return fixer.insertTextAfter(completion, '\nreturn;');
+        }
+    } ];
+}
 
 function reportCodeAfterDone(
     context: Readonly<Rule.RuleContext>,
@@ -16,7 +95,8 @@ function reportCodeAfterDone(
     for (const node of reportedNodes) {
         context.report({
             node,
-            messageId: 'unexpectedCodeAfterDone'
+            messageId: 'unexpectedCodeAfterDone',
+            suggest: node === reportedNodes[0] ? suggestReturningAfterError(trackedFunction, node) : []
         });
     }
 }
@@ -29,8 +109,10 @@ export const noCodeAfterDoneRule: Readonly<Rule.RuleModule> = {
             recommended: true,
             url: 'https://github.com/lo1tuma/eslint-plugin-mocha/blob/main/documentation/rules/no-code-after-done.md'
         },
+        hasSuggestions: true,
         schema: [],
         messages: {
+            returnAfterReportingError: 'Return after reporting the error.',
             unexpectedCodeAfterDone: 'Do not execute code after calling the Mocha callback'
         },
         languages: [ 'js/js' ]

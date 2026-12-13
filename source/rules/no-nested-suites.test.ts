@@ -58,7 +58,11 @@ ruleTester.run('no-nested-suites', noNestedSuitesRule, {
                     line: 1,
                     column: 28,
                     endLine: 1,
-                    endColumn: 69
+                    endColumn: 69,
+                    suggestions: [ {
+                        desc: 'Move suite to the top level and keep its full title.',
+                        output: 'describe("", function () {  });\ndescribe(" ", function () { describe(); });'
+                    } ]
                 },
                 {
                     message: 'Unexpected suite nested within another suite.',

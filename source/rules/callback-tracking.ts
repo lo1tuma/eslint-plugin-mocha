@@ -1,6 +1,6 @@
 import type { Rule } from 'eslint';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
-import { isFunction } from '../ast/node-types.ts';
+import { type AnyFunction, isFunction } from '../ast/node-types.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 import type { CallbackHandlingOperation } from '../callback-handling-state.ts';
 import { hasUnhandledReturnPath } from '../done-callback-paths.ts';
@@ -13,6 +13,7 @@ import {
 
 type TrackedCallbackFunctionBase = {
     readonly callbackBinding: TrackedBinding;
+    readonly functionNode: Readonly<AnyFunction>;
     readonly codePath: Readonly<Rule.CodePath>;
     readonly currentSegments: ReadonlySet<Rule.CodePathSegment>;
     readonly operationsBySegmentId: ReadonlyMap<string, readonly CallbackHandlingOperation[]>;
@@ -97,6 +98,7 @@ function createTrackedCallbackFunction(
     if (callbackParameter !== undefined) {
         return {
             callbackBinding: getTrackedBinding(sourceCode, callbackParameter),
+            functionNode: node,
             callbackName: callbackParameter.name,
             callbackNode: asRuleNode(callbackParameter),
             codePath,
@@ -111,6 +113,7 @@ function createTrackedCallbackFunction(
 
     return {
         callbackBinding: inheritedCallbackBinding,
+        functionNode: node,
         callbackName: undefined,
         callbackNode: undefined,
         codePath,

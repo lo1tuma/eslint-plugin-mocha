@@ -7,6 +7,7 @@ import {
     visitMochaContextConfigCalls
 } from '../mocha/config-call.ts';
 import { getRuleOption, type InferSchemaOption } from '../rule-options.ts';
+import { suggestConfiguredBound, useConfiguredBound } from './mocha-config-suggestion.ts';
 import {
     disallowDisabledModeOptionSchema,
     disallowModeOptionSchema,
@@ -32,6 +33,7 @@ type TimeoutMessageId =
     | 'unexpectedTimeoutOutsideRange';
 type ReportMessageDetails = {
     readonly messageId: TimeoutMessageId;
+    readonly bound?: number;
     readonly data?: Readonly<Record<string, string>>;
 };
 
@@ -51,7 +53,11 @@ function reportUnexpectedTimeout(
     descriptor: Readonly<ReportMessageDetails>
 ): void {
     context.report({
-        ...descriptor,
+        messageId: descriptor.messageId,
+        data: descriptor.data,
+        suggest: descriptor.bound === undefined || isDisabledTimeoutValue(descriptor.bound)
+            ? []
+            : suggestConfiguredBound(context, node, descriptor.bound),
         node
     });
 }
@@ -70,6 +76,7 @@ function reportTimeoutAboveMax(
 ): void {
     reportUnexpectedTimeout(context, node, {
         messageId: 'unexpectedTimeoutAboveMax',
+        bound: maximumValue,
         data: {
             max: String(maximumValue),
             value: String(timeoutValue)
@@ -85,6 +92,7 @@ function reportTimeoutOutsideRange(
 ): void {
     reportUnexpectedTimeout(context, node, {
         messageId: 'unexpectedTimeoutOutsideRange',
+        bound: timeoutValue < option.min ? option.min : option.max,
         data: {
             max: String(option.max),
             min: String(option.min),
@@ -159,9 +167,11 @@ export const limitTimeoutRule: Readonly<Rule.RuleModule> = {
             recommended: false,
             url: 'https://github.com/lo1tuma/eslint-plugin-mocha/blob/main/documentation/rules/limit-timeout.md'
         },
+        hasSuggestions: true,
         schema: [ optionSchema ],
         defaultOptions: [ defaultOption ],
         messages: {
+            useConfiguredBound,
             unexpectedTimeout: 'Unexpected use of Mocha timeout configuration.',
             unexpectedDisabledTimeout: 'Unexpected disabled Mocha timeout.',
             unexpectedTimeoutAboveMax: 'Unexpected Mocha timeout value {{value}}. Maximum allowed is {{max}}.',

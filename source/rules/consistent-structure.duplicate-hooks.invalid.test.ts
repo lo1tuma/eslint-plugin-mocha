@@ -16,7 +16,11 @@ ruleTester.run('consistent-structure duplicate hooks invalid cases', consistentS
                 column: 46,
                 line: 1,
                 endLine: 1,
-                endColumn: 67
+                endColumn: 67,
+                suggestions: [ {
+                    desc: 'Combine consecutive hooks.',
+                    output: 'describe(function() { before(function() {\n{}\n{}\n});  });'
+                } ]
             } ],
             name: 'reports duplicate before hook'
         },
@@ -28,7 +32,11 @@ ruleTester.run('consistent-structure duplicate hooks invalid cases', consistentS
                 column: 45,
                 line: 1,
                 endLine: 1,
-                endColumn: 65
+                endColumn: 65,
+                suggestions: [ {
+                    desc: 'Combine consecutive hooks.',
+                    output: 'describe(function() { after(function() {\n{}\n{}\n});  });'
+                } ]
             } ],
             name: 'reports duplicate after hook'
         },
@@ -40,7 +48,11 @@ ruleTester.run('consistent-structure duplicate hooks invalid cases', consistentS
                 column: 50,
                 line: 1,
                 endLine: 1,
-                endColumn: 75
+                endColumn: 75,
+                suggestions: [ {
+                    desc: 'Combine consecutive hooks.',
+                    output: 'describe(function() { beforeEach(function() {\n{}\n{}\n});  });'
+                } ]
             } ],
             name: 'reports duplicate beforeEach hook'
         },
@@ -52,14 +64,23 @@ ruleTester.run('consistent-structure duplicate hooks invalid cases', consistentS
                 column: 49,
                 line: 1,
                 endLine: 1,
-                endColumn: 73
+                endColumn: 73,
+                suggestions: [ {
+                    desc: 'Combine consecutive hooks.',
+                    output: 'describe(function() { afterEach(function() {\n{}\n{}\n});  });'
+                } ]
             } ],
             name: 'reports duplicate afterEach hook'
         },
         withInterface('TDD', {
             code: 'setup(function() {}); setup(function() {});',
             options,
-            errors: [ { message: 'Unexpected use of duplicate Mocha `setup()` hook', column: 23, line: 1 } ]
+            errors: [ {
+                message: 'Unexpected use of duplicate Mocha `setup()` hook',
+                column: 23,
+                line: 1,
+                suggestions: [ { desc: 'Combine consecutive hooks.', output: 'setup(function() {\n{}\n{}\n}); ' } ]
+            } ]
         }),
         {
             code: [
@@ -78,7 +99,12 @@ ruleTester.run('consistent-structure duplicate hooks invalid cases', consistentS
                 column: 9,
                 line: 5,
                 endLine: 5,
-                endColumn: 30
+                endColumn: 30,
+                suggestions: [ {
+                    desc: 'Combine consecutive hooks.',
+                    output:
+                        'describe(function() {\n    before(function() {});\n    describe(function() {\n        before(function() {\n{}\n{}\n});\n        \n    });\n});'
+                } ]
             } ],
             name: 'reports duplicate hook inside child suite'
         },
@@ -144,7 +170,12 @@ ruleTester.run('consistent-structure duplicate hooks invalid cases', consistentS
                 column: 9,
                 line: 4,
                 endLine: 4,
-                endColumn: 30
+                endColumn: 30,
+                suggestions: [ {
+                    desc: 'Combine consecutive hooks.',
+                    output:
+                        'function createSuite() {\n    describe(function() {\n        before(function() {\n{}\n{}\n});\n        \n    });\n}\ncreateSuite();'
+                } ]
             } ],
             name: 'reports duplicate hook inside function-created suite'
         },

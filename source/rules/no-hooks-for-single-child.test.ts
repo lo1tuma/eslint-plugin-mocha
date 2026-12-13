@@ -230,7 +230,17 @@ ruleTester.run('no-hooks-for-single-child', noHooksForSingleChildRule, {
                 '});'
             ]
                 .join('\n'),
-            errors: [ { message: singleChildError('before()'), column: 5, line: 2, endLine: 2, endColumn: 26 } ]
+            errors: [ {
+                message: singleChildError('before()'),
+                column: 5,
+                line: 2,
+                endLine: 2,
+                endColumn: 26,
+                suggestions: [ {
+                    desc: 'Run suite setup and teardown in each test.',
+                    output: 'describe(function() {\n    \n    it(function() {\n\n});\n});'
+                } ]
+            } ]
         },
         {
             code: [
@@ -240,7 +250,17 @@ ruleTester.run('no-hooks-for-single-child', noHooksForSingleChildRule, {
                 '});'
             ]
                 .join('\n'),
-            errors: [ { message: singleChildError('before()'), column: 5, line: 3, endLine: 3, endColumn: 26 } ]
+            errors: [ {
+                message: singleChildError('before()'),
+                column: 5,
+                line: 3,
+                endLine: 3,
+                endColumn: 26,
+                suggestions: [ {
+                    desc: 'Run suite setup and teardown in each test.',
+                    output: 'describe(function() {\n    it(function() {\n\n});\n    \n});'
+                } ]
+            } ]
         },
         {
             code: [
@@ -250,7 +270,17 @@ ruleTester.run('no-hooks-for-single-child', noHooksForSingleChildRule, {
                 '});'
             ]
                 .join('\n'),
-            errors: [ { message: singleChildError('after()'), column: 5, line: 2, endLine: 2, endColumn: 25 } ]
+            errors: [ {
+                message: singleChildError('after()'),
+                column: 5,
+                line: 2,
+                endLine: 2,
+                endColumn: 25,
+                suggestions: [ {
+                    desc: 'Run suite setup and teardown in each test.',
+                    output: 'describe(function() {\n    \n    it(function() {\n\ntry {\n} finally {\n}\n});\n});'
+                } ]
+            } ]
         },
         {
             code: [
@@ -261,7 +291,17 @@ ruleTester.run('no-hooks-for-single-child', noHooksForSingleChildRule, {
             ]
                 .join('\n'),
             errors: [
-                { message: singleChildError('beforeEach()'), column: 5, line: 2, endLine: 2, endColumn: 30 }
+                {
+                    message: singleChildError('beforeEach()'),
+                    column: 5,
+                    line: 2,
+                    endLine: 2,
+                    endColumn: 30,
+                    suggestions: [ {
+                        desc: 'Inline setup and teardown in each test.',
+                        output: 'describe(function() {\n    \n    it(function() {\n\n});\n});'
+                    } ]
+                }
             ]
         },
         {
@@ -273,7 +313,17 @@ ruleTester.run('no-hooks-for-single-child', noHooksForSingleChildRule, {
             ]
                 .join('\n'),
             errors: [
-                { message: singleChildError('afterEach()'), column: 5, line: 2, endLine: 2, endColumn: 29 }
+                {
+                    message: singleChildError('afterEach()'),
+                    column: 5,
+                    line: 2,
+                    endLine: 2,
+                    endColumn: 29,
+                    suggestions: [ {
+                        desc: 'Inline setup and teardown in each test.',
+                        output: 'describe(function() {\n    \n    it(function() {\n\ntry {\n} finally {\n}\n});\n});'
+                    } ]
+                }
             ]
         },
         {
@@ -326,7 +376,18 @@ ruleTester.run('no-hooks-for-single-child', noHooksForSingleChildRule, {
                 '});'
             ]
                 .join('\n'),
-            errors: [ { message: singleChildError('before()'), column: 9, line: 5, endLine: 5, endColumn: 30 } ]
+            errors: [ {
+                message: singleChildError('before()'),
+                column: 9,
+                line: 5,
+                endLine: 5,
+                endColumn: 30,
+                suggestions: [ {
+                    desc: 'Run suite setup and teardown in each test.',
+                    output:
+                        'describe(function() {\n    before(function() {});\n    it(function() {});\n    describe(function() {\n        \n        it(function() {\n\n});\n    });\n});'
+                } ]
+            } ]
         },
         {
             code: [
@@ -337,7 +398,17 @@ ruleTester.run('no-hooks-for-single-child', noHooksForSingleChildRule, {
             ]
                 .join('\n'),
             options: [ { allow: [ 'before' ] } ],
-            errors: [ { message: singleChildError('after()'), column: 5, line: 2, endLine: 2, endColumn: 25 } ],
+            errors: [ {
+                message: singleChildError('after()'),
+                column: 5,
+                line: 2,
+                endLine: 2,
+                endColumn: 25,
+                suggestions: [ {
+                    desc: 'Run suite setup and teardown in each test.',
+                    output: 'describe(function() {\n    \n    it(function() {\n\ntry {\n} finally {\n}\n});\n});'
+                } ]
+            } ],
             name: 'reports disallowed hooks in single-child suites'
         },
         {

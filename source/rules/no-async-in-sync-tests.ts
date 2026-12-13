@@ -1,4 +1,11 @@
 import type { Rule, SourceCode } from 'eslint';
+import {
+    getParserServicesWithTypeInformation,
+    hasPromiseLikeType,
+    isKnownPromiseChain,
+    type ParserServicesWithTypeInformation,
+    promiseMethodNames
+} from '../ast/known-promise.ts';
 import { extractMemberExpressionPath, isConstantPath } from '../ast/member-expression.ts';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
 import { type AnyFunction, isFunction } from '../ast/node-types.ts';
@@ -6,7 +13,6 @@ import { asRuleNode } from '../ast/rule-node.ts';
 import { type TraversableNode, visitWithoutNestedFunctions } from '../ast/visit-child-nodes.ts';
 import { getFirstMeaningfulParameter, hasCallbackParameter } from '../mocha/callback-parameter.ts';
 import { stripCallExpressions } from '../mocha/name-details.ts';
-import { isRecord } from '../record.ts';
 import { getRuleOption, type InferSchemaOption } from '../rule-options.ts';
 
 type CallExpression = Extract<TraversableNode, { readonly type: 'CallExpression'; }>;
@@ -18,17 +24,7 @@ type UnexpectedAsyncOperation = {
     readonly node: TraversableNode;
 };
 
-type TypeCheckerLike = {
-    readonly getPromisedTypeOfPromise: (type: unknown) => unknown;
-};
-
-type ParserServicesWithTypeInformation = {
-    readonly getTypeAtLocation: (node: Readonly<Rule.Node>) => unknown;
-    readonly getPromisedTypeOfPromise: TypeCheckerLike['getPromisedTypeOfPromise'];
-};
-
 const errorCallbackNames = new Set([ 'err', 'error' ]);
-const promiseMethodNames = new Set([ 'then', 'catch', 'finally' ]);
 const knownScheduledAsyncMethods = new Set([
     'setImmediate',
     'setInterval',
@@ -64,7 +60,6 @@ type ResolvedOption = Option & { readonly allowedAsyncMethods: readonly string[]
 const defaultOption: ResolvedOption = { allowedAsyncMethods: [] };
 
 type ExtractedExpression = Readonly<TraversableNode> | undefined;
-const failedTypeLookup = Symbol('failed type lookup');
 
 function collectExpressions(
     sourceCode: Readonly<SourceCode>,
@@ -116,85 +111,6 @@ function collectReturnedExpressions(
     body: Readonly<AnyFunction['body']>
 ): readonly TraversableNode[] {
     return collectExpressions(sourceCode, body, getReturnedExpression);
-}
-
-function isGetTypeAtLocation(
-    value: unknown
-): value is ParserServicesWithTypeInformation['getTypeAtLocation'] {
-    return typeof value === 'function';
-}
-
-function isTypeCheckerFactory(value: unknown): value is () => unknown {
-    return typeof value === 'function';
-}
-
-function isPromisedTypeReader(value: unknown): value is TypeCheckerLike['getPromisedTypeOfPromise'] {
-    return typeof value === 'function';
-}
-
-function getParserServicesRecord(sourceCode: Readonly<SourceCode>): Record<string, unknown> | undefined {
-    const parserServices: unknown = sourceCode.parserServices;
-
-    return isRecord(parserServices) ? parserServices : undefined;
-}
-
-function getPromisedTypeReader(
-    services: Readonly<Record<string, unknown>>
-): TypeCheckerLike['getPromisedTypeOfPromise'] | undefined {
-    const program = isRecord(services.program) ? services.program : undefined;
-
-    if (!isTypeCheckerFactory(program?.getTypeChecker)) {
-        return undefined;
-    }
-
-    const typeChecker = program.getTypeChecker();
-
-    if (!isRecord(typeChecker) || !isPromisedTypeReader(typeChecker.getPromisedTypeOfPromise)) {
-        return undefined;
-    }
-
-    return typeChecker.getPromisedTypeOfPromise;
-}
-
-function getParserServicesWithTypeInformation(
-    sourceCode: Readonly<SourceCode>
-): Readonly<ParserServicesWithTypeInformation> | undefined {
-    const services = getParserServicesRecord(sourceCode);
-
-    if (services === undefined || !isGetTypeAtLocation(services.getTypeAtLocation)) {
-        return undefined;
-    }
-
-    const promisedTypeReader = getPromisedTypeReader(services);
-
-    if (promisedTypeReader === undefined) {
-        return undefined;
-    }
-
-    return {
-        getTypeAtLocation: services.getTypeAtLocation,
-        getPromisedTypeOfPromise: promisedTypeReader
-    };
-}
-
-function getExpressionType(
-    parserServices: Readonly<ParserServicesWithTypeInformation>,
-    expression: Readonly<TraversableNode>
-): unknown {
-    try {
-        return parserServices.getTypeAtLocation(asRuleNode(expression));
-    } catch {
-        return failedTypeLookup;
-    }
-}
-
-function hasPromiseLikeType(
-    parserServices: Readonly<ParserServicesWithTypeInformation>,
-    expression: Readonly<TraversableNode>
-): boolean {
-    const type = getExpressionType(parserServices, expression);
-
-    return type !== failedTypeLookup && parserServices.getPromisedTypeOfPromise(type) !== undefined;
 }
 
 function unwrapChainExpression(node: Readonly<TraversableNode>): Readonly<TraversableNode> {
@@ -389,14 +305,50 @@ function findUnexpectedAsyncOperation(
         : createUnexpectedAsyncOperation(callbackBasedAsyncCall, 'unexpectedCallbackAsyncOperation');
 }
 
-function reportUnexpectedAsyncOperation(
+function matchesReportedPromise(
+    final: Readonly<TraversableNode> | undefined,
+    operation: Readonly<UnexpectedAsyncOperation> | undefined
+): final is Extract<TraversableNode, { readonly type: 'ExpressionStatement'; }> {
+    return final?.type === 'ExpressionStatement' && operation?.messageId === 'unexpectedPromiseAsyncOperation' &&
+        final.expression.type !== 'ChainExpression' && operation.node === final.expression;
+}
+
+function suggestReturningPromise(
+    source: Readonly<SourceCode>,
+    final: Readonly<TraversableNode> | undefined,
+    operation: Readonly<UnexpectedAsyncOperation> | undefined,
+    services: ParserServicesWithTypeInformation | undefined
+): NonNullable<Rule.ReportDescriptor['suggest']> {
+    if (!matchesReportedPromise(final, operation)) {
+        return [];
+    }
+    const { expression } = final;
+    const knownPromise = services === undefined ?
+        isKnownPromiseChain(source, expression) :
+        hasPromiseLikeType(services, expression);
+    return knownPromise ?
+        [ {
+            messageId: 'returnPromise',
+            fix(fixer) {
+                return fixer.insertTextBefore(asRuleNode(final), 'return ');
+            }
+        } ] :
+        [];
+}
+
+function reportUnexpectedOperations(
     context: Readonly<Rule.RuleContext>,
-    unexpectedAsyncOperation: Readonly<UnexpectedAsyncOperation>
+    callback: Readonly<AnyFunction>,
+    operations: readonly Readonly<UnexpectedAsyncOperation>[],
+    services: ParserServicesWithTypeInformation | undefined
 ): void {
-    context.report({
-        node: asRuleNode(unexpectedAsyncOperation.node),
-        messageId: unexpectedAsyncOperation.messageId
-    });
+    const final = callback.body.type === 'BlockStatement' ? callback.body.body.at(-1) : undefined;
+    const suggestions = operations.length === 1
+        ? suggestReturningPromise(context.sourceCode, final, operations[0], services)
+        : [];
+    for (const operation of operations) {
+        context.report({ node: asRuleNode(operation.node), messageId: operation.messageId, suggest: suggestions });
+    }
 }
 
 export const noAsyncInSyncTestsRule: Readonly<Rule.RuleModule> = {
@@ -407,9 +359,11 @@ export const noAsyncInSyncTestsRule: Readonly<Rule.RuleModule> = {
             recommended: true,
             url: 'https://github.com/lo1tuma/eslint-plugin-mocha/blob/main/documentation/rules/no-async-in-sync-tests.md'
         },
+        hasSuggestions: true,
         schema: [ optionSchema ],
         defaultOptions: [ defaultOption ],
         messages: {
+            returnPromise: 'Return the promise to Mocha.',
             unexpectedCallbackAsyncOperation:
                 'Unexpected callback-based async operation in a synchronous test or hook.',
             unexpectedPromiseAsyncOperation: 'Unexpected promise-based async operation in a synchronous test or hook.',
@@ -428,6 +382,7 @@ export const noAsyncInSyncTestsRule: Readonly<Rule.RuleModule> = {
                 return;
             }
 
+            const operations: Readonly<UnexpectedAsyncOperation>[] = [];
             for (const expression of collectCandidateExpressions(sourceCode, node.body)) {
                 const unexpectedAsyncOperation = findUnexpectedAsyncOperation(
                     sourceCode,
@@ -437,9 +392,10 @@ export const noAsyncInSyncTestsRule: Readonly<Rule.RuleModule> = {
                 );
 
                 if (unexpectedAsyncOperation !== undefined) {
-                    reportUnexpectedAsyncOperation(context, unexpectedAsyncOperation);
+                    operations.push(unexpectedAsyncOperation);
                 }
             }
+            reportUnexpectedOperations(context, node, operations, parserServices);
         }
 
         return createMochaVisitors(context, {

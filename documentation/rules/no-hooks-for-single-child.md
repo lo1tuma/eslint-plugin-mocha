@@ -4,6 +4,8 @@
 
 🚫 This rule is _disabled_ in the ✅ `recommended` [config](https://github.com/lo1tuma/eslint-plugin-mocha#configs).
 
+💡 This rule is manually fixable by [editor suggestions](https://eslint.org/docs/latest/use/core-concepts#rule-suggestions).
+
 <!-- end auto-generated rule header -->
 
 Mocha proposes hooks that allow code to be run before or after every or all tests. This helps define a common setup or teardown process for every test. These hooks are not useful when there is only one direct child test or suite at the same level, because it is usually clearer to move the setup or teardown closer to that child.
@@ -77,6 +79,10 @@ This rule supports the following options:
     }
 }
 ```
+
+## Editor suggestion
+
+For one direct test, the suggestion moves eligible setup and teardown into that test. Simple shared fixtures become test-local variables, and teardown runs in `finally` after successful fixture creation. A direct child suite can contain several tests, so its fixture placement requires manual review.
 
 ## When Not To Use It
 

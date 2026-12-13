@@ -2,7 +2,6 @@ import { findVariable } from '@eslint-community/eslint-utils';
 import type { Rule, Scope, SourceCode } from 'eslint';
 import type { Comment as EstreeComment } from 'estree';
 import { createMochaVisitors, type VisitorContext } from '../ast/mocha-visitors.ts';
-import { expectNodeRange } from '../ast/node-location.ts';
 import {
     type AnyFunction,
     expectCallExpression,
@@ -17,6 +16,7 @@ import {
 import { asRuleNode } from '../ast/rule-node.ts';
 import { type TraversableNode, visitChildNodes } from '../ast/visit-child-nodes.ts';
 import { getRuleOption, type InferSchemaOption } from '../rule-options.ts';
+import { removeMochaModifier } from './remove-mocha-modifier.ts';
 
 const optionSchema = {
     type: 'object',
@@ -90,27 +90,16 @@ function isThisSkipCall(node: Readonly<CallExpression>): boolean {
     return isThisSkipMemberExpression(node.callee);
 }
 
-function fixPendingMemberExpression(
-    fixer: Rule.RuleFixer,
-    sourceCode: Readonly<SourceCode>,
-    callee: Readonly<PendingMemberCallee>
-): Readonly<Rule.Fix> {
-    const { object } = callee;
-    const range = expectNodeRange(callee);
-
-    return fixer.replaceTextRange(range, sourceCode.getText(object));
-}
-
 function fixPendingTest(
     fixer: Rule.RuleFixer,
     sourceCode: Readonly<SourceCode>,
     node: Readonly<RemovablePendingCallExpression>
-): Readonly<Rule.Fix> {
+): Rule.Fix | Rule.Fix[] | null {
     if (isIdentifier(node.callee)) {
         return fixer.replaceText(node.callee, node.callee.name.slice(1));
     }
 
-    return fixPendingMemberExpression(fixer, sourceCode, expectMemberExpression(asRuleNode(node.callee)));
+    return removeMochaModifier(sourceCode, fixer, expectMemberExpression(asRuleNode(node.callee)));
 }
 
 function hasKnownLocation(
@@ -160,6 +149,11 @@ function isGlobalName(scope: Readonly<Scope.Scope>, name: string): boolean {
     return variable === null || variable.defs.length === 0;
 }
 
+function isCanonicalPendingGlobal(scope: Readonly<Scope.Scope>, name: string, resolved: string | null): boolean {
+    return resolved === `${name}()` && name.startsWith('x') &&
+        isGlobalName(scope, name) && isGlobalName(scope, name.slice(1));
+}
+
 function canRemovePendingModifier(
     sourceCode: Readonly<SourceCode>,
     node: Readonly<CallExpression>,
@@ -167,11 +161,7 @@ function canRemovePendingModifier(
 ): node is Readonly<RemovablePendingCallExpression> {
     const { callee } = node;
     if (isIdentifier(callee)) {
-        const scope = sourceCode.getScope(node);
-        return resolvedName === `${callee.name}()` &&
-            callee.name.startsWith('x') &&
-            isGlobalName(scope, callee.name) &&
-            isGlobalName(scope, callee.name.slice(1));
+        return isCanonicalPendingGlobal(sourceCode.getScope(node), callee.name, resolvedName);
     }
 
     return isPendingMemberExpression(callee) && !isThisSkipMemberExpression(callee);

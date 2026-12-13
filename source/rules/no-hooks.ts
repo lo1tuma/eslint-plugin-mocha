@@ -1,6 +1,7 @@
 import type { Rule } from 'eslint';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
 import { getRuleOption } from '../rule-options.ts';
+import { createHookInlining } from './inline-mocha-hooks.ts';
 import {
     allowMochaCallOptionSchema,
     defaultAllowMochaCallOption,
@@ -16,6 +17,7 @@ export const noHooksRule: Readonly<Rule.RuleModule> = {
             recommended: false,
             url: 'https://github.com/lo1tuma/eslint-plugin-mocha/blob/main/documentation/rules/no-hooks.md'
         },
+        hasSuggestions: true,
         schema: [ allowMochaCallOptionSchema ],
         defaultOptions: [ defaultAllowMochaCallOption ],
         messages: {
@@ -27,8 +29,10 @@ export const noHooksRule: Readonly<Rule.RuleModule> = {
     create(context) {
         const { allow } = getRuleOption<ResolvedAllowMochaCallOption>(context);
         const allowList = new Set(allow.map(normalizeMochaCallName));
+        const inlining = createHookInlining(context, allowList, false);
 
         return createMochaVisitors(context, {
+            suiteCallback: inlining.trackSuite,
             hook(visitorContext) {
                 const isHookAllowed = allowList.has(visitorContext.name);
 
@@ -36,7 +40,8 @@ export const noHooksRule: Readonly<Rule.RuleModule> = {
                     context.report({
                         node: visitorContext.node,
                         messageId: 'unexpectedHook',
-                        data: { name: visitorContext.name }
+                        data: { name: visitorContext.name },
+                        suggest: inlining.suggest(visitorContext.node)
                     });
                 }
             }

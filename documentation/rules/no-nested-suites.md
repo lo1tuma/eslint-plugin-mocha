@@ -4,6 +4,8 @@
 
 🚫 This rule is _disabled_ in the ✅ `recommended` [config](https://github.com/lo1tuma/eslint-plugin-mocha#configs).
 
+💡 This rule is manually fixable by [editor suggestions](https://eslint.org/docs/latest/use/core-concepts#rule-suggestions).
+
 <!-- end auto-generated rule header -->
 
 Nested suites are a valid Mocha pattern, but some projects prefer flatter files where each suite stays at the top level.
@@ -34,6 +36,10 @@ describe('root', function () {
 describe('first', function () {});
 describe('second', function () {});
 ```
+
+## Editor suggestion
+
+The editor can move a directly nested suite to the top level and retain its full title. Review the inherited hooks and suite configuration before applying the suggestion.
 
 ## When Not To Use It
 

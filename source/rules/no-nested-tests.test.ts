@@ -116,7 +116,11 @@ ruleTester.run('no-nested-tests', noNestedTestsRule, {
                     line: 1,
                     column: 22,
                     endLine: 1,
-                    endColumn: 63
+                    endColumn: 63,
+                    suggestions: [ {
+                        desc: 'Register outside the test or hook.',
+                        output: 'it("", function () {  });\ndescribe("", function () { it(); it(); });'
+                    } ]
                 },
                 {
                     message: 'Unexpected test nested within another test.',
@@ -171,7 +175,11 @@ ruleTester.run('no-nested-tests', noNestedTestsRule, {
                 line: 1,
                 column: 26,
                 endLine: 1,
-                endColumn: 51
+                endColumn: 51,
+                suggestions: [ {
+                    desc: 'Register outside the test or hook.',
+                    output: 'beforeEach(function () {  });\nit("foo", function () {});'
+                } ]
             } ]
         },
         {
@@ -181,7 +189,11 @@ ruleTester.run('no-nested-tests', noNestedTestsRule, {
                 line: 1,
                 column: 26,
                 endLine: 1,
-                endColumn: 57
+                endColumn: 57,
+                suggestions: [ {
+                    desc: 'Register outside the test or hook.',
+                    output: 'beforeEach(function () {  });\ndescribe("foo", function () {});'
+                } ]
             } ]
         },
         {
@@ -191,7 +203,11 @@ ruleTester.run('no-nested-tests', noNestedTestsRule, {
                 line: 1,
                 column: 26,
                 endLine: 1,
-                endColumn: 52
+                endColumn: 52,
+                suggestions: [ {
+                    desc: 'Register outside the test or hook.',
+                    output: 'beforeEach(function () {  });\nbeforeEach(function () {});'
+                } ]
             } ]
         }
     ]

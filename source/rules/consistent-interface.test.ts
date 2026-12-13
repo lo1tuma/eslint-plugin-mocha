@@ -265,9 +265,7 @@ ruleTester.run('consistent-interface', consistentInterfaceRule, {
             code: `import {"describe" as describe, "it" as it} from 'mocha'; describe('foo', () => {
                 it('bar', () => {});
             });`,
-            output: `describe('foo', () => {
-                it('bar', () => {});
-            });`,
+            output: null,
             options: [ { interface: 'BDD' } ],
             languageOptions: { ecmaVersion: 2022, sourceType: 'module' },
             errors: [
@@ -293,9 +291,7 @@ ruleTester.run('consistent-interface', consistentInterfaceRule, {
             code: `import {describe, it} from 'mocha'; describe('foo', () => {
                 it('bar', () => {});
             });`,
-            output: `describe('foo', () => {
-                it('bar', () => {});
-            });`,
+            output: null,
             options: [ { interface: 'TDD' } ],
             errors: [
                 {

@@ -1,15 +1,8 @@
-import type { Rule, SourceCode } from 'eslint';
+import type { Rule } from 'eslint';
 import { createMochaVisitors, type VisitorContext } from '../ast/mocha-visitors.ts';
-import { expectNodeRange } from '../ast/node-location.ts';
-import { expectCallExpression, isMemberExpression, type MemberExpression } from '../ast/node-types.ts';
+import { expectCallExpression, isMemberExpression } from '../ast/node-types.ts';
 
-function fixExclusiveTest(
-    fixer: Rule.RuleFixer,
-    sourceCode: Readonly<SourceCode>,
-    callee: Readonly<MemberExpression>
-): Readonly<Rule.Fix> {
-    return fixer.replaceTextRange(expectNodeRange(callee), sourceCode.getText(callee.object));
-}
+import { removeMochaModifier } from './remove-mocha-modifier.ts';
 
 export const noExclusiveTestsRule: Readonly<Rule.RuleModule> = {
     meta: {
@@ -47,7 +40,7 @@ export const noExclusiveTestsRule: Readonly<Rule.RuleModule> = {
                 suggest: [ {
                     messageId: 'removeExclusiveModifier',
                     fix(fixer) {
-                        return fixExclusiveTest(fixer, sourceCode, callee);
+                        return removeMochaModifier(sourceCode, fixer, callee);
                     }
                 } ]
             });

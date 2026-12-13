@@ -6,6 +6,7 @@ import { isSuiteConfigCall } from '../mocha/config-call.ts';
 import { reformatLastPathSegmentWithCallExpressions } from '../mocha/name-details.ts';
 import { convertNameToPathArray, isSamePath } from '../mocha/path.ts';
 import { getRuleOption } from '../rule-options.ts';
+import { suggestMovingSuiteSetup } from './suite-setup-suggestion.ts';
 import {
     allowMochaCallOptionSchema,
     defaultAllowMochaCallOption,
@@ -20,20 +21,27 @@ function isNestedInSuiteBlock(nesting: readonly number[]): boolean {
     return nesting.at(-1) === SUITE;
 }
 
-function reportCallExpression(context: Readonly<Rule.RuleContext>, callExpression: Readonly<CallExpression>): void {
+function reportCallExpression(
+    context: Readonly<Rule.RuleContext>,
+    callExpression: Readonly<CallExpression>,
+    handled: WeakSet<Rule.Node>
+): void {
     context.report({
         messageId: 'unexpectedFunctionCall',
-        node: callExpression.callee
+        node: callExpression.callee,
+        suggest: suggestMovingSuiteSetup(context, callExpression, handled)
     });
 }
 
 function reportMemberExpression(
     context: Readonly<Rule.RuleContext>,
-    memberExpression: Readonly<MemberExpression>
+    memberExpression: Readonly<MemberExpression>,
+    handled: WeakSet<Rule.Node>
 ): void {
     context.report({
         messageId: 'unexpectedMemberExpression',
-        node: memberExpression
+        node: memberExpression,
+        suggest: suggestMovingSuiteSetup(context, memberExpression, handled)
     });
 }
 
@@ -52,6 +60,7 @@ export const noSetupInSuiteRule: Readonly<Rule.RuleModule> = {
             recommended: false,
             url: 'https://github.com/lo1tuma/eslint-plugin-mocha/blob/main/documentation/rules/no-setup-in-suite.md'
         },
+        hasSuggestions: true,
         schema: [ allowMochaCallOptionSchema ],
         defaultOptions: [ defaultAllowMochaCallOption ],
         messages: {
@@ -65,10 +74,10 @@ export const noSetupInSuiteRule: Readonly<Rule.RuleModule> = {
         const { allow } = getRuleOption<ResolvedAllowMochaCallOption>(context);
         const allowedCalls = allow.map(normalizeAllowedCall);
         let nesting: readonly number[] = [];
-        const suiteCallbacks = new WeakSet<Rule.Node>();
+        const state = { suiteCallbacks: new WeakSet<Rule.Node>(), handled: new WeakSet<Rule.Node>() };
 
         function enterFunction(node: Readonly<Rule.Node>): void {
-            nesting = [ ...nesting, suiteCallbacks.has(node) ? SUITE : FUNCTION ];
+            nesting = [ ...nesting, state.suiteCallbacks.has(node) ? SUITE : FUNCTION ];
         }
 
         function exitFunction(): void {
@@ -94,13 +103,13 @@ export const noSetupInSuiteRule: Readonly<Rule.RuleModule> = {
 
         function handleCallExpressionInSuite(node: Readonly<CallExpression>): void {
             if (isNestedInSuiteBlock(nesting) && !isSuiteConfigCall(node) && !isAllowedCall(node)) {
-                reportCallExpression(context, node);
+                reportCallExpression(context, node, state.handled);
             }
         }
 
         return createMochaVisitors(context, {
             suiteCallback(visitorContext) {
-                suiteCallbacks.add(visitorContext.node);
+                state.suiteCallbacks.add(visitorContext.node);
             },
 
             nonMochaCallExpression(node) {
@@ -113,7 +122,7 @@ export const noSetupInSuiteRule: Readonly<Rule.RuleModule> = {
                     !isSuiteConfigCall(node.parent) &&
                     !isAllowedCallMemberExpression(node)
                 ) {
-                    reportMemberExpression(context, node);
+                    reportMemberExpression(context, node, state.handled);
                 }
             },
 

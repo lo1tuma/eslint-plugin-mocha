@@ -4,6 +4,8 @@
 
 🚫 This rule is _disabled_ in the ✅ `recommended` [config](https://github.com/lo1tuma/eslint-plugin-mocha#configs).
 
+💡 This rule is manually fixable by [editor suggestions](https://eslint.org/docs/latest/use/core-concepts#rule-suggestions).
+
 <!-- end auto-generated rule header -->
 
 Mocha lets suites, tests, and hooks configure retries with `this.retries(...)` or chained calls such as `it(...).retries(...)`. This rule lets you forbid retry configuration entirely or constrain the values that are allowed.
@@ -70,3 +72,7 @@ describe('suite', function () {
 ## Further Reading
 
 - [Mocha Retry Tests](https://mochajs.org/declaring/retrying-tests/)
+
+## Editor suggestion
+
+In `max` and `range` modes, the editor can replace an out-of-range numeric literal with the violated bound.

@@ -92,7 +92,8 @@ ruleTester.run('limit-slow', limitSlowRule, {
                 line: 1,
                 column: 1,
                 endLine: 1,
-                endColumn: 38
+                endColumn: 38,
+                suggestions: [ { messageId: 'useConfiguredBound', output: 'it("works", function () {}).slow(200);' } ]
             } ],
             name: 'reports slow values above the maximum'
         },
@@ -117,7 +118,8 @@ ruleTester.run('limit-slow', limitSlowRule, {
                 line: 1,
                 column: 1,
                 endLine: 1,
-                endColumn: 37
+                endColumn: 37,
+                suggestions: [ { messageId: 'useConfiguredBound', output: 'it("works", function () {}).slow(50);' } ]
             } ],
             name: 'reports slow values below the configured range'
         },
@@ -129,7 +131,11 @@ ruleTester.run('limit-slow', limitSlowRule, {
                 line: 1,
                 column: 33,
                 endLine: 1,
-                endColumn: 50
+                endColumn: 50,
+                suggestions: [ {
+                    messageId: 'useConfiguredBound',
+                    output: 'describe("suite", function () { this["slow"](200); });'
+                } ]
             } ],
             name: 'reports computed slow calls above the configured range'
         },
