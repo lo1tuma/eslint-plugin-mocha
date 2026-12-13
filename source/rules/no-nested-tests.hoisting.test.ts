@@ -23,4 +23,16 @@ suite('no-nested-tests hook hoisting', function () {
             });
         }
     }
+
+    test('keeps the suite terminator after a moved line comment', function () {
+        checkSuggestionBoundary(
+            'no-nested-tests',
+            "describe('suite', () => { it('outer', () => { it('inner', () => {}); // inner\n }); });",
+            {
+                description: 'Register outside the test or hook.',
+                output: "describe('suite', () => { it('outer', () => { \n });\nit('inner', () => {}); // inner\n });"
+            },
+            {}
+        );
+    });
 });

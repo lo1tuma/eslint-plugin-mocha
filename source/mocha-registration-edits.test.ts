@@ -1,5 +1,5 @@
 import { suite, test } from 'mocha';
-import { checkRuleEdits } from './mocha-suggestion.test-support.ts';
+import { checkRuleEdits, checkSuggestionBoundary } from './mocha-suggestion.test-support.ts';
 
 suite('Mocha registration edits', function () {
     suite('no-hooks', function () {
@@ -25,7 +25,7 @@ suite('Mocha registration edits', function () {
             );
         });
 
-        test('wraps adjacent top-level tests in one edit', function () {
+        test('leaves direct eval in its original hook', function () {
             checkRuleEdits(
                 'no-hooks',
                 "describe('suite', function () { beforeEach(() => { consume(eval(\"check()\")); }); it('test', function () { work(); }); });",
@@ -147,7 +147,7 @@ suite('Mocha registration edits', function () {
             );
         });
 
-        test('leaves direct eval in its original hook', function () {
+        test('wraps adjacent top-level tests in one edit', function () {
             checkRuleEdits(
                 'no-top-level-tests',
                 'it("one", function () {}); it("two", function () {});',
@@ -192,6 +192,19 @@ suite('Mocha registration edits', function () {
     });
 
     suite('consistent-structure', function () {
+        test('reorders a test after a suite without crossing a setup statement', function () {
+            checkSuggestionBoundary(
+                'consistent-structure',
+                "describe('outer', function () { describe('inner', () => {}); it('test', () => {}); prepare(); describe('later', () => {}); });",
+                {
+                    description: 'Reorder Mocha declarations.',
+                    output:
+                        "describe('outer', function () { it('test', () => {});\ndescribe('inner', () => {}); prepare(); describe('later', () => {}); });"
+                },
+                { rules: { 'mocha/consistent-structure': [ 'error', { order: 'hooks-tests-suites' } ] } }
+            );
+        });
+
         test('leaves a callback reference in a suite with mixed children', function () {
             checkRuleEdits(
                 'consistent-structure',
@@ -216,7 +229,7 @@ suite('Mocha registration edits', function () {
                         suggestions: [ {
                             description: 'Reorder Mocha declarations.',
                             output:
-                                "describe('suite', function () { before(function () {});\nbeforeEach(() => {}); // note });"
+                                "describe('suite', function () { before(function () {});\nbeforeEach(() => {}); // note\n });"
                         } ]
                     }
                 ],
@@ -320,6 +333,26 @@ suite('Mocha registration edits', function () {
                 [
                     { messageId: 'unexpectedRootHook', line: 1, column: 1, fix: null, suggestions: [] }
                 ],
+                {}
+            );
+        });
+    });
+
+    suite('no-hooks fixture assignments', function () {
+        test('leaves a parenthesized assignment unchanged', function () {
+            checkSuggestionBoundary(
+                'no-hooks',
+                "describe('suite', () => { let fixture; beforeEach(() => { (fixture = make()); }); it('works', () => { check(fixture); }); });",
+                null,
+                {}
+            );
+        });
+
+        test('leaves a fixture assigned in teardown unchanged', function () {
+            checkSuggestionBoundary(
+                'no-hooks',
+                "describe('suite', () => { let fixture; beforeEach(() => { prepare(); }); afterEach(() => { fixture = make(); }); it('works', () => { check(fixture); }); });",
+                null,
                 {}
             );
         });

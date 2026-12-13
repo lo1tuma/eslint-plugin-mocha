@@ -77,6 +77,10 @@ type ExpectedReport = {
     readonly suggestions: readonly ExactEdit[];
 };
 
+function assertParses(linter: Linter, config: Readonly<Linter.Config>, code: string): void {
+    assert.deepStrictEqual(linter.verify(code, { ...config, rules: {} }), [], code);
+}
+
 export function checkRuleEdits(
     rule: RuleName,
     code: string,
@@ -99,4 +103,12 @@ export function checkRuleEdits(
         };
     });
     assert.deepStrictEqual(reports, expected);
+    for (const { fix, suggestions } of reports) {
+        if (fix !== null) {
+            assertParses(linter, config, fix);
+        }
+        for (const suggestion of suggestions) {
+            assertParses(linter, config, suggestion.output);
+        }
+    }
 }

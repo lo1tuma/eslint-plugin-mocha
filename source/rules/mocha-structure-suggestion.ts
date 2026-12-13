@@ -2,7 +2,7 @@ import { findVariable } from '@eslint-community/eslint-utils';
 import type { Rule, Scope, SourceCode } from 'eslint';
 import type { ImportDeclaration, Program } from 'estree';
 import { expectNodeLocation, expectNodeRange } from '../ast/node-location.ts';
-import { getParentNode } from '../ast/node-types.ts';
+import { getParentNode, isCallExpression, isIdentifier, isLiteral } from '../ast/node-types.ts';
 import type { TraversableNode } from '../ast/visit-child-nodes.ts';
 import { getLastOrThrow } from '../list.ts';
 import { getReferencesInRange, isWithinRange, retainsReferenceBinding } from '../ast/scoped-references.ts';
@@ -21,12 +21,13 @@ const hookNames: ReadonlySet<string> = new Set([
 const titledCallArity = 2;
 
 function isUntitledHook(node: Extract<Rule.Node, { readonly type: 'CallExpression'; }>): boolean {
-    return node.callee.type === 'Identifier' && hookNames.has(node.callee.name);
+    return isIdentifier(node.callee) && hookNames.has(node.callee.name);
 }
 
 function hasLiteralTitle(node: Extract<Rule.Node, { readonly type: 'CallExpression'; }>): boolean {
     const [ title ] = node.arguments;
-    return node.arguments.length === titledCallArity && title?.type === 'Literal' && typeof title.value === 'string';
+    return node.arguments.length === titledCallArity && title !== undefined && isLiteral(title) &&
+        typeof title.value === 'string';
 }
 
 function hasStaticRegistrationArguments(node: Extract<Rule.Node, { readonly type: 'CallExpression'; }>): boolean {
@@ -40,7 +41,7 @@ function hasStaticRegistrationArguments(node: Extract<Rule.Node, { readonly type
 
 export function getMochaStatement(node: Rule.Node): Rule.Node | null {
     if (
-        node.type !== 'CallExpression' || node.optional || node.callee.type !== 'Identifier' ||
+        !isCallExpression(node) || node.optional || !isIdentifier(node.callee) ||
         !hasStaticRegistrationArguments(node)
     ) {
         return null;
@@ -51,7 +52,7 @@ export function getMochaStatement(node: Rule.Node): Rule.Node | null {
 }
 
 function isSuiteConstructor(node: Readonly<TraversableNode>): boolean {
-    return node.type === 'Identifier' && (node.name === 'describe' || node.name === 'suite');
+    return isIdentifier(node) && (node.name === 'describe' || node.name === 'suite');
 }
 
 function isMochaImport(statement: Readonly<Program['body'][number]>): statement is ImportDeclaration {
@@ -103,6 +104,13 @@ export function getStatementWithComments(
         leading === undefined ? start : expectNodeRange(leading)[0],
         trailing === undefined ? end : expectNodeRange(trailing)[1]
     ];
+}
+
+export function getTrailingLineBreak(source: Readonly<SourceCode>, statement: Rule.Node, end: number): string {
+    const endsWithLineComment = source.getCommentsAfter(statement).some(function (comment) {
+        return comment.type === 'Line' && expectNodeRange(comment)[1] === end;
+    });
+    return endsWithLineComment ? '\n' : '';
 }
 
 type WrapOptions = {
@@ -187,7 +195,7 @@ function renameTitle(
     range: readonly [number, number]
 ): string {
     const [ start, end ] = range;
-    if (title === null || statement.type !== 'ExpressionStatement' || statement.expression.type !== 'CallExpression') {
+    if (title === null || statement.type !== 'ExpressionStatement' || !isCallExpression(statement.expression)) {
         return source.text.slice(start, end);
     }
     const target = getLastOrThrow(statement.expression.arguments.slice(0, 1));
@@ -200,7 +208,8 @@ function makeMovedText(source: Readonly<SourceCode>, statement: Rule.Node, title
     const [ , end ] = expectNodeRange(statement);
     const terminator = source.getLastToken(statement)?.value === ';' ? '' : ';';
     const trailing = source.text.slice(end, trailingEnd);
-    return renameTitle(source, statement, title, [ start, end ]) + terminator + trailing;
+    return renameTitle(source, statement, title, [ start, end ]) + terminator + trailing +
+        getTrailingLineBreak(source, statement, trailingEnd);
 }
 
 export function suggestMovingStatement(

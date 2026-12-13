@@ -1,7 +1,16 @@
 import { findVariable } from '@eslint-community/eslint-utils';
 import type { Rule, Scope, SourceCode } from 'eslint';
 import { expectNodeRange } from '../ast/node-location.ts';
-import { type AnyFunction, type BlockStatement, getParentNode, isFunction } from '../ast/node-types.ts';
+import {
+    type AnyFunction,
+    type BlockStatement,
+    getParentNode,
+    isBlockStatement,
+    isCallExpression,
+    isFunction,
+    isIdentifier,
+    isReturnStatement
+} from '../ast/node-types.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 import { getReferencesInRange, isWithinRange, retainsReferenceBinding } from '../ast/scoped-references.ts';
 import { type TraversableNode, visitWithoutNestedFunctions } from '../ast/visit-child-nodes.ts';
@@ -52,7 +61,7 @@ type HookSelection = {
 function isEligibleCallback(
     node: Readonly<TraversableNode> | undefined
 ): node is AnyFunction & { readonly body: BlockStatement; } {
-    if (node === undefined || !isFunction(node) || node.body.type !== 'BlockStatement') {
+    if (node === undefined || !isFunction(node) || !isBlockStatement(node.body)) {
         return false;
     }
 
@@ -65,11 +74,11 @@ type RegistrationCall = {
 };
 
 function readCall(statement: Readonly<Rule.Node>): RegistrationCall | null {
-    if (statement.type !== 'ExpressionStatement' || statement.expression.type !== 'CallExpression') {
+    if (statement.type !== 'ExpressionStatement' || !isCallExpression(statement.expression)) {
         return null;
     }
     const { callee, optional, arguments: args } = statement.expression;
-    return !optional && callee.type === 'Identifier' ? { name: callee.name, args } : null;
+    return !optional && isIdentifier(callee) ? { name: callee.name, args } : null;
 }
 
 function hasStaticArguments(args: readonly Readonly<TraversableNode>[]): boolean {
@@ -175,7 +184,7 @@ const excludedHookSyntax: ReadonlySet<string> = new Set([
 
 function usesExcludedHookSyntax(node: Readonly<TraversableNode>): boolean {
     return excludedHookSyntax.has(node.type) ||
-        node.type === 'Identifier' && (node.name === 'arguments' || node.name === 'eval');
+        isIdentifier(node) && (node.name === 'arguments' || node.name === 'eval');
 }
 
 function isStraightLineHook(hook: Readonly<Registration>, sourceCode: Readonly<SourceCode>): boolean {
@@ -199,7 +208,7 @@ function isStraightLineHook(hook: Readonly<Registration>, sourceCode: Readonly<S
 function hasReturnValue(test: Readonly<Registration>, sourceCode: Readonly<SourceCode>): boolean {
     const valueReturns: TraversableNode[] = [];
     visitWithoutNestedFunctions(sourceCode, test.body, function (node) {
-        if (node.type === 'ReturnStatement' && node.argument !== null) {
+        if (isReturnStatement(node) && node.argument !== null) {
             valueReturns.push(node);
         }
     });
@@ -236,10 +245,11 @@ function findSetupAssignment(write: Readonly<Scope.Reference>, setup: readonly R
         return null;
     }
     const statement = getParentNode(assignment);
+    if (expectNodeRange(statement)[0] !== expectNodeRange(assignment)[0]) {
+        return null;
+    }
     const setupContainsStatement = setup.some(function (hook) {
-        return hook.body.body.some(function (member) {
-            return Object.is(member, statement);
-        });
+        return Object.is(hook.body, getParentNode(statement));
     });
     return setupContainsStatement ? assignment : null;
 }

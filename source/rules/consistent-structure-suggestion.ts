@@ -1,7 +1,14 @@
 import { findVariable } from '@eslint-community/eslint-utils';
 import type { Rule, SourceCode } from 'eslint';
 import { getInterface } from '../settings.ts';
-import { type AnyFunction, getParentNode, isFunction } from '../ast/node-types.ts';
+import {
+    type AnyFunction,
+    getParentNode,
+    isBlockStatement,
+    isCallExpression,
+    isFunction,
+    isIdentifier
+} from '../ast/node-types.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 import { type TraversableNode, visitWithoutNestedFunctions } from '../ast/visit-child-nodes.ts';
 import { getLastOrThrow } from '../list.ts';
@@ -9,6 +16,7 @@ import { builtinNames } from '../mocha/descriptors.ts';
 import {
     getMochaStatement,
     getStatementWithComments,
+    getTrailingLineBreak,
     suggestWrappingStatements
 } from './mocha-structure-suggestion.ts';
 
@@ -41,7 +49,7 @@ type RegistrationCall = {
 };
 
 function readCall(node: Rule.Node): RegistrationCall | null {
-    if (node.type !== 'CallExpression' || node.optional || node.callee.type !== 'Identifier') {
+    if (!isCallExpression(node) || node.optional || !isIdentifier(node.callee)) {
         return null;
     }
     const callback = node.arguments.at(-1);
@@ -86,11 +94,11 @@ const hookContextSyntax = new Set([ 'ThisExpression', 'Super', 'MetaProperty' ])
 
 function usesHookContext(node: Readonly<TraversableNode>): boolean {
     return hookContextSyntax.has(node.type) || isFunction(node) ||
-        node.type === 'Identifier' && (node.name === 'arguments' || node.name === 'eval');
+        isIdentifier(node) && (node.name === 'arguments' || node.name === 'eval');
 }
 
 function canCombineHookBody(sourceCode: Readonly<SourceCode>, callback: Readonly<AnyFunction>): boolean {
-    if (callback.params.length > 0 || callback.async === true || callback.body.type !== 'BlockStatement') {
+    if (callback.params.length > 0 || callback.async === true || !isBlockStatement(callback.body)) {
         return false;
     }
 
@@ -179,6 +187,17 @@ function orderHooks(group: readonly Entity[]): readonly Entity[] {
 
 const entityRanks = { hook: 0, testCase: 1, suite: 2, config: 3 };
 
+function getReorderedText(source: Readonly<SourceCode>, ordered: readonly Entity[]): string {
+    const last = getLastOrThrow(ordered).statement;
+    const [ , end ] = getStatementWithComments(source, last);
+    const text = ordered
+        .map(function (entity) {
+            return source.text.slice(...getStatementWithComments(source, entity.statement));
+        })
+        .join('\n');
+    return text + getTrailingLineBreak(source, last, end);
+}
+
 function suggestReordering(
     source: Readonly<SourceCode>,
     group: readonly Entity[],
@@ -202,12 +221,7 @@ function suggestReordering(
     return [ {
         desc: 'Reorder Mocha declarations.',
         fix(fixer) {
-            const text = ordered
-                .map(function (entity) {
-                    return source.text.slice(...getStatementWithComments(source, entity.statement));
-                })
-                .join('\n');
-            return fixer.replaceTextRange([ start, end ], text);
+            return fixer.replaceTextRange([ start, end ], getReorderedText(source, ordered));
         }
     } ];
 }

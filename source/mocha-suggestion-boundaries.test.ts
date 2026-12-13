@@ -175,7 +175,8 @@ suite('Concrete suggestion boundaries', function () {
             'no-nested-suites',
             "describe('outer', function () {\n describe('inner', function () {}) // suite\n});",
             {
-                output: 'describe(\'outer\', function () {\n \n});\ndescribe("outer inner", function () {}); // suite',
+                output:
+                    'describe(\'outer\', function () {\n \n});\ndescribe("outer inner", function () {}); // suite\n',
                 description: 'Move suite to the top level and keep its full title.'
             }
         ],
