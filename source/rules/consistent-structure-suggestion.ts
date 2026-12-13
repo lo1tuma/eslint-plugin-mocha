@@ -49,17 +49,21 @@ function readCall(node: Rule.Node): RegistrationCall | null {
         : null;
 }
 
+function getBuiltinKind(name: string): Entity['kind'] | null {
+    return builtinNames
+        .find(function (entry) {
+            return entry.path[0] === name;
+        })
+        ?.type ?? null;
+}
+
 function readBuiltinKind(source: Readonly<SourceCode>, call: Readonly<RegistrationCall>): Entity['kind'] | null {
     const { name, node } = call;
     const binding = findVariable(source.getScope(node), name);
     if (binding !== null && binding.defs.length > 0) {
         return null;
     }
-    const kind = builtinNames
-        .find(function (entry) {
-            return entry.path[0] === name;
-        })
-        ?.type ?? null;
+    const kind = getBuiltinKind(name);
     if (kind === 'hook') {
         return kind;
     }

@@ -64,10 +64,13 @@ function findImportedConstructor(source: Readonly<SourceCode>, scope: Readonly<S
             return statement.specifiers;
         })
         .find(function (item) {
-            return item.type === 'ImportSpecifier' && isSuiteConstructor(item.imported) &&
-                findVariable(scope, item.local.name)?.defs.some(function (definition) {
-                        return definition.node === item;
-                    }) === true;
+            if (item.type !== 'ImportSpecifier' || !isSuiteConstructor(item.imported)) {
+                return false;
+            }
+            const binding = findVariable(scope, item.local.name);
+            return binding?.defs.some(function (definition) {
+                return definition.node === item;
+            }) === true;
         });
     return specifier?.local.name ?? null;
 }
