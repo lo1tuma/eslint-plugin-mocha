@@ -9,6 +9,7 @@ const memberExpressionError = 'Unexpected member expression in suite block. ' +
 
 ruleTester.run('no-setup-in-suite', noSetupInSuiteRule, {
     valid: [
+        'describe(makeTitle(), function () {});',
         'it()',
         'it(); it(); it()',
         'a.b',
@@ -134,6 +135,16 @@ ruleTester.run('no-setup-in-suite', noSetupInSuiteRule, {
     ],
 
     invalid: [
+        {
+            code: 'describe(makeTitle(), () => { describe(makeNestedTitle(), () => { setup(); }); });',
+            errors: [ { messageId: 'unexpectedFunctionCall', column: 40, endColumn: 55, line: 1, endLine: 1 }, {
+                messageId: 'unexpectedFunctionCall',
+                column: 67,
+                endColumn: 72,
+                line: 1,
+                endLine: 1
+            } ]
+        },
         withInterface('TDD', {
             code: 'suite("", function () { this.timeout(42); a(); });',
             errors: [
