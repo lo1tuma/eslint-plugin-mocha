@@ -1,6 +1,6 @@
 /* eslint-disable import/max-dependencies -- needs to be refactored */
 import type { Rule } from 'eslint';
-import { reduceWithArgs } from '../list.ts';
+import { flatMapWithArgs, reduceWithArgs } from '../list.ts';
 import { getAllNames } from '../mocha/all-name-details.ts';
 import type { MochaInterface } from '../mocha/descriptors.ts';
 import { type NameDetails, reformatLastPathSegmentWithCallExpressions } from '../mocha/name-details.ts';
@@ -29,7 +29,7 @@ function getCallDetails(reference: Readonly<CallResolvedReference>): Readonly<Ca
     let { node } = reference;
     let count = 0;
 
-    while (node.parent.type === 'CallExpression') {
+    while (node.parent.type === 'CallExpression' && node.parent.callee === node) {
         node = node.parent;
         count += 1;
     }
@@ -79,42 +79,49 @@ export type ResolvedReferenceWithNameDetails = ResolvedReference & {
     readonly node: CallExpression;
 };
 
-// eslint-disable-next-line max-statements -- needs to be refactored
-function shouldAddReferenceToResults(
-    results: readonly ResolvedReferenceWithNameDetails[],
+function getReceiverCall(reference: Readonly<CallResolvedReference>): Readonly<CallResolvedReference> | null {
+    const { callee } = reference.node;
+    if (!isMemberExpression(callee) || !isCallExpression(callee.object)) {
+        return null;
+    }
+
+    return {
+        node: callee.object,
+        path: reference.path.slice(0, -1),
+        resolvedPath: reference.resolvedPath.slice(0, -1)
+    };
+}
+
+function findChainedConfig(
+    reference: Readonly<CallResolvedReference>,
+    receiver: Readonly<ResolvedReferenceWithNameDetails> | undefined,
+    names: readonly NameDetails[]
+): Readonly<NameDetails> | null {
+    if (typeof receiver?.nameDetails.config !== 'string') {
+        return null;
+    }
+
+    const configPath = [ ...receiver.nameDetails.normalizedPath.slice(0, -1), ...reference.resolvedPath.slice(-1) ];
+    const nameDetails = findMatchingNameDetails(configPath, names);
+
+    return nameDetails?.config === null ? null : nameDetails;
+}
+
+function findRecognizedCalls(
     reference: Readonly<CallResolvedReference>,
     names: readonly NameDetails[]
 ): readonly ResolvedReferenceWithNameDetails[] {
     const nameDetails = findMatchingNameDetails(reference.resolvedPath, names);
-
-    if (nameDetails === null) {
-        return results;
+    const name = reference.resolvedPath.join('.');
+    if (nameDetails?.config === null) {
+        return [ { ...reference, nameDetails, name } ];
     }
 
-    const { callee } = reference.node;
+    const receiver = getReceiverCall(reference);
+    const receiverCalls = receiver === null ? [] : findRecognizedCalls(receiver, names);
+    const config = nameDetails ?? findChainedConfig(reference, receiverCalls[0], names);
 
-    if (nameDetails.config !== null && isMemberExpression(callee) && isCallExpression(callee.object)) {
-        const resolvedPath2 = reference.resolvedPath.slice(0, -1);
-        const path2 = reference.path.slice(0, -1);
-        const nameDetails2 = findMatchingNameDetails(resolvedPath2, names);
-
-        if (nameDetails2 !== null) {
-            return [
-                ...results,
-                { ...reference, nameDetails, name: reference.resolvedPath.join('.') },
-                {
-                    ...reference,
-                    node: callee.object,
-                    name: path2.join('.'),
-                    path: path2,
-                    resolvedPath: resolvedPath2,
-                    nameDetails: nameDetails2
-                }
-            ];
-        }
-    }
-
-    return [ ...results, { ...reference, nameDetails, name: reference.resolvedPath.join('.') } ];
+    return config === null ? [] : [ { ...reference, nameDetails: config, name }, ...receiverCalls ];
 }
 
 function isResultWithConstantPath(result: Readonly<ResolvedReference>): boolean {
@@ -166,10 +173,5 @@ export function findMochaVariableCalls(
 
     const filteredReferences = constantResolvedReferences.filter(isResultWithConstantPath);
 
-    return reduceWithArgs(
-        filteredReferences,
-        shouldAddReferenceToResults,
-        [],
-        [ ...builtinNames, ...customNames ]
-    );
+    return flatMapWithArgs(filteredReferences, findRecognizedCalls, [ ...builtinNames, ...customNames ]);
 }

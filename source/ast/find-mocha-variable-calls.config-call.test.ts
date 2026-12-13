@@ -146,6 +146,32 @@ suite('findMochaVariableCalls() config calls', function () {
         assert.deepStrictEqual(getCall(calls, 0).resolvedPath, [ 'foo()', 'bar()' ]);
     });
 
+    test('resolves a test and each configuration call when the chain is passed as an argument', function () {
+        const calls = findCalls('wrap(it.only("example", function () {}).timeout(1000).retries(2));', []);
+
+        assert.deepStrictEqual(
+            calls.map(function ({ nameDetails }) {
+                return [ nameDetails.type, nameDetails.modifier, nameDetails.config ];
+            }),
+            [
+                [ 'config', 'exclusive', 'retries' ],
+                [ 'config', 'exclusive', 'timeout' ],
+                [ 'testCase', 'exclusive', null ]
+            ]
+        );
+    });
+
+    test('does not resolve a Mocha function passed as an argument', function () {
+        assert.deepStrictEqual(findCalls('wrap(it.only);', []), []);
+    });
+
+    test('resolves a test passed as an argument', function () {
+        const calls = findCalls('wrap(it.only("example", function () {}));', []);
+
+        assert.strictEqual(calls.length, 1);
+        assert.strictEqual(getCall(calls, 0).nameDetails.modifier, 'exclusive');
+    });
+
     test('preserves the full base path for nested config call references', function () {
         const calls = findCalls(
             'foo.bar().timeout();',
