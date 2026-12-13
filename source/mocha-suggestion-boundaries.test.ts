@@ -1,13 +1,16 @@
 import { suite, test } from 'mocha';
-import { checkSuggestionBoundary, type RuleName } from './mocha-suggestion.test-support.ts';
+import { checkSuggestionBoundary, type RuleName, type SuggestionExpectation } from './mocha-suggestion.test-support.ts';
 
 suite('Concrete suggestion boundaries', function () {
-    const cases: readonly (readonly [string, RuleName, string, string | null])[] = [
+    const cases: readonly (readonly [string, RuleName, string, SuggestionExpectation])[] = [
         [
             'returns a Promise constructed in the test',
             'no-async-in-sync-tests',
             "it('test', function () { new Promise(executor).then(check); });",
-            'return new Promise(executor).then(check);'
+            {
+                output: "it('test', function () { return new Promise(executor).then(check); });",
+                description: 'Return the promise to Mocha.'
+            }
         ],
         [
             'keeps an optional promise chain diagnostic-only',
@@ -19,7 +22,10 @@ suite('Concrete suggestion boundaries', function () {
             'unwraps a used callback with a synchronous for-of loop',
             'no-async-and-done',
             "it('test', async (done) => { for (const task of tasks) task(); done(); });",
-            "it('test', (done) => { for"
+            {
+                output: "it('test', (done) => { for (const task of tasks) task(); done(); });",
+                description: 'Remove async to keep callback mode.'
+            }
         ],
         [
             'keeps an async generator callback',
@@ -37,7 +43,10 @@ suite('Concrete suggestion boundaries', function () {
             'removes a trailing parameter comma',
             'no-async-and-done',
             "it('test', async function (done,) { work(); });",
-            'async function ()'
+            {
+                output: "it('test', async function () { work(); });",
+                description: 'Remove the unused callback parameter to keep promise mode.'
+            }
         ],
         [
             'keeps callback completion when more than one argument is expected',
@@ -61,7 +70,10 @@ suite('Concrete suggestion boundaries', function () {
             'drops a returned await without adding a second await',
             'no-return-from-async',
             "it('test', async function () { return await work(); });",
-            '{ await work(); }'
+            {
+                output: "it('test', async function () { await work(); });",
+                description: 'Await the result without returning it.'
+            }
         ],
         [
             'keeps an early async return',
@@ -79,13 +91,16 @@ suite('Concrete suggestion boundaries', function () {
             'expands a compact await arrow',
             'no-return-from-async',
             "it('test', async()=>await work());",
-            'async()=> { await work(); }'
+            {
+                output: "it('test', async()=> { await work(); });",
+                description: 'Await the result without returning it.'
+            }
         ],
         [
             'expands a compact arrow forwarding done',
             'no-return-and-done',
             "it('test', done=>work(done));",
-            'done=> { work(done); }'
+            { output: "it('test', done=> { work(done); });", description: 'Complete through the callback.' }
         ],
         [
             'keeps an early callback return',
@@ -134,13 +149,20 @@ suite('Concrete suggestion boundaries', function () {
             'moves a root hook group with two phases',
             'no-root-hooks',
             "before(setup); after(cleanup); describe('suite', function () {});",
-            'before(setup);\nafter(cleanup);'
+            {
+                output: "  describe('suite', function () {\nbefore(setup);\nafter(cleanup);\n});",
+                description: 'Scope these hooks to this file’s suite.'
+            }
         ],
         [
             'appends a suffix to avoid an existing suite title',
             'no-top-level-tests',
             "describe('tests', function () {}); it('test', work); it('test two', function () {});",
-            'describe("tests 2"'
+            {
+                output:
+                    "describe('tests', function () {}); it('test', work); describe(\"tests 2\", function () {\nit('test two', function () {});\n});",
+                description: 'Wrap these tests in a suite.'
+            }
         ],
         [
             'keeps a test wrapped in a value expression',
@@ -152,7 +174,10 @@ suite('Concrete suggestion boundaries', function () {
             'moves a nested suite with its trailing comment',
             'no-nested-suites',
             "describe('outer', function () {\n describe('inner', function () {}) // suite\n});",
-            'describe("outer inner", function () {}); // suite'
+            {
+                output: 'describe(\'outer\', function () {\n \n});\ndescribe("outer inner", function () {}); // suite',
+                description: 'Move suite to the top level and keep its full title.'
+            }
         ],
         [
             'keeps a nested suite that uses eval',
@@ -176,7 +201,11 @@ suite('Concrete suggestion boundaries', function () {
             'moves a simple standalone setup into every test',
             'no-setup-in-suite',
             "describe('suite', function () { setup(); it('one', function () {}); it('two', function () {}); });",
-            '\nsetup();\n'
+            {
+                output:
+                    "describe('suite', function () {  it('one', function () {\nsetup();\n}); it('two', function () {\nsetup();\n}); });",
+                description: 'Move setup into each test.'
+            }
         ],
         [
             'keeps a suite fixture used by a nearby closure',
@@ -206,13 +235,20 @@ suite('Concrete suggestion boundaries', function () {
             'moves asynchronous setup into an asynchronous test',
             'no-hooks',
             "describe('suite', function () { beforeEach(async () => { await setup(); }); it('test', async () => { await work(); }); });",
-            'await setup();'
+            {
+                output:
+                    "describe('suite', function () {  it('test', async () => { await setup(); \n await work(); \n}); });",
+                description: 'Inline setup and teardown in each test.'
+            }
         ],
         [
             'delimits an inline hook without a semicolon',
             'no-hooks',
             "describe('suite', function () { beforeEach(() => { setup() }); it('test', () => { work(); }); });",
-            'setup() \n;'
+            {
+                output: "describe('suite', function () {  it('test', () => { setup() \n;\n work(); \n}); });",
+                description: 'Inline setup and teardown in each test.'
+            }
         ]
     ];
 

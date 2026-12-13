@@ -1,26 +1,39 @@
 import type { Linter } from 'eslint';
 import { suite, test } from 'mocha';
-import { checkSuggestionBoundary, type RuleName } from './mocha-suggestion.test-support.ts';
+import { checkSuggestionBoundary, type RuleName, type SuggestionExpectation } from './mocha-suggestion.test-support.ts';
+
+type ConfiguredCase = readonly [RuleName, string, Readonly<Record<string, unknown>>, SuggestionExpectation];
 
 suite('Configured and structural Mocha edits', function () {
-    const configured: readonly (readonly [RuleName, string, Readonly<Record<string, unknown>>, string | null])[] = [
+    const configured: readonly ConfiguredCase[] = [
         [
             'consistent-structure',
             "describe('suite', function () { it('test', function () {}); before(function () {}); });",
             { order: 'hooks-tests-suites' },
-            'before(function () {});\nit('
+            {
+                output: "describe('suite', function () { before(function () {});\nit('test', function () {}); });",
+                description: 'Reorder Mocha declarations.'
+            }
         ],
         [
             'consistent-structure',
             "describe('suite', function () { afterEach(function () {}); it('test', function () {}); beforeEach(function () {}); });",
             { hookOrder: 'setup-teardown' },
-            "beforeEach(function () {});\nit('test', function () {});\nafterEach("
+            {
+                output:
+                    "describe('suite', function () { beforeEach(function () {});\nit('test', function () {});\nafterEach(function () {}); });",
+                description: 'Reorder Mocha declarations.'
+            }
         ],
         [
             'consistent-structure',
             "describe('suite', function () { describe('nested', function () {}); it('test', function () {}); });",
             { disallowMixedTestsAndSuites: true },
-            'describe("tests"'
+            {
+                output:
+                    "describe('suite', function () { describe('nested', function () {}); describe(\"tests\", function () {\nit('test', function () {});\n}); });",
+                description: 'Group direct tests in a child suite.'
+            }
         ],
         [
             'consistent-structure',
@@ -62,17 +75,25 @@ suite('Configured and structural Mocha edits', function () {
             'consistent-structure',
             "describe('suite', function () { afterEach(() => {}); beforeEach(() => {}); after(() => {}); before(() => {}); });",
             { hookOrder: 'setup-teardown' },
-            'before(() => {});\nbeforeEach(() => {});\nafterEach(() => {});\nafter('
+            {
+                output:
+                    "describe('suite', function () { before(() => {});\nbeforeEach(() => {});\nafterEach(() => {});\nafter(() => {}); });",
+                description: 'Reorder Mocha declarations.'
+            }
         ],
         [ 'limit-timeout', "it('test', function () {}).timeout(1000);", { mode: 'max', max: 0 }, null ],
         [ 'limit-retries', "it('test', function () {}).retries(1);", { mode: 'max', max: -1 }, null ]
     ];
 
-    const structural: readonly (readonly [RuleName, string, Readonly<Record<string, unknown>>, string | null])[] = [
+    const structural: readonly ConfiguredCase[] = [
         [ 'no-top-level-tests', "const describe = factory(); it('test', function () {});", {}, null ],
         [ 'no-top-level-tests', "import { describe as group, it } from 'mocha'; it('test', function () {});", {
             mocha: { interface: 'require' }
-        }, 'group("tests"' ],
+        }, {
+            output:
+                "import { describe as group, it } from 'mocha'; group(\"tests\", function () {\nit('test', function () {});\n});",
+            description: 'Wrap these tests in a suite.'
+        } ],
         [ 'no-top-level-tests', "import { it } from 'mocha'; it('test', function () {});", {
             mocha: { interface: 'require' }
         }, null ],
@@ -98,7 +119,11 @@ suite('Configured and structural Mocha edits', function () {
             'no-hooks',
             "describe('suite', function () { const value = make(); beforeEach(() => { setup(value); }); it('test', () => { check(value); }); });",
             {},
-            'setup(value);'
+            {
+                output:
+                    "describe('suite', function () { const value = make();  it('test', () => { setup(value); \n check(value); \n}); });",
+                description: 'Inline setup and teardown in each test.'
+            }
         ],
         [
             'no-hooks',
@@ -151,7 +176,11 @@ suite('Configured and structural Mocha edits', function () {
             'no-code-after-done',
             "it('test', function (done) { if (err) { done(err); } if (flag) check(); finalCheck(); });",
             {},
-            'return;'
+            {
+                output:
+                    "it('test', function (done) { if (err) { done(err);\nreturn; } if (flag) check(); finalCheck(); });",
+                description: 'Return after reporting the error.'
+            }
         ]
     ];
 
@@ -166,7 +195,7 @@ suite('Configured and structural Mocha edits', function () {
             checkSuggestionBoundary(rule, code, expected, { settings });
         });
     }
-    const boundaries: readonly (readonly [RuleName, string, string | null, Linter.Config])[] = [
+    const boundaries: readonly (readonly [RuleName, string, SuggestionExpectation, Linter.Config])[] = [
         [
             'consistent-interface',
             "import { /* retained */ describe } from 'mocha'; describe('suite', body);",
@@ -216,7 +245,10 @@ suite('Configured and structural Mocha edits', function () {
         [
             'no-hooks',
             "describe('suite', function () { let unused; beforeEach(() => { setup(); }); it('test', () => { work(); }); });",
-            'setup();',
+            {
+                output: "describe('suite', function () { let unused;  it('test', () => { setup(); \n work(); \n}); });",
+                description: 'Inline setup and teardown in each test.'
+            },
             {}
         ],
         [ 'no-root-hooks', "before(setup); helper(); describe('suite', function () {}); after(cleanup);", null, {} ],
@@ -248,7 +280,10 @@ suite('Configured and structural Mocha edits', function () {
         [
             'no-async-in-sync-tests',
             "it('test', function () { Promise.resolve().then(check); });",
-            'return Promise.resolve()',
+            {
+                output: "it('test', function () { return Promise.resolve().then(check); });",
+                description: 'Return the promise to Mocha.'
+            },
             { languageOptions: { globals: { Promise: 'readonly' } } }
         ],
         [
