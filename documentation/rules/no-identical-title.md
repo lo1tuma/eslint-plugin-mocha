@@ -10,7 +10,7 @@ Having identical titles for two different tests or test suites may create confus
 
 ## Rule Details
 
-This rule looks at the title of every test and test suites. It will report when two test suites or two test cases at the same level of a test suite have the same title.
+This rule reports two sibling suites or two sibling tests with the same statically known title. It can compare string literals, template literals, and constants whose values are known at lint time.
 
 The following patterns are considered warnings:
 

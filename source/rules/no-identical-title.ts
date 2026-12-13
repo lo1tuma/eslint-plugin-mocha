@@ -1,6 +1,7 @@
-import type { Rule } from 'eslint';
+import { getStaticValue } from '@eslint-community/eslint-utils';
+import type { Rule, Scope, SourceCode } from 'eslint';
 import { createMochaVisitors, type VisitorContext } from '../ast/mocha-visitors.ts';
-import { expectCallExpression, isLiteral } from '../ast/node-types.ts';
+import { type CallExpression, expectCallExpression, isLiteral } from '../ast/node-types.ts';
 import { getLastOrThrow } from '../list.ts';
 
 type Layer = {
@@ -15,14 +16,25 @@ function newLayer(): Readonly<Layer> {
     };
 }
 
-function extractTitleArgument(node: Readonly<Rule.Node>): string | null {
-    const [ firstArg ] = expectCallExpression(node).arguments;
+function resolveStringTitle(
+    title: Readonly<CallExpression['arguments'][number]>,
+    scope: Readonly<Scope.Scope>
+): string | null {
+    const value = getStaticValue(title, scope)?.value;
 
-    if (firstArg !== undefined && isLiteral(firstArg)) {
-        return firstArg.value?.toString() ?? null;
+    return typeof value === 'string' ? value : null;
+}
+
+function extractTitleArgument(sourceCode: Readonly<SourceCode>, node: Readonly<Rule.Node>): string | null {
+    const [ title ] = expectCallExpression(node).arguments;
+    if (title === undefined) {
+        return null;
+    }
+    if (isLiteral(title)) {
+        return title.value?.toString() ?? null;
     }
 
-    return null;
+    return resolveStringTitle(title, sourceCode.getScope(node));
 }
 
 export const noIdenticalTitleRule: Readonly<Rule.RuleModule> = {
@@ -77,7 +89,7 @@ export const noIdenticalTitleRule: Readonly<Rule.RuleModule> = {
 
         return createMochaVisitors(context, {
             suite(visitorContext) {
-                const title = extractTitleArgument(visitorContext.node);
+                const title = extractTitleArgument(context.sourceCode, visitorContext.node);
 
                 if (title !== null) {
                     handleTestSuiteTitles(visitorContext, title);
@@ -91,7 +103,7 @@ export const noIdenticalTitleRule: Readonly<Rule.RuleModule> = {
             },
 
             testCase(visitorContext) {
-                const title = extractTitleArgument(visitorContext.node);
+                const title = extractTitleArgument(context.sourceCode, visitorContext.node);
 
                 if (title === null) {
                     return;

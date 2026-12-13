@@ -150,6 +150,14 @@ ruleTester.run('no-identical-title', noIdenticalTitleRule, {
 
     invalid: [
         {
+            code: 'it("x", function () {}); it(`x`, function () {});',
+            errors: [ { messageId: 'duplicateTestTitle', column: 26, endColumn: 49, line: 1, endLine: 1 } ]
+        },
+        {
+            code: 'const title = "x"; describe(title, function () {}); describe("x", function () {});',
+            errors: [ { messageId: 'duplicateSuiteTitle', column: 53, endColumn: 82, line: 1, endLine: 1 } ]
+        },
+        {
             code: [
                 'describe("describe1", function() {',
                 '   it("it1", function() {});',
