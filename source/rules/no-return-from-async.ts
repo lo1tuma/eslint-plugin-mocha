@@ -1,8 +1,28 @@
 import type { Rule } from 'eslint';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
-import type { AnyFunction } from '../ast/node-types.ts';
+import type { AnyFunction, ReturnStatement } from '../ast/node-types.ts';
 import { findReturnStatement } from '../ast/return-statement.ts';
+import { prepareReturnEdit } from './mocha-return-suggestion.ts';
 import { isLiteralOrUndefinedReturn } from './mocha-return-rule.ts';
+
+function suggestAwaitingResult(
+    context: Readonly<Rule.RuleContext>,
+    callback: Readonly<AnyFunction>,
+    statement: Readonly<ReturnStatement> | null
+): NonNullable<Rule.ReportDescriptor['suggest']> {
+    const expression = statement === null ? callback.body : statement.argument;
+    if (expression?.type !== 'CallExpression' && expression?.type !== 'AwaitExpression') {
+        return [];
+    }
+
+    const edit = prepareReturnEdit(context.sourceCode, callback, statement, 'await');
+    return edit === null ? [] : [ {
+        messageId: 'awaitWithoutReturning',
+        fix() {
+            return edit;
+        }
+    } ];
+}
 
 function checkNodeForReturnFromAsync(context: Readonly<Rule.RuleContext>, node: Readonly<AnyFunction>): void {
     if (node.async !== true) {
@@ -12,7 +32,8 @@ function checkNodeForReturnFromAsync(context: Readonly<Rule.RuleContext>, node: 
     if (node.body.type !== 'BlockStatement') {
         context.report({
             node: node.body,
-            messageId: 'implicitReturnWithAsync'
+            messageId: 'implicitReturnWithAsync',
+            suggest: suggestAwaitingResult(context, node, null)
         });
         return;
     }
@@ -21,7 +42,8 @@ function checkNodeForReturnFromAsync(context: Readonly<Rule.RuleContext>, node: 
     if (returnStatement !== undefined && !isLiteralOrUndefinedReturn(returnStatement)) {
         context.report({
             node: returnStatement,
-            messageId: 'unexpectedReturnWithAsync'
+            messageId: 'unexpectedReturnWithAsync',
+            suggest: suggestAwaitingResult(context, node, returnStatement)
         });
     }
 }
@@ -34,8 +56,10 @@ export const noReturnFromAsyncRule: Readonly<Rule.RuleModule> = {
             recommended: false,
             url: 'https://github.com/lo1tuma/eslint-plugin-mocha/blob/main/documentation/rules/no-return-from-async.md'
         },
+        hasSuggestions: true,
         schema: [],
         messages: {
+            awaitWithoutReturning: 'Await the result without returning it.',
             implicitReturnWithAsync: 'Confusing implicit return in a test with an async function',
             unexpectedReturnWithAsync: 'Unexpected use of `return` in a test with an async function'
         },

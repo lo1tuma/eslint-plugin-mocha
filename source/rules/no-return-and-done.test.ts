@@ -57,11 +57,31 @@ ruleTester.run('no-return-and-done', noReturnAndDoneRule, {
     invalid: [
         {
             code: 'it("title", function(done) { return foo.then(done); });',
-            errors: [ { message, column: 30, line: 1, endLine: 1, endColumn: 52 } ]
+            errors: [ {
+                message,
+                column: 30,
+                line: 1,
+                endLine: 1,
+                endColumn: 52,
+                suggestions: [ {
+                    messageId: 'completeThroughCallback',
+                    output: 'it("title", function(done) { foo.then(done); });'
+                } ]
+            } ]
         },
         {
             code: 'it("title", function(done) { return foo.then(function() { done(); }).catch(done); });',
-            errors: [ { message, column: 30, line: 1, endLine: 1, endColumn: 82 } ]
+            errors: [ {
+                message,
+                column: 30,
+                line: 1,
+                endLine: 1,
+                endColumn: 82,
+                suggestions: [ {
+                    messageId: 'completeThroughCallback',
+                    output: 'it("title", function(done) { foo.then(function() { done(); }).catch(done); });'
+                } ]
+            } ]
         },
         {
             code: 'it("title", function(done) { var foo = bar(); return foo.then(function() { done(); }); });',
@@ -70,7 +90,17 @@ ruleTester.run('no-return-and-done', noReturnAndDoneRule, {
         {
             code: 'it("title", (done) => { return foo.then(function() { done(); }).catch(done); });',
             languageOptions: es6LanguageOptions,
-            errors: [ { message, column: 25, line: 1, endLine: 1, endColumn: 77 } ]
+            errors: [ {
+                message,
+                column: 25,
+                line: 1,
+                endLine: 1,
+                endColumn: 77,
+                suggestions: [ {
+                    messageId: 'completeThroughCallback',
+                    output: 'it("title", (done) => { foo.then(function() { done(); }).catch(done); });'
+                } ]
+            } ]
         },
         {
             code: 'it("title", (done) => foo.then(function() { done(); }));',
@@ -85,23 +115,73 @@ ruleTester.run('no-return-and-done', noReturnAndDoneRule, {
         },
         {
             code: 'it.only("title", function(done) { return foo.then(done); });',
-            errors: [ { message, column: 35, line: 1, endLine: 1, endColumn: 57 } ]
+            errors: [ {
+                message,
+                column: 35,
+                line: 1,
+                endLine: 1,
+                endColumn: 57,
+                suggestions: [ {
+                    messageId: 'completeThroughCallback',
+                    output: 'it.only("title", function(done) { foo.then(done); });'
+                } ]
+            } ]
         },
         {
             code: 'before("title", function(done) { return foo.then(done); });',
-            errors: [ { message, column: 34, line: 1, endLine: 1, endColumn: 56 } ]
+            errors: [ {
+                message,
+                column: 34,
+                line: 1,
+                endLine: 1,
+                endColumn: 56,
+                suggestions: [ {
+                    messageId: 'completeThroughCallback',
+                    output: 'before("title", function(done) { foo.then(done); });'
+                } ]
+            } ]
         },
         {
             code: 'beforeEach("title", function(done) { return foo.then(done); });',
-            errors: [ { message, column: 38, line: 1, endLine: 1, endColumn: 60 } ]
+            errors: [ {
+                message,
+                column: 38,
+                line: 1,
+                endLine: 1,
+                endColumn: 60,
+                suggestions: [ {
+                    messageId: 'completeThroughCallback',
+                    output: 'beforeEach("title", function(done) { foo.then(done); });'
+                } ]
+            } ]
         },
         {
             code: 'after("title", function(done) { return foo.then(done); });',
-            errors: [ { message, column: 33, line: 1, endLine: 1, endColumn: 55 } ]
+            errors: [ {
+                message,
+                column: 33,
+                line: 1,
+                endLine: 1,
+                endColumn: 55,
+                suggestions: [ {
+                    messageId: 'completeThroughCallback',
+                    output: 'after("title", function(done) { foo.then(done); });'
+                } ]
+            } ]
         },
         {
             code: 'afterEach("title", function(done) { return foo.then(done); });',
-            errors: [ { message, column: 37, line: 1, endLine: 1, endColumn: 59 } ]
+            errors: [ {
+                message,
+                column: 37,
+                line: 1,
+                endLine: 1,
+                endColumn: 59,
+                suggestions: [ {
+                    messageId: 'completeThroughCallback',
+                    output: 'afterEach("title", function(done) { foo.then(done); });'
+                } ]
+            } ]
         },
         {
             code: 'afterEach("title", function(done) { return foo; });',
