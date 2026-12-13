@@ -1,5 +1,6 @@
 import { findVariable } from '@eslint-community/eslint-utils';
-import type { SourceCode } from 'eslint';
+import type { Rule, SourceCode } from 'eslint';
+import { isRecord } from '../record.ts';
 import { asRuleNode } from './rule-node.ts';
 import type { TraversableNode } from './visit-child-nodes.ts';
 
@@ -10,30 +11,25 @@ function isPromiseConstructor(sourceCode: Readonly<SourceCode>, node: Readonly<T
         (findVariable(sourceCode.getScope(asRuleNode(node)), node.name)?.defs.length ?? 0) === 0;
 }
 
-type NamedMember = Readonly<
-    Extract<TraversableNode, { readonly type: 'MemberExpression'; }> & {
-        readonly property: { readonly type: 'Identifier'; readonly name: string; };
+function getNamedCallee(node: Readonly<TraversableNode>): Readonly<TraversableNode> | null {
+    if (node.type !== 'CallExpression' || node.optional) {
+        return null;
     }
->;
-
-function isNamedMember(node: Readonly<TraversableNode>): node is NamedMember {
-    return node.type === 'MemberExpression' && !node.optional && !node.computed &&
-        node.property.type === 'Identifier';
+    const { callee } = node;
+    return callee.type === 'MemberExpression' && !callee.optional && !callee.computed ? callee : null;
 }
 
 function isPromiseFactory(name: string): boolean {
     return name === 'resolve' || name === 'reject';
 }
 
-function isKnownPromiseMethod(
-    sourceCode: Readonly<SourceCode>,
-    member: Readonly<NamedMember>
-): boolean {
-    const { object, property } = member;
-    if (isPromiseFactory(property.name)) {
-        return isPromiseConstructor(sourceCode, object);
+type PromiseMethod = { readonly name: string; readonly object: Readonly<TraversableNode>; };
+
+function readPromiseMethod(member: Readonly<TraversableNode> | null): PromiseMethod | null {
+    if (member?.type !== 'MemberExpression' || member.property.type !== 'Identifier') {
+        return null;
     }
-    return promiseMethodNames.has(property.name) && isKnownPromiseChain(sourceCode, object);
+    return { name: member.property.name, object: member.object };
 }
 
 export function isKnownPromiseChain(sourceCode: Readonly<SourceCode>, node: Readonly<TraversableNode>): boolean {
@@ -41,9 +37,102 @@ export function isKnownPromiseChain(sourceCode: Readonly<SourceCode>, node: Read
         return isPromiseConstructor(sourceCode, node.callee);
     }
 
-    if (node.type !== 'CallExpression' || node.optional || !isNamedMember(node.callee)) {
+    const method = readPromiseMethod(getNamedCallee(node));
+    if (method === null) {
         return false;
     }
+    const { name, object } = method;
+    return isPromiseFactory(name) ?
+        isPromiseConstructor(sourceCode, object) :
+        promiseMethodNames.has(name) && isKnownPromiseChain(sourceCode, object);
+}
 
-    return isKnownPromiseMethod(sourceCode, node.callee);
+type TypeCheckerLike = {
+    readonly getPromisedTypeOfPromise: (type: unknown) => unknown;
+};
+
+export type ParserServicesWithTypeInformation = {
+    readonly getTypeAtLocation: (node: Readonly<Rule.Node>) => unknown;
+    readonly getPromisedTypeOfPromise: TypeCheckerLike['getPromisedTypeOfPromise'];
+};
+
+const failedTypeLookup = Symbol('failed type lookup');
+
+function isGetTypeAtLocation(
+    value: unknown
+): value is ParserServicesWithTypeInformation['getTypeAtLocation'] {
+    return typeof value === 'function';
+}
+
+function isTypeCheckerFactory(value: unknown): value is () => unknown {
+    return typeof value === 'function';
+}
+
+function isPromisedTypeReader(value: unknown): value is TypeCheckerLike['getPromisedTypeOfPromise'] {
+    return typeof value === 'function';
+}
+
+function getParserServicesRecord(sourceCode: Readonly<SourceCode>): Record<string, unknown> | undefined {
+    const parserServices: unknown = sourceCode.parserServices;
+
+    return isRecord(parserServices) ? parserServices : undefined;
+}
+
+function getPromisedTypeReader(
+    services: Readonly<Record<string, unknown>>
+): TypeCheckerLike['getPromisedTypeOfPromise'] | undefined {
+    const program = isRecord(services.program) ? services.program : undefined;
+
+    if (!isTypeCheckerFactory(program?.getTypeChecker)) {
+        return undefined;
+    }
+
+    const typeChecker = program.getTypeChecker();
+
+    if (!isRecord(typeChecker) || !isPromisedTypeReader(typeChecker.getPromisedTypeOfPromise)) {
+        return undefined;
+    }
+
+    return typeChecker.getPromisedTypeOfPromise;
+}
+
+export function getParserServicesWithTypeInformation(
+    sourceCode: Readonly<SourceCode>
+): Readonly<ParserServicesWithTypeInformation> | undefined {
+    const services = getParserServicesRecord(sourceCode);
+
+    if (services === undefined || !isGetTypeAtLocation(services.getTypeAtLocation)) {
+        return undefined;
+    }
+
+    const promisedTypeReader = getPromisedTypeReader(services);
+
+    if (promisedTypeReader === undefined) {
+        return undefined;
+    }
+
+    return {
+        getTypeAtLocation: services.getTypeAtLocation,
+        getPromisedTypeOfPromise: promisedTypeReader
+    };
+}
+
+function getExpressionType(
+    parserServices: Readonly<ParserServicesWithTypeInformation>,
+    expression: Readonly<TraversableNode>
+): unknown {
+    try {
+        return parserServices.getTypeAtLocation(asRuleNode(expression));
+    } catch {
+        return failedTypeLookup;
+    }
+}
+
+export function hasPromiseLikeType(
+    parserServices: Readonly<ParserServicesWithTypeInformation>,
+    expression: Readonly<TraversableNode>
+): boolean {
+    const type = getExpressionType(parserServices, expression);
+
+    return type !== failedTypeLookup && parserServices.getPromisedTypeOfPromise(type) !== undefined;
 }
