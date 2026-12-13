@@ -1,3 +1,43 @@
+## eslint-plugin-mocha 12.0.3 (December 13, 2026)
+
+### Bug Fixes
+
+* Detect statically equal titles in `no-identical-title` ([#745](https://github.com/lo1tuma/eslint-plugin-mocha/pull/745))
+* Resolve wrapped Mocha calls and chained configuration calls ([#746](https://github.com/lo1tuma/eslint-plugin-mocha/pull/746))
+* Track suite callback bodies in `no-setup-in-suite` ([#744](https://github.com/lo1tuma/eslint-plugin-mocha/pull/744))
+* Guard `no-pending-tests` alias suggestions ([#743](https://github.com/lo1tuma/eslint-plugin-mocha/pull/743))
+* Preserve lexical bindings in `no-mocha-arrows` ([#742](https://github.com/lo1tuma/eslint-plugin-mocha/pull/742))
+* Keep `no-async-suite` fixes syntactically valid ([#741](https://github.com/lo1tuma/eslint-plugin-mocha/pull/741))
+* Preserve line comments in `no-mocha-arrows` block fixes ([#740](https://github.com/lo1tuma/eslint-plugin-mocha/pull/740))
+* Report aliased `.only` calls in `no-exclusive-tests` ([#739](https://github.com/lo1tuma/eslint-plugin-mocha/pull/739))
+* Skip `no-mocha-arrows` autofix for callbacks that use `super` ([#738](https://github.com/lo1tuma/eslint-plugin-mocha/pull/738))
+* 🐛 Fix no-mocha-arrows autofix for parenthesized concise bodies ([#728](https://github.com/lo1tuma/eslint-plugin-mocha/pull/728))
+
+### Enhancements
+
+* Add Mocha rule suggestions and harden existing fixes ([#747](https://github.com/lo1tuma/eslint-plugin-mocha/pull/747))
+
+### Dependency Upgrades
+
+* ⬆️ Update dependency globals to v17.15.0 ([#725](https://github.com/lo1tuma/eslint-plugin-mocha/pull/725))
+* ⬆️ Update dependency globals to v17.14.0 ([#695](https://github.com/lo1tuma/eslint-plugin-mocha/pull/695))
+* ⬆️ Update dependency globals to v17.13.0 ([#656](https://github.com/lo1tuma/eslint-plugin-mocha/pull/656))
+* ⬆️ Update dependency globals to v17.12.0 ([#627](https://github.com/lo1tuma/eslint-plugin-mocha/pull/627))
+* ⬆️ Update dependency globals to v17.11.0 ([#593](https://github.com/lo1tuma/eslint-plugin-mocha/pull/593))
+* ⬆️ Update dependency globals to v17.10.0 ([#592](https://github.com/lo1tuma/eslint-plugin-mocha/pull/592))
+* Update dependency globals to v17.9.0 ([#569](https://github.com/lo1tuma/eslint-plugin-mocha/pull/569))
+* ⬆️ Update dependency type-fest to v6 ([#712](https://github.com/lo1tuma/eslint-plugin-mocha/pull/712))
+* ⬆️ Update dependency @types/estree to v1.0.11 ([#722](https://github.com/lo1tuma/eslint-plugin-mocha/pull/722))
+* ⬆️ Update dependency @types/estree to v1.0.10 ([#690](https://github.com/lo1tuma/eslint-plugin-mocha/pull/690))
+* ⬆️ Update dependency type-fest to v5.10.0 ([#639](https://github.com/lo1tuma/eslint-plugin-mocha/pull/639))
+* ⬆️ Update dependency type-fest to v5.9.0 ([#623](https://github.com/lo1tuma/eslint-plugin-mocha/pull/623))
+
+### Build-Related
+
+* Update `@enormora/tsconfig-node` to `0.0.3` ([#710](https://github.com/lo1tuma/eslint-plugin-mocha/pull/710))
+* Adopt `@enormora/tsconfig-node` ([#709](https://github.com/lo1tuma/eslint-plugin-mocha/pull/709))
+* Harden Packtory package checks ([#655](https://github.com/lo1tuma/eslint-plugin-mocha/pull/655))
+
 ## eslint-plugin-mocha 12.0.2 (August 3, 2026)
 
 ### Bug Fixes
