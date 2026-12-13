@@ -65,7 +65,15 @@ export const noSetupInSuiteRule: Readonly<Rule.RuleModule> = {
         const { allow } = getRuleOption<ResolvedAllowMochaCallOption>(context);
         const allowedCalls = allow.map(normalizeAllowedCall);
         let nesting: readonly number[] = [];
-        const suiteNodes = new WeakSet();
+        const suiteCallbacks = new WeakSet<Rule.Node>();
+
+        function enterFunction(node: Readonly<Rule.Node>): void {
+            nesting = [ ...nesting, suiteCallbacks.has(node) ? SUITE : FUNCTION ];
+        }
+
+        function exitFunction(): void {
+            nesting = nesting.slice(0, -1);
+        }
 
         function isAllowedCall(node: Readonly<CallExpression>): boolean {
             const calleeWithParent = { ...node.callee, parent: node };
@@ -91,13 +99,8 @@ export const noSetupInSuiteRule: Readonly<Rule.RuleModule> = {
         }
 
         return createMochaVisitors(context, {
-            suite(visitorContext) {
-                nesting = [ ...nesting, SUITE ];
-                suiteNodes.add(visitorContext.node);
-            },
-
-            'suite:exit'() {
-                nesting = nesting.slice(0, -1);
+            suiteCallback(visitorContext) {
+                suiteCallbacks.add(visitorContext.node);
             },
 
             nonMochaCallExpression(node) {
@@ -106,7 +109,6 @@ export const noSetupInSuiteRule: Readonly<Rule.RuleModule> = {
 
             nonMochaMemberExpression(node) {
                 if (
-                    !suiteNodes.has(node.parent) &&
                     isNestedInSuiteBlock(nesting) &&
                     !isSuiteConfigCall(node.parent) &&
                     !isAllowedCallMemberExpression(node)
@@ -115,34 +117,12 @@ export const noSetupInSuiteRule: Readonly<Rule.RuleModule> = {
                 }
             },
 
-            FunctionDeclaration() {
-                nesting = [ ...nesting, FUNCTION ];
-            },
-            'FunctionDeclaration:exit'() {
-                nesting = nesting.slice(0, -1);
-            },
-
-            FunctionExpression(node) {
-                if (nesting.length > 0 && !suiteNodes.has(node.parent)) {
-                    nesting = [ ...nesting, FUNCTION ];
-                }
-            },
-            'FunctionExpression:exit'(node) {
-                if (!suiteNodes.has(node.parent)) {
-                    nesting = nesting.slice(0, -1);
-                }
-            },
-
-            ArrowFunctionExpression(node) {
-                if (nesting.length > 0 && !suiteNodes.has(node.parent)) {
-                    nesting = [ ...nesting, FUNCTION ];
-                }
-            },
-            'ArrowFunctionExpression:exit'(node) {
-                if (!suiteNodes.has(node.parent)) {
-                    nesting = nesting.slice(0, -1);
-                }
-            }
+            FunctionDeclaration: enterFunction,
+            'FunctionDeclaration:exit': exitFunction,
+            FunctionExpression: enterFunction,
+            'FunctionExpression:exit': exitFunction,
+            ArrowFunctionExpression: enterFunction,
+            'ArrowFunctionExpression:exit': exitFunction
         });
     }
 };
