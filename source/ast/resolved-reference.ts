@@ -19,13 +19,13 @@ function getNextReferenceNode(node: Rule.Node): Rule.Node | null {
     if (parent.type === 'MemberExpression') {
         return parent;
     }
-    if (parent.type !== 'CallExpression') {
+    if (parent.type !== 'CallExpression' || !Object.is(parent.callee, node)) {
         return null;
     }
 
     const grandparent = getParentNode(parent);
 
-    return grandparent.type === 'MemberExpression' ? grandparent : null;
+    return grandparent.type === 'MemberExpression' && Object.is(grandparent.object, parent) ? grandparent : null;
 }
 
 export function findParentNodeAndPathForIdentifier(sourceCode: SourceCode, node: Rule.Node): Reference {
@@ -37,7 +37,10 @@ export function findParentNodeAndPathForIdentifier(sourceCode: SourceCode, node:
         nextReferenceNode = getNextReferenceNode(currentNode);
     }
 
-    return { node: getParentNode(currentNode), path: extractMemberExpressionPath(sourceCode, currentNode) };
+    const parent = getParentNode(currentNode);
+    const isArgument = parent.type === 'CallExpression' && !Object.is(parent.callee, currentNode);
+
+    return { node: isArgument ? currentNode : parent, path: extractMemberExpressionPath(sourceCode, currentNode) };
 }
 
 export function initialReferenceToResolvedReference(
