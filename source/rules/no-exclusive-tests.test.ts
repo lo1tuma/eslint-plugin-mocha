@@ -72,6 +72,17 @@ ruleTester.run('no-exclusive-tests', noExclusiveTestsRule, {
 
     invalid: [
         {
+            code: 'const focus = it.only; focus("works", function () {});',
+            errors: [ {
+                message: expectedErrorMessage,
+                suggestions: [],
+                column: 24,
+                endColumn: 29,
+                line: 1,
+                endLine: 1
+            } ]
+        },
+        {
             code: 'describe.only()',
             errors: [ {
                 message: expectedErrorMessage,
