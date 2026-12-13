@@ -93,7 +93,7 @@ export function getStatementWithComments(
     const [ start, end ] = expectNodeRange(statement);
     const before = sourceCode.getTokenBefore(statement);
     const leading = sourceCode.getCommentsBefore(statement).find(function (comment) {
-        return comment.loc?.start.line !== before?.loc.end.line;
+        return expectNodeLocation(comment).start.line !== before?.loc.end.line;
     });
     const { line } = expectNodeLocation(statement).end;
     const trailing = sourceCode.getCommentsAfter(statement).findLast(function (comment) {

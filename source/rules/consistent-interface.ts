@@ -153,8 +153,9 @@ function removeFullImportDeclaration(
 }
 
 function hasTrailingComment(source: Readonly<SourceCode>, declaration: Readonly<ImportDeclarationNode>): boolean {
+    const { line } = expectNodeLocation(declaration).end;
     return source.getCommentsAfter(asRuleNode(declaration)).some(function (comment) {
-        return comment.loc?.start.line === declaration.loc?.end.line;
+        return expectNodeLocation(comment).start.line === line;
     });
 }
 
