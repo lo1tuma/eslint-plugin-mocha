@@ -1,4 +1,5 @@
-import type { Rule, SourceCode } from 'eslint';
+import { findVariable } from '@eslint-community/eslint-utils';
+import type { Rule, Scope, SourceCode } from 'eslint';
 import type { Comment as EstreeComment } from 'estree';
 import { createMochaVisitors, type VisitorContext } from '../ast/mocha-visitors.ts';
 import { expectNodeRange } from '../ast/node-location.ts';
@@ -153,9 +154,27 @@ function shouldAllowSkippedWithComment(
         hasAdjacentLeadingComment(context.sourceCode, asRuleNode(node));
 }
 
-function canRemovePendingModifier(node: Readonly<CallExpression>): node is Readonly<RemovablePendingCallExpression> {
-    return isIdentifier(node.callee) ||
-        isPendingMemberExpression(node.callee) && !isThisSkipMemberExpression(node.callee);
+function isGlobalName(scope: Readonly<Scope.Scope>, name: string): boolean {
+    const variable = findVariable(scope, name);
+
+    return variable === null || variable.defs.length === 0;
+}
+
+function canRemovePendingModifier(
+    sourceCode: Readonly<SourceCode>,
+    node: Readonly<CallExpression>,
+    resolvedName: string | null
+): node is Readonly<RemovablePendingCallExpression> {
+    const { callee } = node;
+    if (isIdentifier(callee)) {
+        const scope = sourceCode.getScope(node);
+        return resolvedName === `${callee.name}()` &&
+            callee.name.startsWith('x') &&
+            isGlobalName(scope, callee.name) &&
+            isGlobalName(scope, callee.name.slice(1));
+    }
+
+    return isPendingMemberExpression(callee) && !isThisSkipMemberExpression(callee);
 }
 
 function visitThisSkipCalls(
@@ -179,10 +198,11 @@ function visitThisSkipCalls(
 function reportSkipped(
     context: Readonly<Rule.RuleContext>,
     node: CallExpression,
+    resolvedName: string | null,
     messageId: 'unexpectedPendingTest' | 'unexpectedSkippedTestWithoutComment'
 ): void {
     const nodeToReport = node.callee.type === 'MemberExpression' ? node.callee.property : node.callee;
-    const reportDescriptor: Rule.ReportDescriptor = canRemovePendingModifier(node)
+    const reportDescriptor: Rule.ReportDescriptor = canRemovePendingModifier(context.sourceCode, node, resolvedName)
         ? {
             node: nodeToReport,
             messageId,
@@ -218,6 +238,7 @@ function checkPendingTestCase(
         reportSkipped(
             context,
             node,
+            visitorContext.name,
             configuration.allowSkippedWithComment ? 'unexpectedSkippedTestWithoutComment' : 'unexpectedPendingTest'
         );
     }
@@ -238,6 +259,7 @@ function checkPendingSuite(
         reportSkipped(
             context,
             node,
+            visitorContext.name,
             configuration.allowSkippedWithComment ? 'unexpectedSkippedTestWithoutComment' : 'unexpectedPendingTest'
         );
     }
@@ -262,6 +284,7 @@ function checkPendingCallback(
         reportSkipped(
             context,
             thisSkipCall,
+            null,
             configuration.allowSkippedWithComment ? 'unexpectedSkippedTestWithoutComment' : 'unexpectedPendingTest'
         );
     });
