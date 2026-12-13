@@ -1,6 +1,7 @@
 import type { Rule, SourceCode } from 'eslint';
 import type { MemberExpression } from '../ast/node-types.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
+import { getLastOrThrow } from '../list.ts';
 
 function removeBracketProperty(
     sourceCode: Readonly<SourceCode>,
@@ -30,6 +31,6 @@ export function removeMochaModifier(
         return removeBracketProperty(sourceCode, fixer, property);
     }
 
-    const dot = sourceCode.getTokenBefore(property);
-    return dot?.value === '.' ? [ fixer.remove(dot), fixer.remove(property) ] : null;
+    const dot = getLastOrThrow(sourceCode.getTokensBefore(property, 1));
+    return [ fixer.remove(dot), fixer.remove(property) ];
 }

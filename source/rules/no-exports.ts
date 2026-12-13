@@ -53,8 +53,9 @@ function removeExportKeywords(
     const tokens = sourceCode.getFirstTokens(asRuleNode(node), numberOfExportKeywords);
     return tokens.map(function (token) {
         const [ start, end ] = token.range;
-        const spaces = /^[ \t]*/u.exec(sourceCode.text.slice(end))?.[0] ?? '';
-        return fixer.removeRange([ start, end + spaces.length ]);
+        const suffix = sourceCode.text.slice(end);
+        const spaces = suffix.length - suffix.replace(/^[ \t]*/u, '').length;
+        return fixer.removeRange([ start, end + spaces ]);
     });
 }
 

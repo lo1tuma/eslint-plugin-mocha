@@ -3,6 +3,7 @@ import type { AST, Rule, SourceCode } from 'eslint';
 import { expectNodeRange } from '../ast/node-location.ts';
 import type { AnyFunction, ReturnStatement } from '../ast/node-types.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
+import { getLastOrThrow } from '../list.ts';
 
 type ReturnEdit = Readonly<Rule.Fix>;
 type Completion = 'await' | 'callback';
@@ -12,8 +13,9 @@ function dropReturnToken(source: Readonly<SourceCode>, keyword: Readonly<AST.Tok
         return null;
     }
     const [ start, end ] = keyword.range;
-    const spaces = /^[ \t]*/u.exec(source.text.slice(end))?.[0] ?? '';
-    return { range: [ start, end + spaces.length ], text: '' };
+    const suffix = source.text.slice(end);
+    const spaces = suffix.length - suffix.replace(/^[ \t]*/u, '').length;
+    return { range: [ start, end + spaces ], text: '' };
 }
 
 function shouldAddAwait(
@@ -28,11 +30,7 @@ function replaceFinalReturn(
     statement: Readonly<ReturnStatement>,
     completion: Completion
 ): ReturnEdit | null {
-    const keyword = sourceCode.getFirstToken(asRuleNode(statement));
-    if (keyword === null) {
-        return null;
-    }
-
+    const keyword = getLastOrThrow(sourceCode.getFirstTokens(asRuleNode(statement), 1));
     return shouldAddAwait(completion, statement.argument)
         ? { range: keyword.range, text: 'await' }
         : dropReturnToken(sourceCode, keyword);
@@ -43,12 +41,11 @@ function expandArrowBody(
     callback: Readonly<AnyFunction>,
     completion: Completion
 ): ReturnEdit | null {
-    const arrow = sourceCode.getTokenBefore(asRuleNode(callback.body), { filter: isArrowToken });
-    const first = arrow === null ? null : sourceCode.getTokenAfter(arrow);
-    if (arrow === null || first === null) {
-        return null;
-    }
-
+    const arrow = getLastOrThrow(sourceCode.getTokensBefore(asRuleNode(callback.body), {
+        filter: isArrowToken,
+        count: 1
+    }));
+    const first = getLastOrThrow(sourceCode.getTokensAfter(arrow, 1));
     const [ , end ] = expectNodeRange(callback);
     const body = sourceCode.text.slice(first.range[0], end);
     const trivia = sourceCode.text.slice(arrow.range[1], first.range[0]);
