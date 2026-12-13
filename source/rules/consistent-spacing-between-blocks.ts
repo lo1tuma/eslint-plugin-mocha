@@ -1,7 +1,7 @@
 import type { AST, Rule } from 'eslint';
 import type { Except } from 'type-fest';
 import { createMochaVisitors, type VisitorContext } from '../ast/mocha-visitors.ts';
-import { expectNodeRange } from '../ast/node-location.ts';
+import { expectNodeLocation, expectNodeRange } from '../ast/node-location.ts';
 import { type BlockStatement, isBlockStatement, type Program } from '../ast/node-types.ts';
 import { getLastOrThrow } from '../list.ts';
 import { getTopLevelMochaExpression, isDirectStatementInScope } from './direct-mocha-statement.ts';
@@ -35,32 +35,43 @@ type EntityLocation = {
     readonly beforeToken: Readonly<AST.Token> | null;
 };
 
-type SpacingCheck = {
-    readonly beforeToken: Readonly<AST.Token>;
-    readonly linesBetween: number;
-    readonly reportNode: VisitorContext['node'];
+type SpacingBoundary = {
+    readonly previousEnd: number;
+    readonly gap: number;
+    readonly ending: string;
 };
 
-function getSpacingCheck(
-    currentLayer: Readonly<Layer>,
-    entity: Readonly<EntityLocation>
-): Readonly<SpacingCheck> | undefined {
-    const { statementNode, beforeToken } = entity;
-    const statementNodeLocation = statementNode.loc;
-    if (
-        beforeToken === null ||
-        statementNodeLocation === null ||
-        statementNodeLocation === undefined ||
-        isFirstStatementInScope(currentLayer.scopeNode, statementNode)
-    ) {
-        return undefined;
+function findSpacingGap(
+    sourceCode: Readonly<Rule.RuleContext['sourceCode']>,
+    statement: Rule.Node,
+    precedingLine: number,
+    initialEnd: number
+): Except<SpacingBoundary, 'ending'> {
+    let nextLine = expectNodeLocation(statement).start.line;
+    for (const comment of sourceCode.getCommentsBefore(statement).toReversed()) {
+        const { start, end } = expectNodeLocation(comment);
+        if (start.line === precedingLine || nextLine - end.line > 1) {
+            return { previousEnd: expectNodeRange(comment)[1], gap: nextLine - end.line };
+        }
+        nextLine = start.line;
     }
 
-    return {
-        beforeToken,
-        linesBetween: statementNodeLocation.start.line - beforeToken.loc.end.line,
-        reportNode: entity.reportNode
-    };
+    return { previousEnd: initialEnd, gap: nextLine - precedingLine };
+}
+
+function getSpacingBoundary(
+    sourceCode: Readonly<Rule.RuleContext['sourceCode']>,
+    entity: Readonly<EntityLocation>
+): SpacingBoundary | null {
+    const { beforeToken, statementNode } = entity;
+    if (beforeToken === null) {
+        return null;
+    }
+
+    const gap = findSpacingGap(sourceCode, statementNode, beforeToken.loc.end.line, beforeToken.range[1]);
+    const between = sourceCode.text.slice(gap.previousEnd, expectNodeRange(statementNode)[0]);
+    const ending = /\r\n|\n|\r/u.exec(between)?.[0] ?? /\r\n|\n|\r/u.exec(sourceCode.text)?.[0] ?? '\n';
+    return { ...gap, ending };
 }
 
 export const consistentSpacingBetweenBlocksRule: Readonly<Rule.RuleModule> = {
@@ -106,18 +117,18 @@ export const consistentSpacingBetweenBlocksRule: Readonly<Rule.RuleModule> = {
             const currentLayer = getLastOrThrow(layers);
 
             for (const entity of currentLayer.entities) {
-                const spacingCheck = getSpacingCheck(currentLayer, entity);
+                const boundary = getSpacingBoundary(sourceCode, entity);
                 if (
-                    spacingCheck !== undefined &&
-                    spacingCheck.linesBetween < minimumAmountOfLinesBetweenNeeded
+                    boundary !== null && boundary.gap < minimumAmountOfLinesBetweenNeeded &&
+                    !isFirstStatementInScope(currentLayer.scopeNode, entity.statementNode)
                 ) {
                     context.report({
-                        node: spacingCheck.reportNode,
+                        node: entity.reportNode,
                         messageId: 'expectedLineBreak',
                         fix(fixer) {
-                            return fixer.insertTextAfter(
-                                spacingCheck.beforeToken,
-                                spacingCheck.linesBetween === 0 ? '\n\n' : '\n'
+                            return fixer.insertTextAfterRange(
+                                [ boundary.previousEnd, boundary.previousEnd ],
+                                boundary.ending.repeat(minimumAmountOfLinesBetweenNeeded - boundary.gap)
                             );
                         }
                     });
