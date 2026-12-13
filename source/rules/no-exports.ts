@@ -1,5 +1,6 @@
 import type { Rule } from 'eslint';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
+import { asRuleNode } from '../ast/rule-node.ts';
 import { expectNodeRange } from '../ast/node-location.ts';
 
 type ExportNamedDeclarationNode = Readonly<Parameters<NonNullable<Rule.RuleListener['ExportNamedDeclaration']>>[0]>;
@@ -42,41 +43,30 @@ function isLocalNamedExportList(node: Readonly<ExportNode>): node is Readonly<Ex
         node.source === null;
 }
 
-type NodeWithOptionalRange = {
-    readonly range?: Readonly<readonly [number, number]> | null | undefined;
-};
-
-function fixRemoveExportKeyword(
+function removeExportKeywords(
+    sourceCode: Readonly<Rule.RuleContext['sourceCode']>,
     fixer: Rule.RuleFixer,
-    node: Readonly<ExportNode>,
-    declaration: NodeWithOptionalRange
-): Readonly<Rule.Fix | null> {
-    const range = expectNodeRange(node);
-    const declarationRange = expectNodeRange(declaration);
-
-    return fixer.removeRange([ range[0], declarationRange[0] ]);
+    node: Readonly<ExportNode>
+): readonly Rule.Fix[] {
+    const defaultExportKeywords = 2;
+    const numberOfExportKeywords = node.type === 'ExportDefaultDeclaration' ? defaultExportKeywords : 1;
+    const tokens = sourceCode.getFirstTokens(asRuleNode(node), numberOfExportKeywords);
+    return tokens.map(function (token) {
+        const [ start, end ] = token.range;
+        const spaces = /^[ \t]*/u.exec(sourceCode.text.slice(end))?.[0] ?? '';
+        return fixer.removeRange([ start, end + spaces.length ]);
+    });
 }
 
-function fixRemoveDefaultExportKeyword(
-    fixer: Rule.RuleFixer,
-    node: Readonly<DefaultExportWithNamedDeclaration>
-): Readonly<Rule.Fix | null> {
-    return fixRemoveExportKeyword(fixer, node, node.declaration);
-}
-
-function fixRemoveExportStatement(
-    fixer: Rule.RuleFixer,
-    node: Readonly<ExportNamedDeclarationNode>
-): Readonly<Rule.Fix | null> {
-    return fixer.removeRange(expectNodeRange(node));
-}
-
-function createExportSuggestions(node: Readonly<ExportNode>): ExportSuggestion[] {
+function createExportSuggestions(
+    sourceCode: Readonly<Rule.RuleContext['sourceCode']>,
+    node: Readonly<ExportNode>
+): ExportSuggestion[] {
     if (isNamedExportWithDeclaration(node)) {
         return [ {
             messageId: 'removeExportKeyword',
             fix(fixer) {
-                return fixRemoveExportKeyword(fixer, node, node.declaration);
+                return removeExportKeywords(sourceCode, fixer, node);
             }
         } ];
     }
@@ -85,16 +75,16 @@ function createExportSuggestions(node: Readonly<ExportNode>): ExportSuggestion[]
         return [ {
             messageId: 'removeExportKeyword',
             fix(fixer) {
-                return fixRemoveDefaultExportKeyword(fixer, node);
+                return removeExportKeywords(sourceCode, fixer, node);
             }
         } ];
     }
 
-    if (isLocalNamedExportList(node)) {
+    if (isLocalNamedExportList(node) && sourceCode.getCommentsInside(asRuleNode(node)).length === 0) {
         return [ {
             messageId: 'removeExportStatement',
             fix(fixer) {
-                return fixRemoveExportStatement(fixer, node);
+                return fixer.removeRange(expectNodeRange(node));
             }
         } ];
     }
@@ -130,7 +120,7 @@ export const noExportsRule: Readonly<Rule.RuleModule> = {
                 }
 
                 for (const node of exportNodes) {
-                    const suggestions = createExportSuggestions(node);
+                    const suggestions = createExportSuggestions(context.sourceCode, node);
 
                     context.report(
                         suggestions.length === 0
