@@ -1,4 +1,5 @@
 import type { Rule, SourceCode } from 'eslint';
+import { isKnownPromiseChain, promiseMethodNames } from '../ast/known-promise.ts';
 import { extractMemberExpressionPath, isConstantPath } from '../ast/member-expression.ts';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
 import { type AnyFunction, isFunction } from '../ast/node-types.ts';
@@ -28,7 +29,6 @@ type ParserServicesWithTypeInformation = {
 };
 
 const errorCallbackNames = new Set([ 'err', 'error' ]);
-const promiseMethodNames = new Set([ 'then', 'catch', 'finally' ]);
 const knownScheduledAsyncMethods = new Set([
     'setImmediate',
     'setInterval',
@@ -389,14 +389,34 @@ function findUnexpectedAsyncOperation(
         : createUnexpectedAsyncOperation(callbackBasedAsyncCall, 'unexpectedCallbackAsyncOperation');
 }
 
-function reportUnexpectedAsyncOperation(
+function reportUnexpectedOperations(
     context: Readonly<Rule.RuleContext>,
-    unexpectedAsyncOperation: Readonly<UnexpectedAsyncOperation>
+    callback: Readonly<AnyFunction>,
+    operations: readonly Readonly<UnexpectedAsyncOperation>[],
+    services: ParserServicesWithTypeInformation | undefined
 ): void {
-    context.report({
-        node: asRuleNode(unexpectedAsyncOperation.node),
-        messageId: unexpectedAsyncOperation.messageId
-    });
+    const final = callback.body.type === 'BlockStatement' ? callback.body.body.at(-1) : undefined;
+    const [ onlyOperation ] = operations.length === 1 ? operations : [];
+    const expression = final?.type === 'ExpressionStatement' ? final.expression : null;
+    const eligible = expression !== null && expression.type !== 'ChainExpression' &&
+        onlyOperation?.node === expression && onlyOperation?.messageId === 'unexpectedPromiseAsyncOperation';
+    const shouldReturn = eligible && (services === undefined
+        ? isKnownPromiseChain(context.sourceCode, expression)
+        : hasPromiseLikeType(services, expression));
+    for (const operation of operations) {
+        context.report({
+            node: asRuleNode(operation.node),
+            messageId: operation.messageId,
+            suggest: shouldReturn ?
+                [ {
+                    messageId: 'returnPromise',
+                    fix(fixer) {
+                        return fixer.insertTextBefore(asRuleNode(final), 'return ');
+                    }
+                } ] :
+                []
+        });
+    }
 }
 
 export const noAsyncInSyncTestsRule: Readonly<Rule.RuleModule> = {
@@ -407,9 +427,11 @@ export const noAsyncInSyncTestsRule: Readonly<Rule.RuleModule> = {
             recommended: true,
             url: 'https://github.com/lo1tuma/eslint-plugin-mocha/blob/main/documentation/rules/no-async-in-sync-tests.md'
         },
+        hasSuggestions: true,
         schema: [ optionSchema ],
         defaultOptions: [ defaultOption ],
         messages: {
+            returnPromise: 'Return the promise to Mocha.',
             unexpectedCallbackAsyncOperation:
                 'Unexpected callback-based async operation in a synchronous test or hook.',
             unexpectedPromiseAsyncOperation: 'Unexpected promise-based async operation in a synchronous test or hook.',
@@ -428,6 +450,7 @@ export const noAsyncInSyncTestsRule: Readonly<Rule.RuleModule> = {
                 return;
             }
 
+            const operations: Readonly<UnexpectedAsyncOperation>[] = [];
             for (const expression of collectCandidateExpressions(sourceCode, node.body)) {
                 const unexpectedAsyncOperation = findUnexpectedAsyncOperation(
                     sourceCode,
@@ -437,9 +460,10 @@ export const noAsyncInSyncTestsRule: Readonly<Rule.RuleModule> = {
                 );
 
                 if (unexpectedAsyncOperation !== undefined) {
-                    reportUnexpectedAsyncOperation(context, unexpectedAsyncOperation);
+                    operations.push(unexpectedAsyncOperation);
                 }
             }
+            reportUnexpectedOperations(context, node, operations, parserServices);
         }
 
         return createMochaVisitors(context, {

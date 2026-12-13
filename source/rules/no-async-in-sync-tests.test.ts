@@ -410,7 +410,12 @@ suite('no-async-in-sync-tests', function () {
                     line: 1,
                     column: 22,
                     endLine: 1,
-                    endColumn: 38
+                    endColumn: 38,
+                    suggestions: [ {
+                        messageId: 'returnPromise',
+                        output: 'it("", function () { return returnsPromise(); });\n' +
+                            'declare function returnsPromise(): Promise<number>;'
+                    } ]
                 } ]
             },
             {
@@ -436,7 +441,12 @@ suite('no-async-in-sync-tests', function () {
                     line: 1,
                     column: 41,
                     endLine: 1,
-                    endColumn: 57
+                    endColumn: 57,
+                    suggestions: [ {
+                        messageId: 'returnPromise',
+                        output: 'it("", function (this: Mocha.Context) { return returnsPromise(); });\n' +
+                            'declare function returnsPromise(): Promise<number>;'
+                    } ]
                 } ]
             }
         ]
