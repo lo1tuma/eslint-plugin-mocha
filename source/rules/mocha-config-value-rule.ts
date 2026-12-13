@@ -55,11 +55,16 @@ type RuleDefinition<MessageId extends string> = {
     readonly name: string;
 };
 
+type ConfigReport = {
+    readonly data: Readonly<Record<string, string>> | undefined;
+    readonly bound: number | undefined;
+};
+
 function reportMochaConfigCall(
     context: Readonly<Rule.RuleContext>,
     node: Readonly<CallExpression>,
     messageId: string,
-    options: Readonly<{ data: Record<string, string> | undefined; bound: number | undefined; }>
+    options: Readonly<ConfigReport>
 ): void {
     const { data, bound } = options;
     context.report({
