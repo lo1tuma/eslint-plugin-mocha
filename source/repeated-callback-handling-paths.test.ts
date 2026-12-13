@@ -17,8 +17,8 @@ type PropertyNode = Readonly<Parameters<Exclude<Rule.RuleListener['Property'], u
 type ObjectExpressionNode = Readonly<Parameters<Exclude<Rule.RuleListener['ObjectExpression'], undefined>>[0]>;
 type IdentifierNode = Readonly<Parameters<Exclude<Rule.RuleListener['Identifier'], undefined>>[0]>;
 type LiteralNode =
-    & Readonly<Extract<Readonly<CallExpressionNode['arguments'][number]>, { readonly type: 'Literal'; }>>
-    & Readonly<Rule.Node>;
+    Readonly<Extract<Readonly<CallExpressionNode['arguments'][number]>, { readonly type: 'Literal'; }>> &
+    Readonly<Rule.Node>;
 type SpreadElementNode = Extract<
     Readonly<CallExpressionNode['arguments'][number]>,
     { readonly type: 'SpreadElement'; }
@@ -174,8 +174,8 @@ function createSegmentGraph(
     return segments;
 }
 
-function createSegment(id: string): MutableSegment {
-    return readSegment(createSegmentGraph([ id ], []), id);
+function createStartSegment(): MutableSegment {
+    return readSegment(createSegmentGraph([ 'start' ], []), 'start');
 }
 
 function asCodePathSegment(segment: MutableSegment): Rule.CodePathSegment {
@@ -260,127 +260,124 @@ function analyzeOperations(
 suite('repeated callback handling path helpers', function () {
     suite('callback references', function () {
         test('collectRepeatedCallbackHandlingNodes() reports repeated aliased calls', function () {
-            const start = createSegment('start');
+            const start = createStartSegment();
             const firstCall = callOperation(identifier('finish'), []);
             const secondCall = callOperation(identifier('finish'), []);
 
-            const result = analyzeOperations(
-                new Map([
-                    [ 'start', [ bindingAssignment('finish', identifier('done')), firstCall, secondCall ] ]
-                ]),
-                createCodePath(start, [ start ])
-            );
+            const operationsBySegmentId: ReadonlyMap<string, CallbackHandlingOperation[]> = new Map([
+                [ 'start', [ bindingAssignment('finish', identifier('done')), firstCall, secondCall ] ]
+            ]);
+
+            const result = analyzeOperations(operationsBySegmentId, createCodePath(start, [ start ]));
 
             assert.deepStrictEqual(result, [ secondCall.node ]);
         });
 
         test('collectRepeatedCallbackHandlingNodes() tracks container aliases copied through identifiers', function () {
-            const start = createSegment('start');
+            const start = createStartSegment();
             const firstCall = callOperation(memberExpression(identifier('callbacks'), identifier('complete')), []);
             const secondCall = callOperation(memberExpression(identifier('callbacks'), identifier('complete')), []);
 
-            const result = analyzeOperations(
-                new Map([
+            const operationsBySegmentId: ReadonlyMap<string, CallbackHandlingOperation[]> = new Map([
+                [
+                    'start',
                     [
-                        'start',
-                        [
-                            containerPropertyAssignment('holder', 'complete', identifier('done')),
-                            bindingAssignment('callbacks', identifier('holder')),
-                            firstCall,
-                            secondCall
-                        ]
+                        containerPropertyAssignment('holder', 'complete', identifier('done')),
+                        bindingAssignment('callbacks', identifier('holder')),
+                        firstCall,
+                        secondCall
                     ]
-                ]),
-                createCodePath(start, [ start ])
-            );
+                ]
+            ]);
+
+            const result = analyzeOperations(operationsBySegmentId, createCodePath(start, [ start ]));
 
             assert.deepStrictEqual(result, [ secondCall.node ]);
         });
 
         test('collectRepeatedCallbackHandlingNodes() tracks dynamic callback properties', function () {
-            const start = createSegment('start');
+            const start = createStartSegment();
             const firstCall = callOperation(memberExpression(identifier('callbacks'), identifier('name'), true), []);
             const secondCall = callOperation(memberExpression(identifier('callbacks'), identifier('name'), true), []);
 
-            const result = analyzeOperations(
-                new Map([
-                    [ 'start', [
-                        containerPropertyAssignment('callbacks', undefined, identifier('done')),
-                        firstCall,
-                        secondCall
-                    ] ]
-                ]),
-                createCodePath(start, [ start ])
-            );
+            const operationsBySegmentId: ReadonlyMap<string, CallbackHandlingOperation[]> = new Map([
+                [ 'start', [
+                    containerPropertyAssignment('callbacks', undefined, identifier('done')),
+                    firstCall,
+                    secondCall
+                ] ]
+            ]);
+
+            const result = analyzeOperations(operationsBySegmentId, createCodePath(start, [ start ]));
 
             assert.deepStrictEqual(result, [ secondCall.node ]);
         });
 
         test('collectRepeatedCallbackHandlingNodes() tracks object containers with literal keys', function () {
-            const start = createSegment('start');
+            const start = createStartSegment();
             const firstCall = callOperation(memberExpression(identifier('callbacks'), literal('complete'), true), []);
             const secondCall = callOperation(memberExpression(identifier('callbacks'), literal('complete'), true), []);
 
-            const result = analyzeOperations(
-                new Map([
+            const callbackContainer = objectExpression([
+                property(literal('complete'), identifier('done'), true),
+                property(literal('alias'), identifier('done')),
+                property(identifier('dynamicName'), identifier('done'), true),
+                property(literal(null), identifier('done'))
+            ]);
+            const operationsBySegmentId: ReadonlyMap<string, CallbackHandlingOperation[]> = new Map([
+                [
+                    'start',
                     [
-                        'start',
-                        [
-                            bindingAssignment(
-                                'callbacks',
-                                objectExpression([
-                                    property(literal('complete'), identifier('done'), true),
-                                    property(literal('alias'), identifier('done')),
-                                    property(identifier('dynamicName'), identifier('done'), true),
-                                    property(literal(null), identifier('done'))
-                                ])
-                            ),
-                            firstCall,
-                            secondCall
-                        ]
+                        bindingAssignment(
+                            'callbacks',
+                            callbackContainer
+                        ),
+                        firstCall,
+                        secondCall
                     ]
-                ]),
-                createCodePath(start, [ start ])
-            );
+                ]
+            ]);
+
+            const result = analyzeOperations(operationsBySegmentId, createCodePath(start, [ start ]));
 
             assert.deepStrictEqual(result, [ secondCall.node ]);
         });
 
         test('collectRepeatedCallbackHandlingNodes() clears callback aliases on reassignment', function () {
-            const start = createSegment('start');
-            const result = analyzeOperations(
-                new Map([
+            const start = createStartSegment();
+            const operationsBySegmentId: ReadonlyMap<string, CallbackHandlingOperation[]> = new Map([
+                [
+                    'start',
                     [
-                        'start',
-                        [
-                            bindingAssignment('finish', identifier('done')),
-                            bindingAssignment('finish', null),
-                            callOperation(identifier('finish'), []),
-                            callOperation(identifier('finish'), [])
-                        ]
+                        bindingAssignment('finish', identifier('done')),
+                        bindingAssignment('finish', null),
+                        callOperation(identifier('finish'), []),
+                        callOperation(identifier('finish'), [])
                     ]
-                ]),
-                createCodePath(start, [ start ])
-            );
+                ]
+            ]);
+
+            const result = analyzeOperations(operationsBySegmentId, createCodePath(start, [ start ]));
 
             assert.deepStrictEqual(result, []);
         });
 
         test('collectRepeatedCallbackHandlingNodes() ignores non-object container sources', function () {
-            const start = createSegment('start');
-            const result = analyzeOperations(
-                new Map([
+            const start = createStartSegment();
+            const firstCall = callOperation(memberExpression(identifier('callbacks'), identifier('complete')), []);
+            const secondCall = callOperation(memberExpression(identifier('callbacks'), identifier('complete')), []);
+            const operationsBySegmentId: ReadonlyMap<string, CallbackHandlingOperation[]> = new Map([
+                [
+                    'start',
                     [
-                        'start',
-                        [
-                            bindingAssignment('callbacks', literal(0)),
-                            callOperation(memberExpression(identifier('callbacks'), identifier('complete')), []),
-                            callOperation(memberExpression(identifier('callbacks'), identifier('complete')), [])
-                        ]
+                        bindingAssignment('callbacks', literal(0)),
+                        firstCall,
+                        secondCall
                     ]
-                ]),
-                createCodePath(start, [ start ])
-            );
+                ]
+            ]);
+
+            const result = analyzeOperations(operationsBySegmentId, createCodePath(start, [ start ]));
 
             assert.deepStrictEqual(result, []);
         });
@@ -388,7 +385,7 @@ suite('repeated callback handling path helpers', function () {
 
     suite('path traversal', function () {
         test('collectRepeatedCallbackHandlingNodes() reports repeated delegated spread calls', function () {
-            const start = createSegment('start');
+            const start = createStartSegment();
             const firstCall = callOperation(identifier('setTimeout'), [
                 spreadElement(identifier('done')),
                 literal(0)
@@ -409,70 +406,70 @@ suite('repeated callback handling path helpers', function () {
         });
 
         test('collectRepeatedCallbackHandlingNodes() ignores dynamic delegate callees', function () {
-            const start = createSegment('start');
-            const result = analyzeOperations(
-                new Map([
+            const start = createStartSegment();
+            const dynamicDelegate = memberExpression(identifier('globalThis'), identifier('delegateName'), true);
+            const operationsBySegmentId: ReadonlyMap<string, CallbackHandlingOperation[]> = new Map([
+                [
+                    'start',
                     [
-                        'start',
-                        [
-                            callOperation(identifier('done'), []),
-                            callOperation(
-                                memberExpression(identifier('globalThis'), identifier('delegateName'), true),
-                                [ identifier('done') ]
-                            )
-                        ]
+                        callOperation(identifier('done'), []),
+                        callOperation(
+                            dynamicDelegate,
+                            [ identifier('done') ]
+                        )
                     ]
-                ]),
-                createCodePath(start, [ start ])
-            );
+                ]
+            ]);
+
+            const result = analyzeOperations(operationsBySegmentId, createCodePath(start, [ start ]));
 
             assert.deepStrictEqual(result, []);
         });
 
         test('collectRepeatedCallbackHandlingNodes() ignores unsupported member expressions', function () {
-            const start = createSegment('start');
-            const result = analyzeOperations(
-                new Map([
-                    [
-                        'start',
-                        [
-                            containerPropertyAssignment('callbacks', 'complete', identifier('done')),
-                            callOperation(
-                                memberExpression(
-                                    callExpression(identifier('getCallbacks'), []),
-                                    identifier('complete')
-                                ),
-                                []
-                            ),
-                            callOperation(
-                                memberExpression(
-                                    callExpression(identifier('getCallbacks'), []),
-                                    identifier('complete')
-                                ),
-                                []
-                            )
-                        ]
-                    ]
-                ]),
-                createCodePath(start, [ start ])
+            const start = createStartSegment();
+            const firstUnsupportedMember = memberExpression(
+                callExpression(identifier('getCallbacks'), []),
+                identifier('complete')
             );
+            const secondUnsupportedMember = memberExpression(
+                callExpression(identifier('getCallbacks'), []),
+                identifier('complete')
+            );
+            const operationsBySegmentId: ReadonlyMap<string, CallbackHandlingOperation[]> = new Map([
+                [
+                    'start',
+                    [
+                        containerPropertyAssignment('callbacks', 'complete', identifier('done')),
+                        callOperation(
+                            firstUnsupportedMember,
+                            []
+                        ),
+                        callOperation(
+                            secondUnsupportedMember,
+                            []
+                        )
+                    ]
+                ]
+            ]);
+
+            const result = analyzeOperations(operationsBySegmentId, createCodePath(start, [ start ]));
 
             assert.deepStrictEqual(result, []);
         });
 
         test('collectRepeatedCallbackHandlingNodes() ignores callback handoffs as repeats', function () {
-            const start = createSegment('start');
+            const start = createStartSegment();
 
-            const result = analyzeOperations(
-                new Map([ [
-                    'start',
-                    [
-                        callOperation(identifier('done'), []),
-                        callbackHandoff(identifier('callbackArgument'))
-                    ]
-                ] ]),
-                createCodePath(start, [ start ])
-            );
+            const operationsBySegmentId: ReadonlyMap<string, CallbackHandlingOperation[]> = new Map([ [
+                'start',
+                [
+                    callOperation(identifier('done'), []),
+                    callbackHandoff(identifier('callbackArgument'))
+                ]
+            ] ]);
+
+            const result = analyzeOperations(operationsBySegmentId, createCodePath(start, [ start ]));
 
             assert.deepStrictEqual(result, []);
         });
@@ -499,13 +496,12 @@ suite('repeated callback handling path helpers', function () {
         });
 
         test('collectRepeatedCallbackHandlingNodes() revisits segments until their merged state stabilizes', function () {
-            const result = analyzeOperations(
-                new Map([
-                    [ 'left', [ bindingAssignment('finish', identifier('done')) ] ],
-                    [ 'right', [ bindingAssignment('finish', identifier('done')) ] ]
-                ]),
-                createRevisitedCodePath()
-            );
+            const operationsBySegmentId: ReadonlyMap<string, CallbackHandlingOperation[]> = new Map([
+                [ 'left', [ bindingAssignment('finish', identifier('done')) ] ],
+                [ 'right', [ bindingAssignment('finish', identifier('done')) ] ]
+            ]);
+
+            const result = analyzeOperations(operationsBySegmentId, createRevisitedCodePath());
 
             assert.deepStrictEqual(result, []);
         });

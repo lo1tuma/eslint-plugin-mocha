@@ -13,7 +13,7 @@ const rulesDir = path.join(currentFolderName, './rules/');
 const sourceRulesDir = path.join(currentFolderName, '../../../source/rules/');
 const documentationDir = path.join(currentFolderName, '../../../documentation/rules/');
 type PluginRuleName = keyof typeof plugin.rules;
-type PluginRule = Readonly<(typeof plugin.rules)[PluginRuleName]>;
+type PluginRule = Readonly<typeof plugin.rules[PluginRuleName]>;
 type RecommendedRuleDecision = Readonly<NonNullable<typeof plugin.configs.recommended.rules>[string]>;
 
 async function importModuleExports(filePath: string): Promise<Readonly<Record<string, unknown>>> {

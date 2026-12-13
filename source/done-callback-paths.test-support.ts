@@ -12,11 +12,8 @@ type SpreadElementNode = Extract<
     Readonly<CallExpressionNode['arguments'][number]>,
     { readonly type: 'SpreadElement'; }
 >;
-type Operation = Parameters<typeof hasUnhandledReturnPath>[0]['operationsBySegmentId'] extends ReadonlyMap<
-    string,
-    readonly (infer CurrentOperation)[]
-> ? CurrentOperation
-    : never;
+export type OperationsBySegmentId = Parameters<typeof hasUnhandledReturnPath>[0]['operationsBySegmentId'];
+type Operation = NonNullable<ReturnType<OperationsBySegmentId['get']>>[number];
 
 export function createSourceCode(): Rule.RuleContext['sourceCode'] {
     const linter = new Linter({ configType: 'flat' });
@@ -208,7 +205,7 @@ export function callbackHandoff(node: Readonly<Rule.Node>): Operation {
 }
 
 export function analyzeOperations(
-    operationsBySegmentId: ReadonlyMap<string, readonly Operation[]>,
+    operationsBySegmentId: OperationsBySegmentId,
     codePath: Readonly<Rule.CodePath>
 ): boolean {
     return hasUnhandledReturnPath({

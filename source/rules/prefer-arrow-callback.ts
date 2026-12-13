@@ -9,11 +9,11 @@ import { createMochaVisitors } from '../ast/mocha-visitors.ts';
 import { isMochaCallbackReport } from './prefer-arrow-callback-report.ts';
 
 const coreRule = builtinRules.get('prefer-arrow-callback');
-const docsUrl = 'https://github.com/lo1tuma/eslint-plugin-mocha/blob/main/documentation/rules/prefer-arrow-callback.md';
-
 if (coreRule === undefined) {
     throw new Error('Unable to load the ESLint core "prefer-arrow-callback" rule.');
 }
+
+const docsUrl = 'https://github.com/lo1tuma/eslint-plugin-mocha/blob/main/documentation/rules/prefer-arrow-callback.md';
 
 function createCoreContext(
     context: Rule.RuleContext,

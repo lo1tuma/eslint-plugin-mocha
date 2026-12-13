@@ -1,12 +1,12 @@
 import type { AST } from 'eslint';
-import type * as ESTree from 'estree';
+import type { SourceLocation } from 'estree';
 
 type RangedNode = {
     readonly range?: Readonly<readonly [number, number]> | null | undefined;
 };
 
 type LocatedNode = {
-    readonly loc?: AST.SourceLocation | ESTree.SourceLocation | null | undefined;
+    readonly loc?: AST.SourceLocation | SourceLocation | null | undefined;
 };
 
 function getNodeRange(node: Readonly<RangedNode>): AST.Range | null {

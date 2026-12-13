@@ -188,15 +188,17 @@ suite('collectCallbackHandlingNodes()', function () {
         const rightNode = identifier('right');
         let rightVisits = 0;
 
+        const operationsBySegmentId: ReadonlyMap<string, CallbackHandlingOperation[]> = new Map([
+            [ 'start', [ bindingAssignment(identifier('start'), 'start') ] ],
+            [ 'left', [ bindingAssignment(identifier('left'), 'left') ] ],
+            [ 'right', [ bindingAssignment(rightNode, 'right') ] ]
+        ]);
+
         collectCallbackHandlingNodes(
             {
                 callbackBinding: 'done',
                 codePath: createCodePath(start),
-                operationsBySegmentId: new Map([
-                    [ 'start', [ bindingAssignment(identifier('start'), 'start') ] ],
-                    [ 'left', [ bindingAssignment(identifier('left'), 'left') ] ],
-                    [ 'right', [ bindingAssignment(rightNode, 'right') ] ]
-                ]),
+                operationsBySegmentId,
                 sourceCode: createSourceCode()
             },
             function (_context, _pathState, operation) {

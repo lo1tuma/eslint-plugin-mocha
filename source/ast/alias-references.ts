@@ -133,7 +133,7 @@ function resolveAliasReferencesRecursively(
         identifierPath: DynamicPath,
         identifierName: string
     ): readonly ResolvedReference[] {
-        const aliasedVariable = findVariable(sourceCode.getScope(reference.node), identifierName);
+        const aliasedVariable = findVariable(sourceCode.getScope(node), identifierName);
 
         if (aliasedVariable === null) {
             return [];

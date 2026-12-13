@@ -22,7 +22,7 @@ const optionSchema = {
 } as const;
 
 type Option = InferSchemaOption<typeof optionSchema>;
-type AsyncMethod = (typeof asyncMethods)[number];
+type AsyncMethod = typeof asyncMethods[number];
 type ResolvedOption = Option & { readonly allowedAsyncMethods: readonly AsyncMethod[]; };
 const defaultOption: ResolvedOption = { allowedAsyncMethods: Array.from(asyncMethods) };
 type AsyncCheck = (functionExpression: Readonly<AnyFunction>) => boolean;

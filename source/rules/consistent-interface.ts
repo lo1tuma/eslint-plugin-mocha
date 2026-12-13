@@ -1,5 +1,5 @@
 import type { AST, Rule, Scope, SourceCode } from 'eslint';
-import type * as ESTree from 'estree';
+import type { ImportDeclaration, ImportSpecifier } from 'estree';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
 import { expectNodeLocation, expectNodeRange } from '../ast/node-location.ts';
 import { getParentNode } from '../ast/node-types.ts';
@@ -21,11 +21,11 @@ const optionSchema = {
     additionalProperties: false
 } as const;
 
-type InterfaceName = (typeof interfaces)[number];
+type InterfaceName = typeof interfaces[number];
 type Option = InferSchemaOption<typeof optionSchema>;
 type ResolvedOption = Option & { readonly interface: InterfaceName; };
-type ImportSpecifierNode = Readonly<ESTree.ImportSpecifier>;
-type ImportDeclarationNode = Readonly<ESTree.ImportDeclaration>;
+type ImportSpecifierNode = Readonly<ImportSpecifier>;
+type ImportDeclarationNode = Readonly<ImportDeclaration>;
 type ImportDeclarationSpecifier = Readonly<ImportDeclarationNode['specifiers'][number]>;
 type MochaImportBinding = {
     readonly importDeclaration: Readonly<ImportDeclarationNode>;
@@ -34,8 +34,8 @@ type MochaImportBinding = {
 type ImmutableImportDefinition<T> = { readonly [Key in keyof T]: T[Key]; };
 type MochaImportDefinition = ImmutableImportDefinition<
     Extract<Scope.Definition, { readonly type: 'ImportBinding'; }> & {
-        readonly node: ESTree.ImportSpecifier;
-        readonly parent: ESTree.ImportDeclaration;
+        readonly node: ImportSpecifier;
+        readonly parent: ImportDeclaration;
     }
 >;
 type UnexpectedImportDescriptor = {

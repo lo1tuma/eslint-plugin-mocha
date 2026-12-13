@@ -1,4 +1,4 @@
-import * as typescriptParser from '@typescript-eslint/parser';
+import { meta, parseForESLint } from '@typescript-eslint/parser';
 import { RuleTester } from 'eslint';
 import { noAsyncAndDoneRule } from './no-async-and-done.ts';
 
@@ -8,7 +8,7 @@ const es6LanguageOptions = {
     sourceType: 'module',
     ecmaVersion: 8
 } as const;
-const typescriptLanguageOptions = { parser: typescriptParser };
+const typescriptLanguageOptions = { parser: { meta, parseForESLint } };
 
 ruleTester.run('no-async-and-done', noAsyncAndDoneRule, {
     valid: [

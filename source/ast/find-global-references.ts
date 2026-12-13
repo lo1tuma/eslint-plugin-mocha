@@ -33,11 +33,11 @@ export function findGlobalReferencesByName(
 ): readonly ResolvedReference[] {
     const { sourceCode } = context;
     const { globalScope } = sourceCode.scopeManager;
-    const baseNames = getUniqueBaseNames(names);
 
     if (globalScope === null) {
         return [];
     }
 
+    const baseNames = getUniqueBaseNames(names);
     return flatMapWithArgs(baseNames, resolveGlobalReferencesByBaseName, globalScope, sourceCode);
 }

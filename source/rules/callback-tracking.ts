@@ -33,11 +33,11 @@ type SharedCallbackTrackingOptions = {
     readonly trackHandledCallbackArguments: boolean;
 };
 type CallbackTrackingOptions =
-    | SharedCallbackTrackingOptions & {
+    SharedCallbackTrackingOptions & {
         readonly includeInheritedCallbackBinding: false;
         readonly onTrackedFunctionEnd: (trackedFunction: Readonly<DirectTrackedCallbackFunction>) => void;
-    }
-    | SharedCallbackTrackingOptions & {
+    } |
+    SharedCallbackTrackingOptions & {
         readonly includeInheritedCallbackBinding: true;
         readonly onTrackedFunctionEnd: (
             trackedFunction: Readonly<DirectTrackedCallbackFunction | InheritedTrackedCallbackFunction>

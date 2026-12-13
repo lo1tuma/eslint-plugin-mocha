@@ -54,19 +54,16 @@ type MochaSpecificVisitors = TestEntityVisitors & {
     readonly 'nonMochaFunctionExpression:exit'?: Rule.RuleListener['FunctionExpression:exit'];
 };
 
+type ExplicitKey<K> = string extends K ? never : number extends K ? never : symbol extends K ? never : K;
+
 type RemoveIndex<T> = {
-    [
-        K in keyof T as string extends K ? never // eslint-disable-line @stylistic/indent -- conflict with dprint
-            : number extends K ? never // eslint-disable-line @stylistic/indent -- conflict with dprint
-            : symbol extends K ? never
-            : K // eslint-disable-line @stylistic/indent -- conflict with dprint
-    ]: T[K];
+    [K in keyof T as ExplicitKey<K>]: T[K];
 };
 
 type MochaVisitors = Readonly<
-    & MochaSpecificVisitors
-    & Record<`${string},${string}`, (node: Readonly<Rule.Node>) => void>
-    & RemoveIndex<Rule.RuleListener>
+    MochaSpecificVisitors &
+    Record<`${string},${string}`, (node: Readonly<Rule.Node>) => void> &
+    RemoveIndex<Rule.RuleListener>
 >;
 
 const mochaEntityKind = {

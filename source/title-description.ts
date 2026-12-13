@@ -3,9 +3,9 @@ import type { SourceCode } from 'eslint';
 import type { CallExpression } from './ast/node-types.ts';
 
 export type TitleDescription =
-    | { readonly kind: 'dynamic'; }
-    | { readonly kind: 'missing'; }
-    | { readonly kind: 'static'; readonly value: string; };
+    { readonly kind: 'dynamic'; } |
+    { readonly kind: 'missing'; } |
+    { readonly kind: 'static'; readonly value: string; };
 
 export function getTitleDescription(
     sourceCode: Readonly<SourceCode>,

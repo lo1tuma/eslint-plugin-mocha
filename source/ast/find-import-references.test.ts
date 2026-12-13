@@ -20,11 +20,10 @@ type MockScopeVariable = {
     }];
 };
 
-function getResolvedReference(
-    references: readonly Except<ResolvedReference, 'node'>[],
-    index: number
+function getFirstResolvedReference(
+    references: readonly Except<ResolvedReference, 'node'>[]
 ): Except<ResolvedReference, 'node'> {
-    const reference = references[index];
+    const [ reference ] = references;
 
     if (reference === undefined) {
         throw new Error('Expected resolved reference to exist.');
@@ -479,10 +478,10 @@ suite('findImportReferencesByName()', function () {
             ], 'bar');
 
             assert.strictEqual(foundResolvedReferences.length, 1);
-            assert.strictEqual(getResolvedReference(foundResolvedReferences, 0).path[0], 'foo');
-            assert.strictEqual(typeof getResolvedReference(foundResolvedReferences, 0).path[1], 'symbol');
-            assert.strictEqual(getResolvedReference(foundResolvedReferences, 0).resolvedPath[0], 'foo');
-            assert.strictEqual(typeof getResolvedReference(foundResolvedReferences, 0).resolvedPath[1], 'symbol');
+            assert.strictEqual(getFirstResolvedReference(foundResolvedReferences).path[0], 'foo');
+            assert.strictEqual(typeof getFirstResolvedReference(foundResolvedReferences).path[1], 'symbol');
+            assert.strictEqual(getFirstResolvedReference(foundResolvedReferences).resolvedPath[0], 'foo');
+            assert.strictEqual(typeof getFirstResolvedReference(foundResolvedReferences).resolvedPath[1], 'symbol');
         });
 
         test('preserves aliased dynamic paths when the imported binding is used with dynamic member access', function () {
@@ -491,10 +490,10 @@ suite('findImportReferencesByName()', function () {
             ], 'bar');
 
             assert.strictEqual(foundResolvedReferences.length, 1);
-            assert.strictEqual(getResolvedReference(foundResolvedReferences, 0).path[0], 'baz');
-            assert.strictEqual(typeof getResolvedReference(foundResolvedReferences, 0).path[1], 'symbol');
-            assert.strictEqual(getResolvedReference(foundResolvedReferences, 0).resolvedPath[0], 'baz');
-            assert.strictEqual(typeof getResolvedReference(foundResolvedReferences, 0).resolvedPath[1], 'symbol');
+            assert.strictEqual(getFirstResolvedReference(foundResolvedReferences).path[0], 'baz');
+            assert.strictEqual(typeof getFirstResolvedReference(foundResolvedReferences).path[1], 'symbol');
+            assert.strictEqual(getFirstResolvedReference(foundResolvedReferences).resolvedPath[0], 'baz');
+            assert.strictEqual(typeof getFirstResolvedReference(foundResolvedReferences).resolvedPath[1], 'symbol');
         });
     });
 

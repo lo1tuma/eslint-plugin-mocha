@@ -22,12 +22,12 @@ type MochaConfigName = Parameters<typeof visitMochaContextConfigCalls> extends [
     : never;
 
 type NumericMochaConfigLimitOption =
-    | { readonly mode: 'disallow'; }
-    | {
+    { readonly mode: 'disallow'; } |
+    {
         readonly mode: 'max';
         readonly max: number;
-    }
-    | {
+    } |
+    {
         readonly mode: 'range';
         readonly min: number;
         readonly max: number;

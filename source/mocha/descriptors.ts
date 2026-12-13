@@ -4,7 +4,7 @@ const mochaInterfaces = [
     'require'
 ] as const;
 
-export type MochaInterface = (typeof mochaInterfaces)[number];
+export type MochaInterface = typeof mochaInterfaces[number];
 
 export function isMochaInterface(value: unknown): value is MochaInterface {
     return (mochaInterfaces as readonly unknown[]).includes(value);
@@ -12,11 +12,11 @@ export function isMochaInterface(value: unknown): value is MochaInterface {
 
 export const configCallNames = [ 'timeout', 'slow', 'retries' ] as const;
 
-export type MochaConfigCall = (typeof configCallNames)[number];
+export type MochaConfigCall = typeof configCallNames[number];
 
 export type MochaEntityType = 'config' | 'hook' | 'suite' | 'testCase';
 const customNameTypes = [ 'hook', 'suite', 'testCase' ] as const;
-export type CustomMochaEntityType = (typeof customNameTypes)[number];
+export type CustomMochaEntityType = typeof customNameTypes[number];
 
 export function isCustomMochaEntityType(value: unknown): value is CustomMochaEntityType {
     return (customNameTypes as readonly unknown[]).includes(value);
