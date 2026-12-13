@@ -4,6 +4,8 @@
 
 💼 This rule is enabled in the ✅ `recommended` [config](https://github.com/lo1tuma/eslint-plugin-mocha#configs).
 
+💡 This rule is manually fixable by [editor suggestions](https://eslint.org/docs/latest/use/core-concepts#rule-suggestions).
+
 <!-- end auto-generated rule header -->
 
 This rule enforces a consistent arrangement of direct Mocha children within a suite body, and can also enforce duplicate-hook restrictions at the root level. For this rule, "structure" means the order and combination of direct hooks, test cases, and child suites. It does not check whitespace or formatting.
@@ -93,6 +95,10 @@ This rule supports the following options:
     }
 }
 ```
+
+## Editor suggestion
+
+Editor suggestions can reorder contiguous declarations, group direct tests in a child suite, or combine consecutive same-phase hooks. These edits can affect registration order, full titles, and hook boundaries.
 
 ## When Not To Use It
 

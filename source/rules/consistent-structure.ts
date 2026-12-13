@@ -9,6 +9,7 @@ import {
 } from '../ast/node-types.ts';
 import { getLastOrThrow } from '../list.ts';
 import { getRuleOption, type InferSchemaOption } from '../rule-options.ts';
+import { suggestStructure } from './consistent-structure-suggestion.ts';
 import {
     getTopLevelMochaExpression as getDirectTopLevelMochaExpression,
     isDirectStatementInScope
@@ -65,6 +66,18 @@ type StructureTrackingOptions = Pick<
     'disallowDuplicateHooks' | 'disallowMixedTestsAndSuites' | 'hookOrder'
 >;
 
+const reportedSuggestions = new WeakMap<Rule.RuleContext, WeakMap<Rule.Node, Set<string>>>();
+
+function structureSuggestions(
+    context: Readonly<Rule.RuleContext>,
+    node: Rule.Node,
+    kind: Parameters<typeof suggestStructure>[2]
+) {
+    const handled = reportedSuggestions.get(context) ?? new WeakMap<Rule.Node, Set<string>>();
+    reportedSuggestions.set(context, handled);
+    return suggestStructure(context, node, kind, handled);
+}
+
 const defaultOption: ResolvedOption = {
     disallowDuplicateHooks: false,
     hookOrder: 'off',
@@ -111,14 +124,16 @@ function reportUnexpectedOrder(
             node: visitorContext.node,
             messageId: highestSeenKind === 'suite'
                 ? 'unexpectedHookAfterSuite'
-                : 'unexpectedHookAfterTest'
+                : 'unexpectedHookAfterTest',
+            suggest: structureSuggestions(context, visitorContext.node, 'order')
         });
         return;
     }
 
     context.report({
         node: visitorContext.node,
-        messageId: 'unexpectedTestAfterSuite'
+        messageId: 'unexpectedTestAfterSuite',
+        suggest: structureSuggestions(context, visitorContext.node, 'order')
     });
 }
 
@@ -186,6 +201,7 @@ function reportUnexpectedHookOrder(
     context.report({
         node: visitorContext.node,
         messageId: 'unexpectedHookOrder',
+        suggest: structureSuggestions(context, visitorContext.node, 'hookOrder'),
         data: { currentHook: visitorContext.name, previousHook }
     });
 }
@@ -300,7 +316,8 @@ function getDirectStructureContext(
 function reportMixedStructure(context: Readonly<Rule.RuleContext>, visitorContext: Readonly<VisitorContext>): void {
     context.report({
         node: visitorContext.node,
-        messageId: 'unexpectedMixedTestsAndSuites'
+        messageId: 'unexpectedMixedTestsAndSuites',
+        suggest: structureSuggestions(context, visitorContext.node, 'mixed')
     });
 }
 
@@ -308,6 +325,7 @@ function reportDuplicateHook(context: Readonly<Rule.RuleContext>, visitorContext
     context.report({
         node: visitorContext.node,
         messageId: 'unexpectedDuplicateHook',
+        suggest: structureSuggestions(context, visitorContext.node, 'duplicate'),
         data: { name: visitorContext.name }
     });
 }
@@ -393,6 +411,7 @@ export const consistentStructureRule: Readonly<Rule.RuleModule> = {
             recommended: true,
             url: 'https://github.com/lo1tuma/eslint-plugin-mocha/blob/main/documentation/rules/consistent-structure.md'
         },
+        hasSuggestions: true,
         schema: [ optionSchema ],
         defaultOptions: [ defaultOption ],
         messages: {
