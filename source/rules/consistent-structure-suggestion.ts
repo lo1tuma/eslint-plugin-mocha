@@ -4,6 +4,7 @@ import { getInterface } from '../settings.ts';
 import { type AnyFunction, getParentNode, isFunction } from '../ast/node-types.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 import { type TraversableNode, visitWithoutNestedFunctions } from '../ast/visit-child-nodes.ts';
+import { getLastOrThrow } from '../list.ts';
 import { builtinNames } from '../mocha/descriptors.ts';
 import {
     getMochaStatement,
@@ -158,16 +159,21 @@ ${source.getText(laterBody)}
 }
 
 function orderHooks(group: readonly Entity[]): readonly Entity[] {
-    const phases = group.filter(function (entity) {
-        return hookRanks[entity.name] !== undefined;
+    const phases = group.flatMap(function (entity) {
+        const rank = hookRanks[entity.name];
+        return rank === undefined ? [] : [ { entity, rank } ];
     });
-    const ordered = phases
-        .toSorted(function (left, right) {
-            return (hookRanks[left.name] ?? 0) - (hookRanks[right.name] ?? 0);
-        })
-        .values();
+    const ordered = phases.toSorted(function (left, right) {
+        return left.rank - right.rank;
+    });
+    let position = 0;
     return group.map(function (entity) {
-        return hookRanks[entity.name] === undefined ? entity : ordered.next().value ?? entity;
+        if (hookRanks[entity.name] === undefined) {
+            return entity;
+        }
+        const { entity: next } = getLastOrThrow(ordered.slice(position, position + 1));
+        position += 1;
+        return next;
     });
 }
 
@@ -188,11 +194,8 @@ function suggestReordering(
     ) {
         return [];
     }
-    const [ first ] = group;
-    const last = group.at(-1);
-    if (first === undefined || last === undefined) {
-        return [];
-    }
+    const first = getLastOrThrow(group.slice(0, 1));
+    const last = getLastOrThrow(group);
 
     const [ start ] = getStatementWithComments(source, first.statement);
     const [ , end ] = getStatementWithComments(source, last.statement);

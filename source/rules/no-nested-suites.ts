@@ -1,5 +1,5 @@
 import type { Rule } from 'eslint';
-import { getParentNode, isFunction } from '../ast/node-types.ts';
+import { expectCallExpression, getParentNode, isFunction } from '../ast/node-types.ts';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
 import { getMochaStatement, suggestMovingStatement } from './mocha-structure-suggestion.ts';
 
@@ -10,7 +10,7 @@ type SuiteRegistration = {
 };
 
 function readSuite(call: Rule.Node): SuiteRegistration {
-    const [ title ] = call.type === 'CallExpression' ? call.arguments : [];
+    const [ title ] = expectCallExpression(call).arguments;
     return {
         statement: getMochaStatement(call),
         title: title?.type === 'Literal' && typeof title.value === 'string' ? title.value : null,

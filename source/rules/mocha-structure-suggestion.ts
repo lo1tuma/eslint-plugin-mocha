@@ -4,6 +4,7 @@ import type { ImportDeclaration, Program } from 'estree';
 import { expectNodeLocation, expectNodeRange } from '../ast/node-location.ts';
 import { getParentNode } from '../ast/node-types.ts';
 import type { TraversableNode } from '../ast/visit-child-nodes.ts';
+import { getLastOrThrow } from '../list.ts';
 import { getReferencesInRange, isWithinRange, retainsReferenceBinding } from '../ast/scoped-references.ts';
 
 const hookNames: ReadonlySet<string> = new Set([
@@ -189,11 +190,7 @@ function renameTitle(
     if (title === null || statement.type !== 'ExpressionStatement' || statement.expression.type !== 'CallExpression') {
         return source.text.slice(start, end);
     }
-    const [ target ] = statement.expression.arguments;
-    if (target === undefined) {
-        return source.text.slice(start, end);
-    }
-
+    const target = getLastOrThrow(statement.expression.arguments.slice(0, 1));
     const [ from, to ] = expectNodeRange(target);
     return source.text.slice(start, from) + JSON.stringify(title) + source.text.slice(to, end);
 }

@@ -2,7 +2,8 @@ import type { Rule, SourceCode } from 'eslint';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 import type { TraversableNode } from '../ast/visit-child-nodes.ts';
-import { type AnyFunction, getParentNode, isFunction, type Program } from '../ast/node-types.ts';
+import { type AnyFunction, expectCallExpression, getParentNode, isFunction, type Program } from '../ast/node-types.ts';
+import { getLastOrThrow } from '../list.ts';
 import { builtinNames } from '../mocha/descriptors.ts';
 import { getMochaStatement, getStatementWithComments } from './mocha-structure-suggestion.ts';
 
@@ -22,11 +23,7 @@ function isParameterlessFunction(node: Readonly<TraversableNode> | undefined): n
 }
 
 function getSuiteBody(suite: Readonly<Rule.Node>): Rule.Node | null {
-    if (suite.type !== 'CallExpression') {
-        return null;
-    }
-
-    const callback = suite.arguments.at(-1);
+    const callback = expectCallExpression(suite).arguments.at(-1);
     if (
         !isParameterlessFunction(callback) ||
         callback.body.type !== 'BlockStatement'
@@ -72,19 +69,15 @@ function suggestScopingRootHooks(
     sourceCode: Readonly<SourceCode>,
     program: Readonly<Program>,
     hooks: readonly RootHook[],
-    suite: Readonly<Rule.Node> | undefined
+    suite: Readonly<Rule.Node>
 ): NonNullable<Rule.ReportDescriptor['suggest']> {
-    if (suite === undefined) {
-        return [];
-    }
-
     const body = getSuiteBody(suite);
     const statements = collectRootStatements(program, hooks, suite);
     if (body === null || statements.length === 0) {
         return [];
     }
 
-    const opening = sourceCode.getFirstToken(body);
+    const opening = getLastOrThrow(sourceCode.getFirstTokens(body, 1));
     const ranges = statements.map(function (statement) {
         return getStatementWithComments(sourceCode, statement);
     });
@@ -93,7 +86,7 @@ function suggestScopingRootHooks(
             return sourceCode.text.slice(...range);
         })
         .join('\n');
-    return opening === null ? [] : [ {
+    return [ {
         messageId: 'scopeRootHooks',
         fix(fixer) {
             return [
@@ -149,7 +142,7 @@ export const noRootHooksRule: Readonly<Rule.RuleModule> = {
             'Program:exit'(program) {
                 const suggestions = rootTests || rootSuites.length !== 1 ?
                     [] :
-                    suggestScopingRootHooks(context.sourceCode, program, rootHooks, rootSuites[0]);
+                    suggestScopingRootHooks(context.sourceCode, program, rootHooks, getLastOrThrow(rootSuites));
                 for (const [ index, hook ] of rootHooks.entries()) {
                     context.report({
                         node: hook.node,
