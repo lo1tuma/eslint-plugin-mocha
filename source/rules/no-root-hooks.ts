@@ -1,7 +1,8 @@
 import type { Rule, SourceCode } from 'eslint';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
-import { getParentNode, isFunction, type Program } from '../ast/node-types.ts';
+import type { TraversableNode } from '../ast/visit-child-nodes.ts';
+import { type AnyFunction, getParentNode, isFunction, type Program } from '../ast/node-types.ts';
 import { builtinNames } from '../mocha/descriptors.ts';
 import { getMochaStatement, getStatementWithComments } from './mocha-structure-suggestion.ts';
 
@@ -10,24 +11,30 @@ type RootHook = {
     readonly name: string;
 };
 
+function hasOnlyExpressions(body: readonly { readonly type: string; }[]): boolean {
+    return body.every(function (member) {
+        return member.type === 'ExpressionStatement';
+    });
+}
+
+function isParameterlessFunction(node: Readonly<TraversableNode> | undefined): node is AnyFunction {
+    return node !== undefined && isFunction(node) && node.params.length === 0;
+}
+
 function getSuiteBody(suite: Readonly<Rule.Node>): Rule.Node | null {
-    if (suite.type !== 'CallExpression' || getMochaStatement(suite) === null) {
+    if (suite.type !== 'CallExpression') {
         return null;
     }
 
     const callback = suite.arguments.at(-1);
     if (
-        callback === undefined || !isFunction(callback) || callback.params.length > 0 ||
+        !isParameterlessFunction(callback) ||
         callback.body.type !== 'BlockStatement'
     ) {
         return null;
     }
 
-    return callback.body.body.every(function (member) {
-            return member.type === 'ExpressionStatement';
-        }) ?
-        asRuleNode(callback.body) :
-        null;
+    return hasOnlyExpressions(callback.body.body) ? asRuleNode(callback.body) : null;
 }
 
 function isBuiltinRootHook(hook: Readonly<RootHook>): boolean {
@@ -55,11 +62,10 @@ function collectRootStatements(
         return [];
     }
 
-    return statements.every(function (statement, index) {
-            return Object.is(program.body[start + index], statement);
-        }) ?
-        statements :
-        [];
+    const contiguous = statements.every(function (statement, index) {
+        return Object.is(program.body[start + index], statement);
+    });
+    return contiguous ? statements : [];
 }
 
 function suggestScopingRootHooks(

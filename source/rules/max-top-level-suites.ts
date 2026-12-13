@@ -55,21 +55,21 @@ export const maxTopLevelSuitesRule: Readonly<Rule.RuleModule> = {
             'Program:exit'() {
                 if (topLevelSuites.length > suiteLimit) {
                     const statements = topLevelSuites.map(getMochaStatement);
+                    const canWrap = suiteLimit > 0 && statements.every(function (statement) {
+                        return statement !== null;
+                    });
+                    const suggest = canWrap ?
+                        suggestWrappingStatements(context.sourceCode, statements, {
+                            interfaceName: getInterface(context.settings),
+                            title: 'suites',
+                            desc: 'Group top-level suites under one parent.'
+                        }) :
+                        [];
                     context.report({
                         // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- ok in this case
                         node: topLevelSuites[suiteLimit]!,
                         messageId: 'tooManyTopLevelSuites',
-                        suggest: suiteLimit > 0 && statements.every(function (statement) {
-                                return statement !== null;
-                            })
-                            ? suggestWrappingStatements(
-                                context.sourceCode,
-                                statements,
-                                getInterface(context.settings),
-                                'suites',
-                                'Group top-level suites under one parent.'
-                            )
-                            : [],
+                        suggest,
                         data: { limit: String(suiteLimit) }
                     });
                 }

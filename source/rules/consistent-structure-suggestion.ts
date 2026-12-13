@@ -1,7 +1,6 @@
 import { findVariable } from '@eslint-community/eslint-utils';
 import type { Rule, SourceCode } from 'eslint';
 import { getInterface } from '../settings.ts';
-import { expectNodeRange } from '../ast/node-location.ts';
 import { type AnyFunction, getParentNode, isFunction } from '../ast/node-types.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 import { type TraversableNode, visitWithoutNestedFunctions } from '../ast/visit-child-nodes.ts';
@@ -23,27 +22,66 @@ const hookRanks: Readonly<Record<string, number>> = {
     suiteTeardown: 3
 };
 
-function getEntity(statement: Rule.Node) {
-    if (
-        statement.type !== 'ExpressionStatement' || statement.expression.type !== 'CallExpression' ||
-        statement.expression.callee.type !== 'Identifier' || statement.expression.optional
-    ) {
+type SuggestionKind = 'duplicate' | 'hookOrder' | 'mixed' | 'order';
+type Suggestions = NonNullable<Rule.ReportDescriptor['suggest']>;
+type Entity = {
+    readonly statement: Rule.Node;
+    readonly name: string;
+    readonly kind: typeof builtinNames[number]['type'];
+    readonly callback: Readonly<AnyFunction>;
+    readonly argumentCount: number;
+};
+
+type RegistrationCall = {
+    readonly name: string;
+    readonly callback: Readonly<AnyFunction>;
+    readonly argumentCount: number;
+    readonly node: Rule.Node;
+};
+
+function readCall(node: Rule.Node): RegistrationCall | null {
+    if (node.type !== 'CallExpression' || node.optional || node.callee.type !== 'Identifier') {
         return null;
     }
+    const callback = node.arguments.at(-1);
+    return callback !== undefined && isFunction(callback)
+        ? { name: node.callee.name, callback, argumentCount: node.arguments.length, node }
+        : null;
+}
 
-    const { callee, arguments: args } = statement.expression;
-    const descriptor = builtinNames.find(function (entry) {
-        return entry.path[0] === callee.name;
-    });
-    const callback = args.at(-1);
-    if (
-        descriptor === undefined || callback === undefined || !isFunction(callback) ||
-        descriptor.type !== 'hook' && getMochaStatement(asRuleNode(statement.expression)) === null
-    ) {
+function readBuiltinKind(source: Readonly<SourceCode>, call: Readonly<RegistrationCall>): Entity['kind'] | null {
+    const { name, node } = call;
+    const binding = findVariable(source.getScope(node), name);
+    if (binding !== null && binding.defs.length > 0) {
         return null;
     }
+    const kind = builtinNames
+        .find(function (entry) {
+            return entry.path[0] === name;
+        })
+        ?.type ?? null;
+    if (kind === 'hook') {
+        return kind;
+    }
+    return getMochaStatement(node) === null ? null : kind;
+}
 
-    return { statement, name: callee.name, descriptor, callback, args };
+function readRegistration(statement: Rule.Node, source: Readonly<SourceCode>): Entity | null {
+    const call = statement.type === 'ExpressionStatement' ? readCall(asRuleNode(statement.expression)) : null;
+    if (call === null) {
+        return null;
+    }
+    const kind = readBuiltinKind(source, call);
+    return kind === null
+        ? null
+        : { statement, name: call.name, kind, callback: call.callback, argumentCount: call.argumentCount };
+}
+
+const hookContextSyntax = new Set([ 'ThisExpression', 'Super', 'MetaProperty' ]);
+
+function usesHookContext(node: Readonly<TraversableNode>): boolean {
+    return hookContextSyntax.has(node.type) || isFunction(node) ||
+        node.type === 'Identifier' && (node.name === 'arguments' || node.name === 'eval');
 }
 
 function canCombineHookBody(sourceCode: Readonly<SourceCode>, callback: Readonly<AnyFunction>): boolean {
@@ -53,11 +91,7 @@ function canCombineHookBody(sourceCode: Readonly<SourceCode>, callback: Readonly
 
     const excluded: TraversableNode[] = [];
     visitWithoutNestedFunctions(sourceCode, callback.body, function (node) {
-        if (
-            node.type === 'ThisExpression' || node.type === 'Super' || node.type === 'MetaProperty' ||
-            node.type === 'Identifier' && (node.name === 'arguments' || node.name === 'eval') ||
-            isFunction(node)
-        ) {
+        if (usesHookContext(node)) {
             excluded.push(node);
         }
     });
@@ -66,144 +100,182 @@ function canCombineHookBody(sourceCode: Readonly<SourceCode>, callback: Readonly
     });
 }
 
-export function suggestStructure(
-    context: Readonly<Rule.RuleContext>,
-    node: Rule.Node,
-    kind: 'duplicate' | 'hookOrder' | 'mixed' | 'order',
-    handled: WeakMap<Rule.Node, Set<string>>
-): NonNullable<Rule.ReportDescriptor['suggest']> {
-    const statement = getParentNode(node);
-    const scope = getParentNode(statement);
-    if (scope.type !== 'BlockStatement' && scope.type !== 'Program' || handled.get(scope)?.has(kind)) {
-        return [];
-    }
-
-    const { sourceCode } = context;
-    const direct = scope.body.map(function (member) {
-        return getEntity(asRuleNode(member));
-    });
-    const index = scope.body.findIndex(function (member) {
-        return Object.is(member, statement);
-    });
-    const current = direct[index];
-    if (current == null) {
-        return [];
-    }
-
+function collectGroup(entities: readonly (Entity | null)[], index: number): readonly Entity[] {
     let start = index;
     let end = index + 1;
-    while (start > 0 && direct[start - 1] !== null) {
+    while (start > 0 && entities[start - 1] !== null) {
         start -= 1;
     }
-    while (end < direct.length && direct[end] !== null) {
+    while (end < entities.length && entities[end] !== null) {
         end += 1;
     }
 
-    const group = direct.slice(start, end).filter(function (entity) {
+    return entities.slice(start, end).filter(function (entity) {
         return entity !== null;
     });
-    const first = group[0];
-    const last = group.at(-1);
-    if (first === undefined || last === undefined) {
+}
+
+function suggestCombiningHooks(
+    source: Readonly<SourceCode>,
+    earlier: Readonly<Entity> | null | undefined,
+    later: Readonly<Entity>
+): Suggestions {
+    if (
+        earlier?.name !== later.name || source.getCommentsBefore(later.statement).length > 0 ||
+        source.getCommentsAfter(later.statement).length > 0
+    ) {
         return [];
     }
-
     if (
-        group.some(function (entity) {
-            return (findVariable(sourceCode.getScope(entity.statement), entity.name)?.defs.length ?? 0) > 0;
+        [ earlier, later ].some(function (entity) {
+            return entity.argumentCount !== 1 || !canCombineHookBody(source, entity.callback);
         })
     ) {
         return [];
     }
 
-    const range: [number, number] = [
-        expectNodeRange(first.statement)[0],
-        expectNodeRange(last.statement)[1]
-    ] as const;
-    const replace = function (desc: string, value: string): NonNullable<Rule.ReportDescriptor['suggest']> {
-        return [ {
-            desc,
-            fix(fixer) {
-                return fixer.replaceTextRange(range, value);
-            }
-        } ];
-    };
+    const earlierBody = asRuleNode(earlier.callback.body);
+    const laterBody = asRuleNode(later.callback.body);
+    return [ {
+        desc: 'Combine consecutive hooks.',
+        fix(fixer) {
+            return [
+                fixer.replaceText(
+                    earlierBody,
+                    `{
+${source.getText(earlierBody)}
+${source.getText(laterBody)}
+}`
+                ),
+                fixer.remove(later.statement)
+            ];
+        }
+    } ];
+}
 
-    let suggestions: NonNullable<Rule.ReportDescriptor['suggest']> = [];
-    if (kind === 'mixed') {
-        suggestions = suggestWrappingStatements(
-            sourceCode,
-            group
-                .filter(function (entity) {
-                    return entity.descriptor.type === 'testCase';
-                })
-                .map(function (entity) {
-                    return entity.statement;
-                }),
-            getInterface(context.settings),
-            'tests',
-            'Group direct tests in a child suite.'
-        );
-    } else if (kind === 'duplicate') {
-        const previous = direct[index - 1];
-        if (
-            previous?.name === current.name &&
-            sourceCode.getCommentsBefore(current.statement).length === 0 &&
-            sourceCode.getCommentsAfter(current.statement).length === 0 &&
-            [ previous, current ].every(function (entity) {
-                return entity.args.length === 1 && canCombineHookBody(sourceCode, entity.callback);
-            })
-        ) {
-            const previousBody = sourceCode.getText(asRuleNode(previous.callback.body));
-            const currentBody = sourceCode.getText(asRuleNode(current.callback.body));
-            suggestions = [ {
-                desc: 'Combine consecutive hooks.',
-                fix(fixer) {
-                    return [
-                        fixer.replaceText(
-                            asRuleNode(previous.callback.body),
-                            `{\n${previousBody}\n${currentBody}\n}`
-                        ),
-                        fixer.remove(current.statement)
-                    ];
-                }
-            } ];
-        }
-    } else {
-        const phases = group.filter(function (entity) {
-            return hookRanks[entity.name] !== undefined;
-        });
-        const orderedHooks = phases.toSorted(function (left, right) {
+function orderHooks(group: readonly Entity[]): readonly Entity[] {
+    const phases = group.filter(function (entity) {
+        return hookRanks[entity.name] !== undefined;
+    });
+    const ordered = phases
+        .toSorted(function (left, right) {
             return (hookRanks[left.name] ?? 0) - (hookRanks[right.name] ?? 0);
-        });
-        const entityRanks = { hook: 0, testCase: 1, suite: 2, config: 3 };
-        const sorted = kind === 'hookOrder'
-            ? group.map(function (entity) {
-                return hookRanks[entity.name] === undefined ? entity : orderedHooks.shift() ?? entity;
-            })
-            : group.toSorted(function (left, right) {
-                return entityRanks[left.descriptor.type] - entityRanks[right.descriptor.type];
-            });
-        if (
-            sorted.some(function (entity, position) {
-                return entity !== group[position];
-            })
-        ) {
-            suggestions = replace(
-                'Reorder Mocha declarations.',
-                sorted
-                    .map(function (entity) {
-                        return sourceCode.text.slice(...getStatementWithComments(sourceCode, entity.statement));
-                    })
-                    .join('\n')
-            );
-        }
+        })
+        .values();
+    return group.map(function (entity) {
+        return hookRanks[entity.name] === undefined ? entity : ordered.next().value ?? entity;
+    });
+}
+
+const entityRanks = { hook: 0, testCase: 1, suite: 2, config: 3 };
+
+function suggestReordering(
+    source: Readonly<SourceCode>,
+    group: readonly Entity[],
+    hookOrder: boolean
+): Suggestions {
+    const ordered = hookOrder ? orderHooks(group) : group.toSorted(function (left, right) {
+        return entityRanks[left.kind] - entityRanks[right.kind];
+    });
+    if (
+        ordered.every(function (entity, index) {
+            return entity === group[index];
+        })
+    ) {
+        return [];
+    }
+    const [ first ] = group;
+    const last = group.at(-1);
+    if (first === undefined || last === undefined) {
+        return [];
     }
 
+    const [ start ] = getStatementWithComments(source, first.statement);
+    const [ , end ] = getStatementWithComments(source, last.statement);
+    return [ {
+        desc: 'Reorder Mocha declarations.',
+        fix(fixer) {
+            const text = ordered
+                .map(function (entity) {
+                    return source.text.slice(...getStatementWithComments(source, entity.statement));
+                })
+                .join('\n');
+            return fixer.replaceTextRange([ start, end ], text);
+        }
+    } ];
+}
+
+function suggestGrouping(
+    context: Readonly<Rule.RuleContext>,
+    group: readonly Entity[]
+): Suggestions {
+    const tests = group
+        .filter(function (entity) {
+            return entity.kind === 'testCase';
+        })
+        .map(function (entity) {
+            return entity.statement;
+        });
+    return suggestWrappingStatements(
+        context.sourceCode,
+        tests,
+        { interfaceName: getInterface(context.settings), title: 'tests', desc: 'Group direct tests in a child suite.' }
+    );
+}
+
+function suggestForGroup(
+    context: Readonly<Rule.RuleContext>,
+    entities: readonly (Entity | null)[],
+    index: number,
+    kind: SuggestionKind
+): Suggestions {
+    const current = entities[index];
+    if (current === undefined || current === null) {
+        return [];
+    }
+    if (kind === 'duplicate') {
+        return suggestCombiningHooks(context.sourceCode, entities[index - 1], current);
+    }
+    const group = collectGroup(entities, index);
+    return kind === 'mixed' ?
+        suggestGrouping(context, group) :
+        suggestReordering(context.sourceCode, group, kind === 'hookOrder');
+}
+
+function rememberSuggestion(handled: WeakMap<Rule.Node, Set<string>>, scope: Rule.Node, kind: SuggestionKind): void {
+    const applied = handled.get(scope) ?? new Set<string>();
+    applied.add(kind);
+    handled.set(scope, applied);
+}
+
+function getStructureBody(
+    statement: Rule.Node
+): Extract<Rule.Node, { readonly type: 'BlockStatement' | 'Program'; }> | null {
+    const scope = getParentNode(statement);
+    return scope.type === 'BlockStatement' || scope.type === 'Program' ? scope : null;
+}
+
+export function suggestStructure(
+    context: Readonly<Rule.RuleContext>,
+    node: Rule.Node,
+    kind: SuggestionKind,
+    handled: WeakMap<Rule.Node, Set<string>>
+): Suggestions {
+    const statement = getParentNode(node);
+    const scope = getStructureBody(statement);
+    if (scope === null || handled.get(scope)?.has(kind) === true) {
+        return [];
+    }
+
+    const entities = scope.body.map(function (member) {
+        return readRegistration(asRuleNode(member), context.sourceCode);
+    });
+    const index = scope.body.findIndex(function (member) {
+        return Object.is(member, statement);
+    });
+    const suggestions = suggestForGroup(context, entities, index, kind);
     if (suggestions.length > 0) {
-        const applied = handled.get(scope) ?? new Set<string>();
-        applied.add(kind);
-        handled.set(scope, applied);
+        rememberSuggestion(handled, scope, kind);
     }
     return suggestions;
 }

@@ -3,6 +3,15 @@ import { getParentNode, isFunction } from '../ast/node-types.ts';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
 import { getMochaStatement, suggestMovingStatement } from './mocha-structure-suggestion.ts';
 
+function isDirectRegistration(statement: Rule.Node, parents: readonly Rule.Node[]): boolean {
+    const block = getParentNode(statement);
+    if (block.type !== 'BlockStatement') {
+        return false;
+    }
+    const callback = getParentNode(block);
+    return isFunction(callback) && parents.includes(getParentNode(callback));
+}
+
 export const noNestedTestsRule: Readonly<Rule.RuleModule> = {
     meta: {
         type: 'problem',
@@ -25,26 +34,21 @@ export const noNestedTestsRule: Readonly<Rule.RuleModule> = {
     create(context) {
         const registrations: Rule.Node[] = [];
 
-        function report(node: Rule.Node, messageId: string): void {
+        function suggestHoisting(node: Rule.Node): NonNullable<Rule.ReportDescriptor['suggest']> {
             const statement = getMochaStatement(node);
-            const registration = registrations[0];
-            const outer = registration === undefined ? null : getMochaStatement(registration);
-            const block = statement === null ? null : getParentNode(statement);
-            const callback = block?.type === 'BlockStatement' ? getParentNode(block) : null;
-            context.report({
-                messageId,
-                node,
-                suggest: statement !== null && outer !== null && callback !== null && isFunction(callback) &&
-                        registrations.includes(getParentNode(callback))
-                    ? suggestMovingStatement(
-                        context.sourceCode,
-                        statement,
-                        outer,
-                        'Register outside the test or hook.',
-                        null
-                    )
-                    : []
+            const [ registration ] = registrations;
+            if (statement === null || registration === undefined || !isDirectRegistration(statement, registrations)) {
+                return [];
+            }
+            const outer = getMochaStatement(registration);
+            return outer === null ? [] : suggestMovingStatement(context.sourceCode, statement, outer, {
+                desc: 'Register outside the test or hook.',
+                title: null
             });
+        }
+
+        function report(node: Rule.Node, messageId: string): void {
+            context.report({ messageId, node, suggest: suggestHoisting(node) });
         }
 
         let hooksNesting = 0;

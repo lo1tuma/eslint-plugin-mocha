@@ -3,6 +3,67 @@ import { getParentNode, isFunction } from '../ast/node-types.ts';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
 import { getMochaStatement, suggestMovingStatement } from './mocha-structure-suggestion.ts';
 
+type SuiteRegistration = {
+    readonly statement: Rule.Node | null;
+    readonly title: string | null;
+    readonly call: Rule.Node;
+};
+
+function readSuite(call: Rule.Node): SuiteRegistration {
+    const [ title ] = call.type === 'CallExpression' ? call.arguments : [];
+    return {
+        statement: getMochaStatement(call),
+        title: title?.type === 'Literal' && typeof title.value === 'string' ? title.value : null,
+        call
+    };
+}
+
+function isDirectChild(statement: Rule.Node, parentCall: Readonly<Rule.Node> | undefined): boolean {
+    const block = getParentNode(statement);
+    const callback = block.type === 'BlockStatement' ? getParentNode(block) : null;
+    return callback !== null && isFunction(callback) && getParentNode(callback) === parentCall;
+}
+
+function getFullTitle(path: readonly SuiteRegistration[]): string | null {
+    if (
+        path.some(function (suite) {
+            return suite.statement === null || suite.title === null;
+        })
+    ) {
+        return null;
+    }
+    return path
+        .map(function (suite) {
+            return suite.title;
+        })
+        .join(' ');
+}
+
+function isDirectlyWithinSuite(statement: Rule.Node, suites: readonly SuiteRegistration[]): boolean {
+    return isDirectChild(statement, suites.at(-1)?.call);
+}
+
+function suggestHoistingSuite(
+    context: Readonly<Rule.RuleContext>,
+    current: Readonly<SuiteRegistration>,
+    suites: readonly SuiteRegistration[]
+): NonNullable<Rule.ReportDescriptor['suggest']> {
+    const [ outer ] = suites;
+    const { statement } = current;
+    if (outer === undefined || statement === null || outer.statement === null) {
+        return [];
+    }
+
+    const title = getFullTitle([ ...suites, current ]);
+    if (title === null || !isDirectlyWithinSuite(statement, suites)) {
+        return [];
+    }
+    return suggestMovingStatement(context.sourceCode, statement, outer.statement, {
+        desc: 'Move suite to the top level and keep its full title.',
+        title
+    });
+}
+
 export const noNestedSuitesRule: Readonly<Rule.RuleModule> = {
     meta: {
         type: 'suggestion',
@@ -19,49 +80,19 @@ export const noNestedSuitesRule: Readonly<Rule.RuleModule> = {
         languages: [ 'js/js' ]
     },
     create(context) {
-        const suites: {
-            readonly statement: Rule.Node | null;
-            readonly title: string | null;
-            readonly call: Rule.Node;
-        }[] = [];
+        const suites: SuiteRegistration[] = [];
 
         return createMochaVisitors(context, {
             suite(visitorContext) {
-                const statement = getMochaStatement(visitorContext.node);
-                const outer = suites[0]?.statement;
-                const block = statement === null ? null : getParentNode(statement);
-                const callback = block?.type === 'BlockStatement' ? getParentNode(block) : null;
-                const [ title ] = visitorContext.node.type === 'CallExpression' ? visitorContext.node.arguments : [];
-                const ownTitle = title?.type === 'Literal' && typeof title.value === 'string' ? title.value : null;
-                const titles = suites
-                    .map(function (suite) {
-                        return suite.title;
-                    })
-                    .concat(ownTitle);
+                const suite = readSuite(visitorContext.node);
                 if (suites.length > 0) {
                     context.report({
                         messageId: 'nestedSuite',
                         node: visitorContext.node,
-                        suggest: statement !== null && outer != null && callback !== null && isFunction(callback) &&
-                                getParentNode(callback) === suites.at(-1)?.call && titles
-                                .every(function (title) {
-                                    return title !== null;
-                                }) &&
-                                suites.every(function (suite) {
-                                    return suite.statement !== null;
-                                })
-                            ? suggestMovingStatement(
-                                context.sourceCode,
-                                statement,
-                                outer,
-                                'Move suite to the top level and keep its full title.',
-                                titles.join(' ')
-                            )
-                            : []
+                        suggest: suggestHoistingSuite(context, suite, suites)
                     });
                 }
-
-                suites.push({ statement, title: ownTitle, call: visitorContext.node });
+                suites.push(suite);
             },
 
             'suite:exit'() {

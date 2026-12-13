@@ -71,8 +71,8 @@ const reportedSuggestions = new WeakMap<Rule.RuleContext, WeakMap<Rule.Node, Set
 function structureSuggestions(
     context: Readonly<Rule.RuleContext>,
     node: Rule.Node,
-    kind: Parameters<typeof suggestStructure>[2]
-) {
+    kind: 'duplicate' | 'hookOrder' | 'mixed' | 'order'
+): NonNullable<Rule.ReportDescriptor['suggest']> {
     const handled = reportedSuggestions.get(context) ?? new WeakMap<Rule.Node, Set<string>>();
     reportedSuggestions.set(context, handled);
     return suggestStructure(context, node, kind, handled);
