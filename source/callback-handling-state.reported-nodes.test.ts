@@ -11,8 +11,8 @@ type CallExpressionNode = Readonly<Extract<CallbackHandlingOperation, { readonly
 type MemberExpressionNode = Readonly<Parameters<Exclude<Rule.RuleListener['MemberExpression'], undefined>>[0]>;
 type IdentifierNode = Readonly<Parameters<Exclude<Rule.RuleListener['Identifier'], undefined>>[0]>;
 type LiteralNode =
-    & Readonly<Extract<Readonly<CallExpressionNode['arguments'][number]>, { readonly type: 'Literal'; }>>
-    & Readonly<Rule.Node>;
+    Readonly<Extract<Readonly<CallExpressionNode['arguments'][number]>, { readonly type: 'Literal'; }>> &
+    Readonly<Rule.Node>;
 
 function asSourceCode(sourceCode: Readonly<Record<string, unknown>>): SourceCode {
     return sourceCode as unknown as SourceCode;
@@ -137,8 +137,12 @@ suite('callback handling reported nodes', function () {
     test('getCodeAfterCallbackHandlingNode() treats unsupported and untracked member calls as later code', function () {
         const sourceCode = createSourceCode();
         const state = createPathState();
+        const unsupportedMember = memberExpression(
+            callExpression(identifier('getCallbacks'), []),
+            identifier('complete')
+        );
         const unsupportedCall = callOperation(
-            memberExpression(callExpression(identifier('getCallbacks'), []), identifier('complete')),
+            unsupportedMember,
             []
         );
         const untrackedCall = callOperation(memberExpression(identifier('callbacks'), identifier('complete')), []);
@@ -168,8 +172,9 @@ suite('callback handling reported nodes', function () {
         const sourceCode = createSourceCode();
         const state = createPathState();
 
+        const handoff = callbackHandoff(identifier('callbackArgument'));
         assert.strictEqual(
-            getCodeAfterCallbackHandlingNode(sourceCode, state, callbackHandoff(identifier('callbackArgument'))),
+            getCodeAfterCallbackHandlingNode(sourceCode, state, handoff),
             undefined
         );
     });

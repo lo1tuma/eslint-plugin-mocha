@@ -97,7 +97,7 @@ function hasMessage(
     return isRecord(descriptor) && hasProperty(descriptor, 'message') && typeof descriptor.message === 'string';
 }
 
-function createRuleContextFixture(text: string): RuleContextFixture {
+function createRuleContextFixture(): RuleContextFixture {
     const reportedMessages: string[] = [];
     const ruleContext: Rule.RuleContext = {
         id: 'prefer-arrow-callback',
@@ -107,7 +107,7 @@ function createRuleContextFixture(text: string): RuleContextFixture {
         cwd: process.cwd(),
         filename: '<text>',
         physicalFilename: '<text>',
-        sourceCode: createSourceCode(text),
+        sourceCode: createSourceCode('foo();'),
         report(descriptor) {
             if (hasMessage(descriptor)) {
                 reportedMessages.push(descriptor.message);
@@ -204,7 +204,7 @@ suite('prefer-arrow-callback rule wrapper', function () {
 
     test('forwards the wrapped core rule report through the filtered context', async function () {
         const { observedContextValues, rule } = createObservedContextRuleFixture();
-        const { reportedMessages, ruleContext } = createRuleContextFixture('foo();');
+        const { reportedMessages, ruleContext } = createRuleContextFixture();
 
         await withStubbedBuiltinRule(rule, async function () {
             const { preferArrowCallbackRule } = await importPreferArrowCallbackRule('forwarded-context');
@@ -221,7 +221,7 @@ suite('prefer-arrow-callback rule wrapper', function () {
     });
 
     test('forwards wrapped core rule reports without nodes', async function () {
-        const { reportedMessages, ruleContext } = createRuleContextFixture('foo();');
+        const { reportedMessages, ruleContext } = createRuleContextFixture();
 
         await withStubbedBuiltinRule(createNodeLessReportingRule(), async function () {
             const { preferArrowCallbackRule } = await importPreferArrowCallbackRule('report-without-node');

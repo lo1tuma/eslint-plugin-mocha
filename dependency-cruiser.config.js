@@ -1,14 +1,14 @@
 const configFiles = [
-    '^dependency-cruiser\\.config\\.js$',
-    '^eslint\\.config\\.js$',
-    '^packtory\\.config\\.js$',
-    '^stryker\\.config\\.js$'
+    String.raw`^dependency-cruiser\.config\.js$`,
+    String.raw`^eslint\.config\.js$`,
+    String.raw`^packtory\.config\.js$`,
+    String.raw`^stryker\.config\.js$`
 ];
-const entryPointFiles = [ '^source/plugin\\.ts$' ];
-const benchmarkFiles = [ '^benchmarks/', '\\.bench\\.ts$' ];
-const testFiles = [ '\\.test\\.ts$' ];
-const testSupportFiles = [ '^source/mocha-interface-test-cases\\.ts$', '\\.test-support\\.ts$' ];
-const excludedFiles = [ '^(\\./)?target/' ];
+const entryPointFiles = [ String.raw`^source/plugin\.ts$` ];
+const benchmarkFiles = [ '^benchmarks/', String.raw`\.bench\.ts$` ];
+const testFiles = [ String.raw`\.test\.ts$` ];
+const testSupportFiles = [ String.raw`^source/mocha-interface-test-cases\.ts$`, String.raw`\.test-support\.ts$` ];
+const excludedFiles = [ String.raw`^(\./)?target/` ];
 
 const ignoreFromOrphans = [ ...configFiles, ...entryPointFiles, ...benchmarkFiles, ...testFiles, ...testSupportFiles ];
 
@@ -30,7 +30,7 @@ export default {
             severity: 'error',
             from: {
                 orphan: true,
-                pathNot: [ ...ignoreFromOrphans, '\\.d\\.ts$' ]
+                pathNot: [ ...ignoreFromOrphans, String.raw`\.d\.ts$` ]
             },
             to: {}
         },
@@ -42,7 +42,7 @@ export default {
             },
             module: {
                 numberOfDependentsLessThan: 1,
-                pathNot: [ ...ignoreFromOrphans, '\\.d\\.ts$' ]
+                pathNot: [ ...ignoreFromOrphans, String.raw`\.d\.ts$` ]
             }
         },
         {
@@ -55,10 +55,10 @@ export default {
                 numberOfDependentsLessThan: 1,
                 pathNot: [
                     ...ignoreFromOrphans,
-                    '.*(?<!\\.(ts|js))$',
+                    String.raw`.*(?<!\.(ts|js))$`,
                     '^node_modules/',
                     ...excludedFiles,
-                    '\\.d\\.ts$'
+                    String.raw`\.d\.ts$`
                 ]
             }
         },
@@ -90,7 +90,7 @@ export default {
             to: {
                 dependencyTypes: [ 'npm-dev' ],
                 moreThanOneDependencyType: false,
-                pathNot: [ '^node_modules/@types/', '\\.d\\.ts$' ]
+                pathNot: [ '^node_modules/@types/', String.raw`\.d\.ts$` ]
             }
         },
         {

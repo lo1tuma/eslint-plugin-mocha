@@ -137,13 +137,10 @@ ruleTester.run('no-setup-in-suite', noSetupInSuiteRule, {
     invalid: [
         {
             code: 'describe(makeTitle(), () => { describe(makeNestedTitle(), () => { setup(); }); });',
-            errors: [ { messageId: 'unexpectedFunctionCall', column: 40, endColumn: 55, line: 1, endLine: 1 }, {
-                messageId: 'unexpectedFunctionCall',
-                column: 67,
-                endColumn: 72,
-                line: 1,
-                endLine: 1
-            } ]
+            errors: [
+                { messageId: 'unexpectedFunctionCall', column: 40, endColumn: 55, line: 1, endLine: 1 },
+                { messageId: 'unexpectedFunctionCall', column: 67, endColumn: 72, line: 1, endLine: 1 }
+            ]
         },
         withInterface('TDD', {
             code: 'suite("", function () { this.timeout(42); a(); });',

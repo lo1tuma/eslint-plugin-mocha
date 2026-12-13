@@ -16,8 +16,8 @@ type SegmentEdge = readonly [string, string];
 type CallExpressionNode = Readonly<Extract<CallbackHandlingOperation, { readonly type: 'call'; }>['node']>;
 type IdentifierNode = Readonly<Parameters<Exclude<Rule.RuleListener['Identifier'], undefined>>[0]>;
 type LiteralNode =
-    & Readonly<Extract<Readonly<CallExpressionNode['arguments'][number]>, { readonly type: 'Literal'; }>>
-    & Readonly<Rule.Node>;
+    Readonly<Extract<Readonly<CallExpressionNode['arguments'][number]>, { readonly type: 'Literal'; }>> &
+    Readonly<Rule.Node>;
 
 function asSourceCode(sourceCode: Readonly<Record<string, unknown>>): SourceCode {
     return sourceCode as unknown as SourceCode;
@@ -172,13 +172,12 @@ suite('callback handling path helpers', function () {
     test('collectCodeAfterCallbackHandlingNodes() reports code after the callback once across revisits', function () {
         const afterDoneNode = identifier('afterDone');
 
-        const result = analyzeOperations(
-            new Map([
-                [ 'left', [ callOperation(identifier('done'), []) ] ],
-                [ 'end', [ bindingAssignment(afterDoneNode, 'finish', literal(0)) ] ]
-            ]),
-            createRevisitedCodePath()
-        );
+        const operationsBySegmentId: ReadonlyMap<string, CallbackHandlingOperation[]> = new Map([
+            [ 'left', [ callOperation(identifier('done'), []) ] ],
+            [ 'end', [ bindingAssignment(afterDoneNode, 'finish', literal(0)) ] ]
+        ]);
+
+        const result = analyzeOperations(operationsBySegmentId, createRevisitedCodePath());
 
         assert.deepStrictEqual(result, [ afterDoneNode ]);
     });

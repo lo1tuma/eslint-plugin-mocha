@@ -1,10 +1,10 @@
-import * as typescriptParser from '@typescript-eslint/parser';
+import { meta, parseForESLint } from '@typescript-eslint/parser';
 import { RuleTester } from 'eslint';
 import { noDoneTwiceRule } from './no-done-twice.ts';
 
 const ruleTester = new RuleTester({ languageOptions: { sourceType: 'script' } });
 const message = 'Do not call the Mocha callback more than once';
-const typescriptLanguageOptions = { parser: typescriptParser };
+const typescriptLanguageOptions = { parser: { meta, parseForESLint } };
 
 ruleTester.run('no-done-twice', noDoneTwiceRule, {
     valid: [

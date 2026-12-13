@@ -16,8 +16,8 @@ type PropertyNode = Readonly<Parameters<Exclude<Rule.RuleListener['Property'], u
 type ObjectExpressionNode = Readonly<Parameters<Exclude<Rule.RuleListener['ObjectExpression'], undefined>>[0]>;
 type IdentifierNode = Readonly<Parameters<Exclude<Rule.RuleListener['Identifier'], undefined>>[0]>;
 type LiteralNode =
-    & Readonly<Extract<Readonly<CallExpressionNode['arguments'][number]>, { readonly type: 'Literal'; }>>
-    & Readonly<Rule.Node>;
+    Readonly<Extract<Readonly<CallExpressionNode['arguments'][number]>, { readonly type: 'Literal'; }>> &
+    Readonly<Rule.Node>;
 type SpreadElementNode = Extract<
     Readonly<CallExpressionNode['arguments'][number]>,
     { readonly type: 'SpreadElement'; }
@@ -326,18 +326,19 @@ suite('callback handling state helpers', function () {
 
             test('updatePathState() copies callback container aliases through identifiers', function () {
                 const sourceCode = createSourceCode();
+                const stateWithContainer = updatePathState(
+                    sourceCode,
+                    createPathState(),
+                    containerPropertyAssignment(
+                        identifier('trackContainer'),
+                        'holder',
+                        'complete',
+                        identifier('done')
+                    )
+                );
                 const nextState = updatePathState(
                     sourceCode,
-                    updatePathState(
-                        sourceCode,
-                        createPathState(),
-                        containerPropertyAssignment(
-                            identifier('trackContainer'),
-                            'holder',
-                            'complete',
-                            identifier('done')
-                        )
-                    ),
+                    stateWithContainer,
                     bindingAssignment(identifier('copyContainer'), 'callbacks', identifier('holder'))
                 );
 
@@ -349,18 +350,19 @@ suite('callback handling state helpers', function () {
 
             test('updatePathState() keeps only static callback properties from object containers', function () {
                 const sourceCode = createSourceCode();
+                const callbackContainer = objectExpression([
+                    property(literal('complete'), identifier('done'), true),
+                    property(literal('alias'), identifier('done')),
+                    property(identifier('dynamicName'), identifier('done'), true),
+                    property(literal(null), identifier('done'))
+                ]);
                 const nextState = updatePathState(
                     sourceCode,
                     createPathState(),
                     bindingAssignment(
                         identifier('trackObject'),
                         'callbacks',
-                        objectExpression([
-                            property(literal('complete'), identifier('done'), true),
-                            property(literal('alias'), identifier('done')),
-                            property(identifier('dynamicName'), identifier('done'), true),
-                            property(literal(null), identifier('done'))
-                        ])
+                        callbackContainer
                     )
                 );
 
@@ -385,13 +387,14 @@ suite('callback handling state helpers', function () {
 
             test('updatePathState() skips object containers without tracked callback properties', function () {
                 const sourceCode = createSourceCode();
+                const callbackContainer = objectExpression([ property(literal('complete'), literal(0), true) ]);
                 const nextState = updatePathState(
                     sourceCode,
                     createPathState(),
                     bindingAssignment(
                         identifier('trackEmptyContainer'),
                         'callbacks',
-                        objectExpression([ property(literal('complete'), literal(0), true) ])
+                        callbackContainer
                     )
                 );
 
@@ -483,10 +486,14 @@ suite('callback handling state helpers', function () {
 
         suite('delegates', function () {
             test('updatePathState() treats delegated spread calls as callback handling', function () {
+                const delegateCall = callOperation(identifier('setTimeout'), [
+                    spreadElement(identifier('done')),
+                    literal(0)
+                ]);
                 const nextState = updatePathState(
                     createSourceCode(),
                     createPathState(),
-                    callOperation(identifier('setTimeout'), [ spreadElement(identifier('done')), literal(0) ])
+                    delegateCall
                 );
 
                 assert.strictEqual(nextState.callbackHandled, true);
@@ -494,13 +501,17 @@ suite('callback handling state helpers', function () {
             });
 
             test('updatePathState() treats global delegate calls as callback handling', function () {
+                const delegateCall = callOperation(
+                    memberExpression(identifier('globalThis'), identifier('setTimeout')),
+                    [
+                        identifier('done'),
+                        literal(0)
+                    ]
+                );
                 const nextState = updatePathState(
                     createSourceCode(),
                     createPathState(),
-                    callOperation(memberExpression(identifier('globalThis'), identifier('setTimeout')), [
-                        identifier('done'),
-                        literal(0)
-                    ])
+                    delegateCall
                 );
 
                 assert.strictEqual(nextState.callbackHandled, true);
@@ -508,13 +519,14 @@ suite('callback handling state helpers', function () {
             });
 
             test('updatePathState() treats global aliases as callback handling delegates', function () {
+                const delegateCall = callOperation(memberExpression(identifier('global'), identifier('setTimeout')), [
+                    identifier('done'),
+                    literal(0)
+                ]);
                 const nextState = updatePathState(
                     createSourceCode(),
                     createPathState(),
-                    callOperation(memberExpression(identifier('global'), identifier('setTimeout')), [
-                        identifier('done'),
-                        literal(0)
-                    ])
+                    delegateCall
                 );
 
                 assert.strictEqual(nextState.callbackHandled, true);
@@ -522,12 +534,16 @@ suite('callback handling state helpers', function () {
             });
 
             test('updatePathState() treats window delegates as callback handling', function () {
+                const delegateCall = callOperation(
+                    memberExpression(identifier('window'), identifier('queueMicrotask')),
+                    [
+                        identifier('done')
+                    ]
+                );
                 const nextState = updatePathState(
                     createSourceCode(),
                     createPathState(),
-                    callOperation(memberExpression(identifier('window'), identifier('queueMicrotask')), [
-                        identifier('done')
-                    ])
+                    delegateCall
                 );
 
                 assert.strictEqual(nextState.callbackHandled, true);
@@ -535,12 +551,16 @@ suite('callback handling state helpers', function () {
             });
 
             test('updatePathState() ignores dynamic delegate calls', function () {
+                const dynamicDelegateCall = callOperation(
+                    memberExpression(identifier('globalThis'), identifier('delegateName'), true),
+                    [
+                        identifier('done')
+                    ]
+                );
                 const nextState = updatePathState(
                     createSourceCode(),
                     createPathState(),
-                    callOperation(memberExpression(identifier('globalThis'), identifier('delegateName'), true), [
-                        identifier('done')
-                    ])
+                    dynamicDelegateCall
                 );
 
                 assert.strictEqual(nextState.callbackHandled, false);

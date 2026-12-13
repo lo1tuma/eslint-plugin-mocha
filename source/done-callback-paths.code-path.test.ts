@@ -11,7 +11,8 @@ import {
     createSegmentGraph,
     identifier,
     type ObjectExpressionNode,
-    readSegment
+    readSegment,
+    type OperationsBySegmentId
 } from './done-callback-paths.test-support.ts';
 
 function createMissingPredecessorCodePath(): Rule.CodePath {
@@ -65,31 +66,29 @@ suite('done callback code path helpers', function () {
     });
 
     test('hasUnhandledReturnPath() reuses unchanged loop state', function () {
-        const result = analyzeOperations(
-            new Map([
-                [ 'start', [ containerPropertyAssignment('obj', 'someFunc', identifier('done')) ] ]
-            ]),
-            createLoopCodePath()
-        );
+        const operationsBySegmentId: OperationsBySegmentId = new Map([
+            [ 'start', [ containerPropertyAssignment('obj', 'someFunc', identifier('done')) ] ]
+        ]);
+
+        const result = analyzeOperations(operationsBySegmentId, createLoopCodePath());
 
         assert.strictEqual(result, true);
     });
 
     test('hasUnhandledReturnPath() revisits loops until aliased callback state stabilizes', function () {
-        const result = analyzeOperations(
-            new Map([
-                [ 'start', [ bindingAssignment('next', identifier('done')) ] ],
+        const operationsBySegmentId: OperationsBySegmentId = new Map([
+            [ 'start', [ bindingAssignment('next', identifier('done')) ] ],
+            [
+                'loop',
                 [
-                    'loop',
-                    [
-                        bindingAssignment('later', identifier('next')),
-                        bindingAssignment('next', null)
-                    ]
-                ],
-                [ 'end', [ callOperation(identifier('foo'), [ identifier('later') ]) ] ]
-            ]),
-            createConvergingLoopCodePath()
-        );
+                    bindingAssignment('later', identifier('next')),
+                    bindingAssignment('next', null)
+                ]
+            ],
+            [ 'end', [ callOperation(identifier('foo'), [ identifier('later') ]) ] ]
+        ]);
+
+        const result = analyzeOperations(operationsBySegmentId, createConvergingLoopCodePath());
 
         assert.strictEqual(result, true);
     });
@@ -97,26 +96,25 @@ suite('done callback code path helpers', function () {
     test('hasUnhandledReturnPath() ignores getter-based callback container properties', function () {
         const start = createSegment('start');
 
-        const result = analyzeOperations(
-            new Map([
+        const operationsBySegmentId: OperationsBySegmentId = new Map([
+            [
+                'start',
                 [
-                    'start',
-                    [
-                        callOperation(identifier('foo'), [ {
-                            properties: [ {
-                                computed: false,
-                                key: identifier('someFunc'),
-                                kind: 'get',
-                                type: 'Property',
-                                value: identifier('done')
-                            } ],
-                            type: 'ObjectExpression'
-                        } as unknown as ObjectExpressionNode ])
-                    ]
+                    callOperation(identifier('foo'), [ {
+                        properties: [ {
+                            computed: false,
+                            key: identifier('someFunc'),
+                            kind: 'get',
+                            type: 'Property',
+                            value: identifier('done')
+                        } ],
+                        type: 'ObjectExpression'
+                    } as unknown as ObjectExpressionNode ])
                 ]
-            ]),
-            createCodePath(start, [ start ])
-        );
+            ]
+        ]);
+
+        const result = analyzeOperations(operationsBySegmentId, createCodePath(start, [ start ]));
 
         assert.strictEqual(result, true);
     });

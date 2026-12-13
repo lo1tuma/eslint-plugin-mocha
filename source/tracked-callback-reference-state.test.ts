@@ -112,10 +112,11 @@ suite('tracked callback reference state', function () {
     });
 
     test('getTrackedContainerPropertiesFromExpression() returns undefined for callback containers without tracked properties', function () {
+        const callbackContainer = objectExpression([ property(identifier('done'), identifier('done'), 'get') ]);
         assert.strictEqual(
             getTrackedContainerPropertiesFromExpression(
                 createSourceCode(),
-                objectExpression([ property(identifier('done'), identifier('done'), 'get') ]),
+                callbackContainer,
                 pendingPathState(true, [ 'done' ])
             ),
             undefined
@@ -165,10 +166,7 @@ suite('tracked callback reference state', function () {
         test('applyContainerPropertyAssignment() preserves unrelated tracked containers', function () {
             const nextState = applyContainerPropertyAssignment(
                 createSourceCode(),
-                pendingPathState(true, [], [
-                    [ 'callbacks', [ 'done' ] ],
-                    [ 'otherCallbacks', [ 'finish' ] ]
-                ]),
+                pendingPathState(true, [], [ [ 'callbacks', [ 'done' ] ], [ 'otherCallbacks', [ 'finish' ] ] ]),
                 {
                     propertyName: 'done',
                     source: null,
@@ -221,59 +219,53 @@ suite('tracked callback reference state', function () {
     });
 
     test('haveSameTrackedContainerProperties() detects different tracked properties', function () {
-        assert.strictEqual(
-            haveSameTrackedContainerProperties(
-                new Map([
-                    [ 'obj', new Set([ 'someFunc' ]) ]
-                ]),
-                new Map()
-            ),
-            false
+        const matchesEmptyContainer = haveSameTrackedContainerProperties(
+            new Map([
+                [ 'obj', new Set([ 'someFunc' ]) ]
+            ]),
+            new Map()
         );
-        assert.strictEqual(
-            haveSameTrackedContainerProperties(
-                new Map([
-                    [ 'obj', new Set([ 'someFunc' ]) ]
-                ]),
-                new Map([
-                    [ 'other', new Set([ 'someFunc' ]) ],
-                    [ 'obj', new Set([ 'someFunc' ]) ]
-                ])
-            ),
-            false
+        assert.strictEqual(matchesEmptyContainer, false);
+
+        const matchesExtraBinding = haveSameTrackedContainerProperties(
+            new Map([
+                [ 'obj', new Set([ 'someFunc' ]) ]
+            ]),
+            new Map([
+                [ 'other', new Set([ 'someFunc' ]) ],
+                [ 'obj', new Set([ 'someFunc' ]) ]
+            ])
         );
-        assert.strictEqual(
-            haveSameTrackedContainerProperties(
-                new Map([
-                    [ 'obj', new Set([ 'someFunc' ]) ]
-                ]),
-                new Map([
-                    [ 'other', new Set([ 'someFunc' ]) ]
-                ])
-            ),
-            false
+        assert.strictEqual(matchesExtraBinding, false);
+
+        const matchesDifferentBinding = haveSameTrackedContainerProperties(
+            new Map([
+                [ 'obj', new Set([ 'someFunc' ]) ]
+            ]),
+            new Map([
+                [ 'other', new Set([ 'someFunc' ]) ]
+            ])
         );
-        assert.strictEqual(
-            haveSameTrackedContainerProperties(
-                new Map([
-                    [ 'obj', new Set([ 'someFunc' ]) ]
-                ]),
-                new Map([
-                    [ 'obj', new Set([ 'someFunc', 'otherFunc' ]) ]
-                ])
-            ),
-            false
+        assert.strictEqual(matchesDifferentBinding, false);
+
+        const matchesExtraProperty = haveSameTrackedContainerProperties(
+            new Map([
+                [ 'obj', new Set([ 'someFunc' ]) ]
+            ]),
+            new Map([
+                [ 'obj', new Set([ 'someFunc', 'otherFunc' ]) ]
+            ])
         );
-        assert.strictEqual(
-            haveSameTrackedContainerProperties(
-                new Map([
-                    [ 'obj', new Set([ 'someFunc', 'otherFunc' ]) ]
-                ]),
-                new Map([
-                    [ 'obj', new Set([ 'someFunc', 'thirdFunc' ]) ]
-                ])
-            ),
-            false
+        assert.strictEqual(matchesExtraProperty, false);
+
+        const matchesDifferentProperty = haveSameTrackedContainerProperties(
+            new Map([
+                [ 'obj', new Set([ 'someFunc', 'otherFunc' ]) ]
+            ]),
+            new Map([
+                [ 'obj', new Set([ 'someFunc', 'thirdFunc' ]) ]
+            ])
         );
+        assert.strictEqual(matchesDifferentProperty, false);
     });
 });

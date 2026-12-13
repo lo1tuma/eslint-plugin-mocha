@@ -44,13 +44,15 @@ function findReferenceNames(
 
 suite('findGlobalReferencesByName()', function () {
     test('returns an empty array if the scope manager has no global scope', function () {
-        const foundResolvedReferences = findGlobalReferencesByName({
-            sourceCode: {
-                scopeManager: {
-                    globalScope: null
-                }
-            }
-        } as Rule.RuleContext, [ { path: [ 'foo' ] } ] as unknown as readonly NameDetails[]);
+        const linter = new Linter();
+        linter.verify('', []);
+        const sourceCode = linter.getSourceCode();
+        sourceCode.scopeManager.globalScope = null;
+
+        const foundResolvedReferences = findGlobalReferencesByName(
+            { sourceCode } as Rule.RuleContext,
+            [ { path: [ 'foo' ] } ] as unknown as readonly NameDetails[]
+        );
 
         assert.deepStrictEqual(foundResolvedReferences, []);
     });

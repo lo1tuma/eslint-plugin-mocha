@@ -17,21 +17,21 @@ import {
 type CallExpressionNode = Readonly<Parameters<Exclude<Rule.RuleListener['CallExpression'], undefined>>[0]>;
 
 type Operation =
-    | {
+    {
         readonly node: Readonly<CallExpressionNode>;
         readonly type: 'call';
-    }
-    | {
+    } |
+    {
         readonly node: Readonly<Rule.Node>;
         readonly type: 'callbackHandoff';
-    }
-    | {
+    } |
+    {
         readonly propertyName: string | undefined;
         readonly source: Readonly<Rule.Node> | null;
         readonly target: TrackedBinding;
         readonly type: 'containerPropertyAssignment';
-    }
-    | {
+    } |
+    {
         readonly source: Readonly<Rule.Node> | null;
         readonly target: TrackedBinding;
         readonly type: 'bindingAssignment';

@@ -20,7 +20,8 @@ import {
     privateIdentifier,
     property,
     readSegment,
-    spreadElement
+    spreadElement,
+    type OperationsBySegmentId
 } from './done-callback-paths.test-support.ts';
 import {
     getMemberExpressionBindingAndProperty
@@ -82,123 +83,109 @@ suite('done callback path helpers', function () {
     });
 
     suite('member expressions', function () {
-        test('getMemberExpressionBindingAndProperty() resolves static and computed properties', function () {
+        test('getMemberExpressionBindingAndProperty() resolves direct and literal properties', function () {
             const sourceCode = createSourceCode();
 
+            const directMember = memberExpression(identifier('obj'), identifier('done'));
             assert.deepStrictEqual(
-                getMemberExpressionBindingAndProperty(
-                    sourceCode,
-                    memberExpression(identifier('obj'), identifier('done'))
-                ),
+                getMemberExpressionBindingAndProperty(sourceCode, directMember),
                 { binding: 'obj', propertyName: 'done' }
             );
+            const literalMember = memberExpression(identifier('obj'), literal('done'), true);
             assert.deepStrictEqual(
-                getMemberExpressionBindingAndProperty(
-                    sourceCode,
-                    memberExpression(identifier('obj'), literal('done'), true)
-                ),
+                getMemberExpressionBindingAndProperty(sourceCode, literalMember),
                 { binding: 'obj', propertyName: 'done' }
             );
+        });
+
+        test('getMemberExpressionBindingAndProperty() ignores unresolved properties', function () {
+            const sourceCode = createSourceCode();
+
+            const computedMember = memberExpression(identifier('obj'), identifier('key'), true);
             assert.deepStrictEqual(
-                getMemberExpressionBindingAndProperty(
-                    sourceCode,
-                    memberExpression(identifier('obj'), identifier('key'), true)
-                ),
+                getMemberExpressionBindingAndProperty(sourceCode, computedMember),
                 { binding: 'obj', propertyName: undefined }
             );
+            const privateMember = memberExpression(identifier('obj'), privateIdentifier('done'));
             assert.deepStrictEqual(
-                getMemberExpressionBindingAndProperty(
-                    sourceCode,
-                    memberExpression(identifier('obj'), privateIdentifier('done'))
-                ),
+                getMemberExpressionBindingAndProperty(sourceCode, privateMember),
                 { binding: 'obj', propertyName: undefined }
             );
-            assert.strictEqual(
-                getMemberExpressionBindingAndProperty(
-                    sourceCode,
-                    memberExpression(callExpression(identifier('factory'), []), identifier('done'))
-                ),
-                undefined
-            );
+            const factoryMember = memberExpression(callExpression(identifier('factory'), []), identifier('done'));
+            assert.strictEqual(getMemberExpressionBindingAndProperty(sourceCode, factoryMember), undefined);
         });
     });
 
     suite('branch state', function () {
         test('hasUnhandledReturnPath() keeps aliases shared by every branch', function () {
-            const result = analyzeOperations(
-                new Map([
-                    [ 'left', [ bindingAssignment('next', identifier('done')) ] ],
-                    [ 'right', [ bindingAssignment('next', identifier('done')) ] ],
-                    [ 'end', [ callOperation(identifier('foo'), [ identifier('next') ]) ] ]
-                ]),
-                createTwoBranchCodePath()
-            );
+            const operationsBySegmentId: OperationsBySegmentId = new Map([
+                [ 'left', [ bindingAssignment('next', identifier('done')) ] ],
+                [ 'right', [ bindingAssignment('next', identifier('done')) ] ],
+                [ 'end', [ callOperation(identifier('foo'), [ identifier('next') ]) ] ]
+            ]);
+
+            const result = analyzeOperations(operationsBySegmentId, createTwoBranchCodePath());
 
             assert.strictEqual(result, false);
         });
 
         test('hasUnhandledReturnPath() drops aliases missing from one branch', function () {
-            const result = analyzeOperations(
-                new Map([
-                    [ 'left', [ bindingAssignment('next', identifier('done')) ] ],
-                    [ 'end', [ callOperation(identifier('foo'), [ identifier('next') ]) ] ]
-                ]),
-                createTwoBranchCodePath()
-            );
+            const operationsBySegmentId: OperationsBySegmentId = new Map([
+                [ 'left', [ bindingAssignment('next', identifier('done')) ] ],
+                [ 'end', [ callOperation(identifier('foo'), [ identifier('next') ]) ] ]
+            ]);
+
+            const result = analyzeOperations(operationsBySegmentId, createTwoBranchCodePath());
 
             assert.strictEqual(result, true);
         });
 
         test('hasUnhandledReturnPath() stops processing later operations after a callback has been handled', function () {
-            const result = analyzeOperations(
-                new Map([ [
-                    'end',
-                    [
-                        callOperation(identifier('foo'), [ identifier('done') ]),
-                        bindingAssignment('next', identifier('done'))
-                    ]
-                ] ]),
-                createLinearCodePath()
-            );
+            const operationsBySegmentId: OperationsBySegmentId = new Map([ [
+                'end',
+                [
+                    callOperation(identifier('foo'), [ identifier('done') ]),
+                    bindingAssignment('next', identifier('done'))
+                ]
+            ] ]);
+
+            const result = analyzeOperations(operationsBySegmentId, createLinearCodePath());
 
             assert.strictEqual(result, false);
         });
 
         test('hasUnhandledReturnPath() keeps shared container properties across branches', function () {
-            const result = analyzeOperations(
-                new Map([
-                    [ 'left', [ containerPropertyAssignment('obj', 'someFunc', identifier('done')) ] ],
-                    [ 'right', [ containerPropertyAssignment('obj', 'someFunc', identifier('done')) ] ],
-                    [ 'end', [ callOperation(identifier('foo'), [ identifier('obj') ]) ] ]
-                ]),
-                createTwoBranchCodePath()
-            );
+            const operationsBySegmentId: OperationsBySegmentId = new Map([
+                [ 'left', [ containerPropertyAssignment('obj', 'someFunc', identifier('done')) ] ],
+                [ 'right', [ containerPropertyAssignment('obj', 'someFunc', identifier('done')) ] ],
+                [ 'end', [ callOperation(identifier('foo'), [ identifier('obj') ]) ] ]
+            ]);
+
+            const result = analyzeOperations(operationsBySegmentId, createTwoBranchCodePath());
 
             assert.strictEqual(result, false);
         });
 
         test('hasUnhandledReturnPath() drops container properties when branches diverge', function () {
-            const result = analyzeOperations(
-                new Map([
-                    [ 'left', [ containerPropertyAssignment('obj', 'someFunc', identifier('done')) ] ],
-                    [ 'right', [ containerPropertyAssignment('obj', 'otherFunc', identifier('done')) ] ],
-                    [ 'end', [ callOperation(identifier('foo'), [ identifier('obj') ]) ] ]
-                ]),
-                createTwoBranchCodePath()
-            );
+            const operationsBySegmentId: OperationsBySegmentId = new Map([
+                [ 'left', [ containerPropertyAssignment('obj', 'someFunc', identifier('done')) ] ],
+                [ 'right', [ containerPropertyAssignment('obj', 'otherFunc', identifier('done')) ] ],
+                [ 'end', [ callOperation(identifier('foo'), [ identifier('obj') ]) ] ]
+            ]);
+
+            const result = analyzeOperations(operationsBySegmentId, createTwoBranchCodePath());
 
             assert.strictEqual(result, true);
         });
 
         test('hasUnhandledReturnPath() drops container properties missing from any branch', function () {
-            const result = analyzeOperations(
-                new Map([
-                    [ 'left', [ containerPropertyAssignment('obj', 'someFunc', identifier('done')) ] ],
-                    [ 'middle', [ containerPropertyAssignment('obj', 'someFunc', identifier('done')) ] ],
-                    [ 'end', [ callOperation(identifier('foo'), [ identifier('obj') ]) ] ]
-                ]),
-                createThreeBranchCodePath()
-            );
+            const operationsBySegmentId: OperationsBySegmentId = new Map([
+                [ 'left', [ containerPropertyAssignment('obj', 'someFunc', identifier('done')) ] ],
+                [ 'middle', [ containerPropertyAssignment('obj', 'someFunc', identifier('done')) ] ],
+                [ 'end', [ callOperation(identifier('foo'), [ identifier('obj') ]) ] ]
+            ]);
+
+            const result = analyzeOperations(operationsBySegmentId, createThreeBranchCodePath());
 
             assert.strictEqual(result, true);
         });
@@ -208,10 +195,11 @@ suite('done callback path helpers', function () {
         test('hasUnhandledReturnPath() treats handled callback arguments as callback handoffs', function () {
             const start = createSegment('start');
 
-            const result = analyzeOperations(
-                new Map([ [ 'start', [ callbackHandoff(identifier('callbackArgument')) ] ] ]),
-                createCodePath(start, [ start ])
-            );
+            const operationsBySegmentId: OperationsBySegmentId = new Map([ [ 'start', [
+                callbackHandoff(identifier('callbackArgument'))
+            ] ] ]);
+
+            const result = analyzeOperations(operationsBySegmentId, createCodePath(start, [ start ]));
 
             assert.strictEqual(result, false);
         });
@@ -219,19 +207,19 @@ suite('done callback path helpers', function () {
         test('hasUnhandledReturnPath() handles inline callback containers with static keys', function () {
             const start = createSegment('start');
 
-            const result = analyzeOperations(
-                new Map([
+            const callbackContainer = objectExpression([ property(literal('someFunc'), identifier('done')) ]);
+            const operationsBySegmentId: OperationsBySegmentId = new Map([
+                [
+                    'start',
                     [
-                        'start',
-                        [
-                            callOperation(identifier('foo'), [
-                                objectExpression([ property(literal('someFunc'), identifier('done')) ])
-                            ])
-                        ]
+                        callOperation(identifier('foo'), [
+                            callbackContainer
+                        ])
                     ]
-                ]),
-                createCodePath(start, [ start ])
-            );
+                ]
+            ]);
+
+            const result = analyzeOperations(operationsBySegmentId, createCodePath(start, [ start ]));
 
             assert.strictEqual(result, false);
         });
@@ -239,22 +227,22 @@ suite('done callback path helpers', function () {
         test('hasUnhandledReturnPath() ignores spread elements in callback containers', function () {
             const start = createSegment('start');
 
-            const result = analyzeOperations(
-                new Map([
+            const callbackContainer = objectExpression([
+                property(literal('someFunc'), identifier('done')),
+                spreadElement(identifier('rest'))
+            ]);
+            const operationsBySegmentId: OperationsBySegmentId = new Map([
+                [
+                    'start',
                     [
-                        'start',
-                        [
-                            callOperation(identifier('foo'), [
-                                objectExpression([
-                                    property(literal('someFunc'), identifier('done')),
-                                    spreadElement(identifier('rest'))
-                                ])
-                            ])
-                        ]
+                        callOperation(identifier('foo'), [
+                            callbackContainer
+                        ])
                     ]
-                ]),
-                createCodePath(start, [ start ])
-            );
+                ]
+            ]);
+
+            const result = analyzeOperations(operationsBySegmentId, createCodePath(start, [ start ]));
 
             assert.strictEqual(result, false);
         });
@@ -262,19 +250,19 @@ suite('done callback path helpers', function () {
         test('hasUnhandledReturnPath() ignores inline callback containers with dynamic keys', function () {
             const start = createSegment('start');
 
-            const result = analyzeOperations(
-                new Map([
+            const callbackContainer = objectExpression([ property(identifier('someFunc'), identifier('done'), true) ]);
+            const operationsBySegmentId: OperationsBySegmentId = new Map([
+                [
+                    'start',
                     [
-                        'start',
-                        [
-                            callOperation(identifier('foo'), [
-                                objectExpression([ property(identifier('someFunc'), identifier('done'), true) ])
-                            ])
-                        ]
+                        callOperation(identifier('foo'), [
+                            callbackContainer
+                        ])
                     ]
-                ]),
-                createCodePath(start, [ start ])
-            );
+                ]
+            ]);
+
+            const result = analyzeOperations(operationsBySegmentId, createCodePath(start, [ start ]));
 
             assert.strictEqual(result, true);
         });
@@ -282,35 +270,36 @@ suite('done callback path helpers', function () {
         test('hasUnhandledReturnPath() tracks and clears dynamic container properties', function () {
             const start = createSegment('start');
 
-            const trackedResult = analyzeOperations(
-                new Map([
+            const trackedMember = memberExpression(identifier('obj'), identifier('key'), true);
+            const trackedOperations: OperationsBySegmentId = new Map([
+                [
+                    'start',
                     [
-                        'start',
-                        [
-                            containerPropertyAssignment('obj', undefined, identifier('done')),
-                            callOperation(identifier('foo'), [
-                                memberExpression(identifier('obj'), identifier('key'), true)
-                            ])
-                        ]
+                        containerPropertyAssignment('obj', undefined, identifier('done')),
+                        callOperation(identifier('foo'), [
+                            trackedMember
+                        ])
                     ]
-                ]),
-                createCodePath(start, [ start ])
-            );
-            const clearedResult = analyzeOperations(
-                new Map([
+                ]
+            ]);
+
+            const trackedResult = analyzeOperations(trackedOperations, createCodePath(start, [ start ]));
+
+            const clearedMember = memberExpression(identifier('obj'), identifier('key'), true);
+            const clearedOperations: OperationsBySegmentId = new Map([
+                [
+                    'start',
                     [
-                        'start',
-                        [
-                            containerPropertyAssignment('obj', undefined, identifier('done')),
-                            containerPropertyAssignment('obj', undefined, null),
-                            callOperation(identifier('foo'), [
-                                memberExpression(identifier('obj'), identifier('key'), true)
-                            ])
-                        ]
+                        containerPropertyAssignment('obj', undefined, identifier('done')),
+                        containerPropertyAssignment('obj', undefined, null),
+                        callOperation(identifier('foo'), [
+                            clearedMember
+                        ])
                     ]
-                ]),
-                createCodePath(start, [ start ])
-            );
+                ]
+            ]);
+
+            const clearedResult = analyzeOperations(clearedOperations, createCodePath(start, [ start ]));
 
             assert.strictEqual(trackedResult, false);
             assert.strictEqual(clearedResult, true);
@@ -319,20 +308,19 @@ suite('done callback path helpers', function () {
         test('hasUnhandledReturnPath() preserves remaining container properties on targeted reassignment', function () {
             const start = createSegment('start');
 
-            const result = analyzeOperations(
-                new Map([
+            const operationsBySegmentId: OperationsBySegmentId = new Map([
+                [
+                    'start',
                     [
-                        'start',
-                        [
-                            containerPropertyAssignment('obj', 'someFunc', identifier('done')),
-                            containerPropertyAssignment('obj', 'otherFunc', identifier('done')),
-                            containerPropertyAssignment('obj', 'someFunc', null),
-                            callOperation(identifier('foo'), [ identifier('obj') ])
-                        ]
+                        containerPropertyAssignment('obj', 'someFunc', identifier('done')),
+                        containerPropertyAssignment('obj', 'otherFunc', identifier('done')),
+                        containerPropertyAssignment('obj', 'someFunc', null),
+                        callOperation(identifier('foo'), [ identifier('obj') ])
                     ]
-                ]),
-                createCodePath(start, [ start ])
-            );
+                ]
+            ]);
+
+            const result = analyzeOperations(operationsBySegmentId, createCodePath(start, [ start ]));
 
             assert.strictEqual(result, false);
         });
@@ -340,21 +328,21 @@ suite('done callback path helpers', function () {
         test('hasUnhandledReturnPath() clears container properties on binding reassignment', function () {
             const start = createSegment('start');
 
-            const result = analyzeOperations(
-                new Map([
+            const callbackMember = memberExpression(identifier('obj'), identifier('someFunc'));
+            const operationsBySegmentId: OperationsBySegmentId = new Map([
+                [
+                    'start',
                     [
-                        'start',
-                        [
-                            containerPropertyAssignment('obj', 'someFunc', identifier('done')),
-                            bindingAssignment('obj', objectExpression([])),
-                            callOperation(identifier('foo'), [
-                                memberExpression(identifier('obj'), identifier('someFunc'))
-                            ])
-                        ]
+                        containerPropertyAssignment('obj', 'someFunc', identifier('done')),
+                        bindingAssignment('obj', objectExpression([])),
+                        callOperation(identifier('foo'), [
+                            callbackMember
+                        ])
                     ]
-                ]),
-                createCodePath(start, [ start ])
-            );
+                ]
+            ]);
+
+            const result = analyzeOperations(operationsBySegmentId, createCodePath(start, [ start ]));
 
             assert.strictEqual(result, true);
         });
@@ -362,22 +350,22 @@ suite('done callback path helpers', function () {
         test('hasUnhandledReturnPath() preserves unrelated container properties on binding reassignment', function () {
             const start = createSegment('start');
 
-            const result = analyzeOperations(
-                new Map([
+            const otherCallbackMember = memberExpression(identifier('otherObj'), identifier('someFunc'));
+            const operationsBySegmentId: OperationsBySegmentId = new Map([
+                [
+                    'start',
                     [
-                        'start',
-                        [
-                            containerPropertyAssignment('obj', 'someFunc', identifier('done')),
-                            containerPropertyAssignment('otherObj', 'someFunc', identifier('done')),
-                            bindingAssignment('obj', objectExpression([])),
-                            callOperation(identifier('foo'), [
-                                memberExpression(identifier('otherObj'), identifier('someFunc'))
-                            ])
-                        ]
+                        containerPropertyAssignment('obj', 'someFunc', identifier('done')),
+                        containerPropertyAssignment('otherObj', 'someFunc', identifier('done')),
+                        bindingAssignment('obj', objectExpression([])),
+                        callOperation(identifier('foo'), [
+                            otherCallbackMember
+                        ])
                     ]
-                ]),
-                createCodePath(start, [ start ])
-            );
+                ]
+            ]);
+
+            const result = analyzeOperations(operationsBySegmentId, createCodePath(start, [ start ]));
 
             assert.strictEqual(result, false);
         });
@@ -385,17 +373,17 @@ suite('done callback path helpers', function () {
         test('hasUnhandledReturnPath() treats spread callback handoffs as handled', function () {
             const start = createSegment('start');
 
-            const result = analyzeOperations(
-                new Map([
+            const spreadCallbackCall = callOperation(identifier('foo'), [ spreadElement(identifier('done')) ]);
+            const operationsBySegmentId: OperationsBySegmentId = new Map([
+                [
+                    'start',
                     [
-                        'start',
-                        [
-                            callOperation(identifier('foo'), [ spreadElement(identifier('done')) ])
-                        ]
+                        spreadCallbackCall
                     ]
-                ]),
-                createCodePath(start, [ start ])
-            );
+                ]
+            ]);
+
+            const result = analyzeOperations(operationsBySegmentId, createCodePath(start, [ start ]));
 
             assert.strictEqual(result, false);
         });
@@ -403,23 +391,24 @@ suite('done callback path helpers', function () {
         test('hasUnhandledReturnPath() ignores untracked property handoffs', function () {
             const start = createSegment('start');
 
-            const result = analyzeOperations(
-                new Map([
+            const factoryMember = memberExpression(callExpression(identifier('factory'), []), identifier('someFunc'));
+            const untrackedMember = memberExpression(identifier('obj'), identifier('someFunc'));
+            const operationsBySegmentId: OperationsBySegmentId = new Map([
+                [
+                    'start',
                     [
-                        'start',
-                        [
-                            bindingAssignment('next', null),
-                            callOperation(identifier('foo'), [
-                                memberExpression(callExpression(identifier('factory'), []), identifier('someFunc'))
-                            ]),
-                            callOperation(identifier('foo'), [
-                                memberExpression(identifier('obj'), identifier('someFunc'))
-                            ])
-                        ]
+                        bindingAssignment('next', null),
+                        callOperation(identifier('foo'), [
+                            factoryMember
+                        ]),
+                        callOperation(identifier('foo'), [
+                            untrackedMember
+                        ])
                     ]
-                ]),
-                createCodePath(start, [ start ])
-            );
+                ]
+            ]);
+
+            const result = analyzeOperations(operationsBySegmentId, createCodePath(start, [ start ]));
 
             assert.strictEqual(result, true);
         });

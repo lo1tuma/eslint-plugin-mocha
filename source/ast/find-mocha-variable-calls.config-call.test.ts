@@ -33,8 +33,7 @@ function expectTwoCalls(
 
 function findCalls(
     code: string,
-    names: readonly Partial<NameDetails>[],
-    interfaceToUse: 'BDD' | 'require' | 'TDD' = 'BDD'
+    names: readonly Partial<NameDetails>[]
 ): readonly ResolvedReferenceWithNameDetails[] {
     const linter = new Linter();
     let calls: readonly ResolvedReferenceWithNameDetails[] = [];
@@ -46,7 +45,7 @@ function findCalls(
                     calls = findMochaVariableCalls(
                         ruleContext,
                         names as readonly NameDetails[],
-                        interfaceToUse,
+                        'BDD',
                         false
                     );
                 }

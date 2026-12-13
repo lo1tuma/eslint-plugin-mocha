@@ -12,9 +12,9 @@ import { getRuleOption, type InferSchemaOption } from '../rule-options.ts';
 type CallExpression = Extract<TraversableNode, { readonly type: 'CallExpression'; }>;
 type UnexpectedAsyncOperation = {
     readonly messageId:
-        | 'unexpectedCallbackAsyncOperation'
-        | 'unexpectedPromiseAsyncOperation'
-        | 'unexpectedScheduledAsyncOperation';
+        'unexpectedCallbackAsyncOperation' |
+        'unexpectedPromiseAsyncOperation' |
+        'unexpectedScheduledAsyncOperation';
     readonly node: TraversableNode;
 };
 

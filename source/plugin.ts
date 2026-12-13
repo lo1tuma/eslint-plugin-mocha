@@ -169,9 +169,9 @@ type PublishedMochaConfigs = Record<string, PublishedMochaConfig> & {
 };
 
 type PublishedMochaConfig = Readonly<
-    | ConfigObject
-    | ConfigObject[]
-    | LegacyConfigObject
+    ConfigObject |
+    ConfigObject[] |
+    LegacyConfigObject
 >;
 
 type MochaConfig = ImmutablePluginShape<

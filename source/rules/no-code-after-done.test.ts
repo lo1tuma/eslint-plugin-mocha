@@ -1,10 +1,10 @@
-import * as typescriptParser from '@typescript-eslint/parser';
+import { meta, parseForESLint } from '@typescript-eslint/parser';
 import { RuleTester } from 'eslint';
 import { noCodeAfterDoneRule } from './no-code-after-done.ts';
 
 const ruleTester = new RuleTester({ languageOptions: { sourceType: 'script' } });
 const message = 'Do not execute code after calling the Mocha callback';
-const typescriptLanguageOptions = { parser: typescriptParser };
+const typescriptLanguageOptions = { parser: { meta, parseForESLint } };
 
 ruleTester.run('no-code-after-done', noCodeAfterDoneRule, {
     valid: [

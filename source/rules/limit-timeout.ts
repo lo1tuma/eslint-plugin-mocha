@@ -26,10 +26,10 @@ const optionSchema = {
 type Option = InferSchemaOption<typeof optionSchema>;
 const defaultOption: Option = { mode: 'disallow' };
 type TimeoutMessageId =
-    | 'unexpectedDisabledTimeout'
-    | 'unexpectedTimeout'
-    | 'unexpectedTimeoutAboveMax'
-    | 'unexpectedTimeoutOutsideRange';
+    'unexpectedDisabledTimeout' |
+    'unexpectedTimeout' |
+    'unexpectedTimeoutAboveMax' |
+    'unexpectedTimeoutOutsideRange';
 type ReportMessageDetails = {
     readonly messageId: TimeoutMessageId;
     readonly data?: Readonly<Record<string, string>>;

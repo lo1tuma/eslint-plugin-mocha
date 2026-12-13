@@ -33,24 +33,24 @@ export type CallbackPathState = {
 };
 
 export type CallbackHandlingOperation =
-    | {
+    {
         readonly node: CallExpressionNode;
         readonly type: 'call';
-    }
-    | {
+    } |
+    {
         readonly node: Rule.Node;
         readonly propertyName: string | undefined;
         readonly source: Readonly<Rule.Node> | null;
         readonly target: TrackedBinding;
         readonly type: 'containerPropertyAssignment';
-    }
-    | {
+    } |
+    {
         readonly node: Rule.Node;
         readonly source: Readonly<Rule.Node> | null;
         readonly target: TrackedBinding;
         readonly type: 'bindingAssignment';
-    }
-    | {
+    } |
+    {
         readonly node: Rule.Node;
         readonly type: 'callbackHandoff';
     };

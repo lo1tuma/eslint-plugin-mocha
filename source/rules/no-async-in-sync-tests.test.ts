@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import * as typescriptParser from '@typescript-eslint/parser';
+import { meta, parseForESLint as parseTypescript } from '@typescript-eslint/parser';
 import { Linter, RuleTester } from 'eslint';
 import { suite, test } from 'mocha';
 import { withInterface } from '../mocha-interface-test-cases.ts';
@@ -30,7 +30,7 @@ const defaultAllowedAsyncMethods = [
     'window.queueMicrotask'
 ] as const;
 const typescriptLanguageOptions = {
-    parser: typescriptParser,
+    parser: { meta, parseForESLint: parseTypescript },
     parserOptions: {
         projectService: { allowDefaultProject: [ 'source/rules/*.fixture.ts' ] },
         tsconfigRootDir: projectRoot
@@ -76,7 +76,7 @@ function verifyCodeWithParserServices(sourceText: string, parserServices: unknow
             sourceType: 'script',
             parser: {
                 parseForESLint(code: string, options: Readonly<Record<string, unknown>>) {
-                    const parsed = typescriptParser.parseForESLint(code, {
+                    const parsed = parseTypescript(code, {
                         ...options,
                         comment: true,
                         filePath: typescriptFilename,
