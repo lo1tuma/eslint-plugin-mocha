@@ -1,4 +1,6 @@
 import type { Rule, SourceCode } from 'eslint';
+import { getLastOrThrow } from '../list.ts';
+import { expectNodeRange } from '../ast/node-location.ts';
 import type { AnyFunction } from '../ast/node-types.ts';
 import { type TraversableNode, visitWithoutNestedFunctions } from '../ast/visit-child-nodes.ts';
 
@@ -33,12 +35,10 @@ export function removeAsyncKeyword(
         return null;
     }
 
-    const keyword = sourceCode.getFirstToken(callback);
-    if (keyword?.value !== 'async') {
-        return null;
-    }
-
-    const [ start, end ] = keyword.range;
-    const whitespace = /^[ \t]*/u.exec(sourceCode.text.slice(end))?.[0] ?? '';
-    return fixer.removeRange([ start, end + whitespace.length ]);
+    const [ start ] = expectNodeRange(callback);
+    const asyncHeadTokens = 2;
+    const afterAsync = getLastOrThrow(
+        sourceCode.getFirstTokens(callback, { count: asyncHeadTokens, includeComments: true })
+    );
+    return fixer.removeRange([ start, expectNodeRange(afterAsync)[0] ]);
 }
