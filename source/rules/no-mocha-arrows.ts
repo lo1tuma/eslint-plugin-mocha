@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-non-null-assertion -- needed */
 import { isArrowToken } from '@eslint-community/eslint-utils';
-import type { AST, Rule, SourceCode } from 'eslint';
+import type { AST, Rule, Scope, SourceCode } from 'eslint';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
 import { type ArrowFunctionExpression, getParentNode, isArrowFunctionExpression } from '../ast/node-types.ts';
 
@@ -96,9 +96,17 @@ export const noMochaArrowsRule: Readonly<Rule.RuleModule> = {
     },
     create(context) {
         const { sourceCode } = context;
+        const arrowsUsingSuper = new WeakSet<Scope.Scope['block']>();
 
         return createMochaVisitors(context, {
-            anyTestEntityCallback(visitorContext) {
+            Super(node) {
+                let scope: Scope.Scope | undefined = sourceCode.getScope(node).variableScope;
+                while (scope?.type === 'function' && scope.block.type === 'ArrowFunctionExpression') {
+                    arrowsUsingSuper.add(scope.block);
+                    scope = scope.upper?.variableScope;
+                }
+            },
+            'anyTestEntityCallback:exit'(visitorContext) {
                 const { node } = visitorContext;
                 if (isArrowFunctionExpression(node)) {
                     context.report({
@@ -106,7 +114,7 @@ export const noMochaArrowsRule: Readonly<Rule.RuleModule> = {
                         messageId: 'unexpectedArrowFunction',
                         data: { name: visitorContext.name },
                         fix(fixer) {
-                            return fixArrowFunction(fixer, sourceCode, node);
+                            return arrowsUsingSuper.has(node) ? null : fixArrowFunction(fixer, sourceCode, node);
                         }
                     });
                 }
