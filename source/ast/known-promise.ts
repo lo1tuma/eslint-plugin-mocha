@@ -1,22 +1,23 @@
 import { findVariable } from '@eslint-community/eslint-utils';
 import type { Rule, SourceCode } from 'eslint';
 import { isRecord } from '../record.ts';
+import { isCallExpression, isIdentifier, isMemberExpression } from './node-types.ts';
 import { asRuleNode } from './rule-node.ts';
 import type { TraversableNode } from './visit-child-nodes.ts';
 
 export const promiseMethodNames: ReadonlySet<string> = new Set([ 'then', 'catch', 'finally' ]);
 
 function isPromiseConstructor(sourceCode: Readonly<SourceCode>, node: Readonly<TraversableNode>): boolean {
-    return node.type === 'Identifier' && node.name === 'Promise' &&
+    return isIdentifier(node) && node.name === 'Promise' &&
         (findVariable(sourceCode.getScope(asRuleNode(node)), node.name)?.defs.length ?? 0) === 0;
 }
 
 function getNamedCallee(node: Readonly<TraversableNode>): Readonly<TraversableNode> | null {
-    if (node.type !== 'CallExpression') {
+    if (!isCallExpression(node)) {
         return null;
     }
     const { callee } = node;
-    return callee.type === 'MemberExpression' && !callee.optional && !callee.computed ? callee : null;
+    return isMemberExpression(callee) && !callee.optional && !callee.computed ? callee : null;
 }
 
 function isPromiseFactory(name: string): boolean {
@@ -26,7 +27,7 @@ function isPromiseFactory(name: string): boolean {
 type PromiseMethod = { readonly name: string; readonly object: Readonly<TraversableNode>; };
 
 function readPromiseMethod(member: Readonly<TraversableNode> | null): PromiseMethod | null {
-    if (member?.type !== 'MemberExpression' || member.property.type !== 'Identifier') {
+    if (member?.type !== 'MemberExpression' || !isIdentifier(member.property)) {
         return null;
     }
     return { name: member.property.name, object: member.object };

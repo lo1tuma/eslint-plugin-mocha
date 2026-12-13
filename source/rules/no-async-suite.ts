@@ -1,12 +1,10 @@
 import type { Rule } from 'eslint';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
-import type { AnyFunction } from '../ast/node-types.ts';
+import { type AnyFunction, isFunction } from '../ast/node-types.ts';
 import { removeAsyncKeyword } from './async-keyword.ts';
 
 function isAsyncFunction(node: Readonly<Rule.Node>): node is AnyFunction {
-    return (node.type === 'FunctionExpression' ||
-        node.type === 'ArrowFunctionExpression') &&
-        node.async === true;
+    return isFunction(node) && node.async === true;
 }
 
 export const noAsyncSuiteRule: Readonly<Rule.RuleModule> = {

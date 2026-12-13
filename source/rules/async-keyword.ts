@@ -1,7 +1,7 @@
 import type { Rule, SourceCode } from 'eslint';
 import { getLastOrThrow } from '../list.ts';
 import { expectNodeRange } from '../ast/node-location.ts';
-import type { AnyFunction } from '../ast/node-types.ts';
+import { type AnyFunction, isArrowFunctionExpression } from '../ast/node-types.ts';
 import { type TraversableNode, visitWithoutNestedFunctions } from '../ast/visit-child-nodes.ts';
 
 function requiresAsync(node: Readonly<TraversableNode>): boolean {
@@ -22,7 +22,7 @@ function hasAsyncSyntax(sourceCode: Readonly<SourceCode>, callback: Readonly<Any
 
 function mustRetainAsync(sourceCode: Readonly<SourceCode>, callback: Readonly<AnyFunction>): boolean {
     const hasReturnType = Object.getOwnPropertyDescriptor(callback, 'returnType')?.value !== undefined;
-    const isGenerator = callback.type !== 'ArrowFunctionExpression' && callback.generator === true;
+    const isGenerator = !isArrowFunctionExpression(callback) && callback.generator === true;
     return hasReturnType || isGenerator || hasAsyncSyntax(sourceCode, callback);
 }
 
