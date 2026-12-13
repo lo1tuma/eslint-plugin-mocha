@@ -74,17 +74,15 @@ export const noSetupInSuiteRule: Readonly<Rule.RuleModule> = {
         const { allow } = getRuleOption<ResolvedAllowMochaCallOption>(context);
         const allowedCalls = allow.map(normalizeAllowedCall);
         let nesting: readonly number[] = [];
-        const suiteCallbacks = new WeakSet<Rule.Node>();
+        const state = { suiteCallbacks: new WeakSet<Rule.Node>(), handled: new WeakSet<Rule.Node>() };
 
         function enterFunction(node: Readonly<Rule.Node>): void {
-            nesting = [ ...nesting, suiteCallbacks.has(node) ? SUITE : FUNCTION ];
+            nesting = [ ...nesting, state.suiteCallbacks.has(node) ? SUITE : FUNCTION ];
         }
 
         function exitFunction(): void {
             nesting = nesting.slice(0, -1);
         }
-        const handled = new WeakSet<Rule.Node>();
-
 
         function isAllowedCall(node: Readonly<CallExpression>): boolean {
             const calleeWithParent = { ...node.callee, parent: node };
@@ -105,13 +103,13 @@ export const noSetupInSuiteRule: Readonly<Rule.RuleModule> = {
 
         function handleCallExpressionInSuite(node: Readonly<CallExpression>): void {
             if (isNestedInSuiteBlock(nesting) && !isSuiteConfigCall(node) && !isAllowedCall(node)) {
-                reportCallExpression(context, node, handled);
+                reportCallExpression(context, node, state.handled);
             }
         }
 
         return createMochaVisitors(context, {
             suiteCallback(visitorContext) {
-                suiteCallbacks.add(visitorContext.node);
+                state.suiteCallbacks.add(visitorContext.node);
             },
 
             nonMochaCallExpression(node) {
@@ -124,7 +122,7 @@ export const noSetupInSuiteRule: Readonly<Rule.RuleModule> = {
                     !isSuiteConfigCall(node.parent) &&
                     !isAllowedCallMemberExpression(node)
                 ) {
-                    reportMemberExpression(context, node, handled);
+                    reportMemberExpression(context, node, state.handled);
                 }
             },
 
