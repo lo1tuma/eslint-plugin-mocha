@@ -1,9 +1,16 @@
-import { findVariable } from '@eslint-community/eslint-utils';
-import type { Rule, SourceCode } from 'eslint';
-import { type AnyFunction, type BlockStatement, getParentNode } from '../ast/node-types.ts';
+import type { Rule } from 'eslint';
+import {
+    type AnyFunction,
+    type BlockStatement,
+    getParentNode,
+    isBlockStatement,
+    isCallExpression,
+    isIdentifier
+} from '../ast/node-types.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 import type { TraversableNode } from '../ast/visit-child-nodes.ts';
 import { collectCodeAfterCallbackHandlingNodes } from '../callback-handling-paths.ts';
+import { getLastOrThrow } from '../list.ts';
 import { createTrackedCallbackVisitors, type TrackedCallbackFunction } from './callback-tracking.ts';
 
 function getPrecedingStatement(node: Rule.Node, body: Pick<BlockStatement, 'body'>): Rule.Node | null {
@@ -19,110 +26,57 @@ function getPrecedingStatement(node: Rule.Node, body: Pick<BlockStatement, 'body
     return getPrecedingStatement(parent, body);
 }
 
-type ErrorBranch = {
-    readonly node: Rule.Node;
-    readonly error: string;
-    readonly completion: Rule.Node;
-    readonly call: Extract<TraversableNode, { readonly type: 'CallExpression'; }>;
-};
+type CompletionCall = Extract<TraversableNode, { readonly type: 'CallExpression'; }>;
 
-function singleStatement(block: Readonly<BlockStatement['body']>): Rule.Node | null {
-    const [ only ] = block;
-    return only !== undefined && block.length === 1 ? asRuleNode(only) : null;
-}
-
-function getSingleBranchStatement(branch: Readonly<TraversableNode>): Rule.Node | null {
-    return branch.type === 'BlockStatement' ? singleStatement(branch.body) : null;
-}
-
-type CompletionCall = Pick<ErrorBranch, 'call' | 'completion'>;
-
-function readCompletionCall(node: Readonly<TraversableNode>): CompletionCall | null {
-    const completion = getSingleBranchStatement(node);
-    return completion?.type === 'ExpressionStatement' && completion.expression.type === 'CallExpression'
-        ? { completion, call: completion.expression }
-        : null;
-}
-
-function readErrorBranch(branch: Readonly<Rule.Node> | null): ErrorBranch | null {
-    if (branch?.type !== 'IfStatement' || branch.alternate !== null || branch.test.type !== 'Identifier') {
-        return null;
-    }
-    const completion = readCompletionCall(branch.consequent);
-    return completion === null ? null : { node: branch, error: branch.test.name, ...completion };
-}
-
-function isBoundCallbackCall(
-    sourceCode: Readonly<SourceCode>,
-    branch: Readonly<ErrorBranch>,
-    callback: Readonly<AnyFunction>,
-    parameterName: string
-): boolean {
-    const { callee, optional } = branch.call;
-    if (optional || callee.type !== 'Identifier' || callee.name !== parameterName) {
+function passesErrorToCallback(call: Readonly<CompletionCall>, callbackName: string, errorName: string): boolean {
+    const { callee, arguments: args } = call;
+    if (!isIdentifier(callee) || callee.name !== callbackName || args.length !== 1) {
         return false;
     }
-    const binding = findVariable(sourceCode.getScope(branch.completion), callee.name);
-    return binding === findVariable(sourceCode.getScope(asRuleNode(callback)), parameterName);
+    const error = getLastOrThrow(args);
+    return isIdentifier(error) && error.name === errorName;
 }
 
-function isNamedError(argument: Readonly<TraversableNode> | undefined, error: string): boolean {
-    return argument?.type === 'Identifier' && argument.name === error;
-}
-
-function passesBranchError(source: Readonly<SourceCode>, branch: Readonly<ErrorBranch>): boolean {
-    const { completion, error, node, call } = branch;
-    const { arguments: args } = call;
-    const [ argument ] = args;
-    if (args.length !== 1 || !isNamedError(argument, error)) {
-        return false;
-    }
-    const binding = findVariable(source.getScope(completion), error);
-    return binding === findVariable(source.getScope(node), error);
-}
-
-function matchesErrorBranch(
-    source: Readonly<SourceCode>,
-    branch: Readonly<ErrorBranch>,
-    callback: Readonly<AnyFunction>,
-    name: string
-): boolean {
-    return passesBranchError(source, branch) && isBoundCallbackCall(source, branch, callback, name);
-}
-
-function followsErrorBranch(
-    source: Readonly<SourceCode>,
-    callback: Readonly<AnyFunction>,
-    name: string,
-    later: Rule.Node
-): ErrorBranch | null {
-    if (callback.body.type !== 'BlockStatement') {
+function readCompletionStatement(
+    branch: Readonly<TraversableNode>,
+    callbackName: string,
+    errorName: string
+): Rule.Node | null {
+    if (!isBlockStatement(branch) || branch.body.length !== 1) {
         return null;
     }
-    const branch = readErrorBranch(getPrecedingStatement(later, callback.body));
-    if (branch === null) {
+    const statement = getLastOrThrow(branch.body);
+    if (statement.type !== 'ExpressionStatement' || !isCallExpression(statement.expression)) {
         return null;
     }
-    return matchesErrorBranch(source, branch, callback, name) ? branch : null;
+    return passesErrorToCallback(statement.expression, callbackName, errorName) ? asRuleNode(statement) : null;
+}
+
+function findErrorCompletion(callback: Readonly<AnyFunction>, name: string, later: Rule.Node): Rule.Node | null {
+    if (!isBlockStatement(callback.body)) {
+        return null;
+    }
+    const branch = getPrecedingStatement(later, callback.body);
+    if (branch?.type !== 'IfStatement' || branch.alternate !== null || !isIdentifier(branch.test)) {
+        return null;
+    }
+    return readCompletionStatement(branch.consequent, name, branch.test.name);
 }
 
 function suggestReturningAfterError(
-    context: Readonly<Rule.RuleContext>,
     tracked: Readonly<TrackedCallbackFunction>,
     node: Rule.Node
 ): NonNullable<Rule.ReportDescriptor['suggest']> {
     const { callbackName, functionNode } = tracked;
-    const branch = callbackName === undefined
-        ? null
-        : followsErrorBranch(context.sourceCode, functionNode, callbackName, node);
-    if (branch === null) {
+    const completion = callbackName === undefined ? null : findErrorCompletion(functionNode, callbackName, node);
+    if (completion === null) {
         return [];
     }
 
     return [ {
         messageId: 'returnAfterReportingError',
         fix(fixer) {
-            return fixer.insertTextAfter(branch.completion, '\nreturn;');
+            return fixer.insertTextAfter(completion, '\nreturn;');
         }
     } ];
 }
@@ -142,7 +96,7 @@ function reportCodeAfterDone(
         context.report({
             node,
             messageId: 'unexpectedCodeAfterDone',
-            suggest: node === reportedNodes[0] ? suggestReturningAfterError(context, trackedFunction, node) : []
+            suggest: node === reportedNodes[0] ? suggestReturningAfterError(trackedFunction, node) : []
         });
     }
 }

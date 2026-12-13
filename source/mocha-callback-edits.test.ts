@@ -1,8 +1,17 @@
 import { suite, test } from 'mocha';
-import { checkRuleEdits } from './mocha-suggestion.test-support.ts';
+import { checkRuleEdits, checkSuggestionBoundary } from './mocha-suggestion.test-support.ts';
 
 suite('Mocha callback and configuration edits', function () {
     suite('no-async-in-sync-tests', function () {
+        test('leaves a promise factory selected through a variable unchanged', function () {
+            checkSuggestionBoundary(
+                'no-async-in-sync-tests',
+                'it("test", function () { Promise[resolve]().then(work); });',
+                null,
+                {}
+            );
+        });
+
         test('leaves an unknown constructor chain report without an edit', function () {
             checkRuleEdits(
                 'no-async-in-sync-tests',
@@ -175,6 +184,37 @@ suite('Mocha callback and configuration edits', function () {
     });
 
     suite('no-code-after-done', function () {
+        test('suggests one edit when either continuation runs after done', function () {
+            checkRuleEdits(
+                'no-code-after-done',
+                'it("test", function (done) { if (err) { done(err); } if (flag) { left(); } else { right(); } });',
+                [
+                    {
+                        messageId: 'unexpectedCodeAfterDone',
+                        line: 1,
+                        column: 66,
+                        fix: null,
+                        suggestions: [ {
+                            description: 'Return after reporting the error.',
+                            output:
+                                'it("test", function (done) { if (err) { done(err);\nreturn; } if (flag) { left(); } else { right(); } });'
+                        } ]
+                    },
+                    { messageId: 'unexpectedCodeAfterDone', line: 1, column: 83, fix: null, suggestions: [] }
+                ],
+                {}
+            );
+        });
+
+        test('leaves the exit of a nested callback unchanged', function () {
+            checkSuggestionBoundary(
+                'no-code-after-done',
+                'it("test", function (done) { const handler = () => { if (err) { done(err); } work(); }; handler(); });',
+                null,
+                {}
+            );
+        });
+
         test('leaves the callback call with two arguments unchanged', function () {
             checkRuleEdits(
                 'no-code-after-done',
