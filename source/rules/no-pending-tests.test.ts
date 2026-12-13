@@ -85,6 +85,39 @@ ruleTester.run('no-pending-tests', noPendingTestsRule, {
 
     invalid: [
         {
+            code: 'const pending = it.skip; pending("x", function () {});',
+            errors: [ {
+                messageId: 'unexpectedPendingTest',
+                suggestions: [],
+                column: 26,
+                endColumn: 33,
+                line: 1,
+                endLine: 1
+            } ]
+        },
+        {
+            code: 'const xit = it.skip; xit("x", function () {});',
+            errors: [ {
+                messageId: 'unexpectedPendingTest',
+                suggestions: [],
+                column: 22,
+                endColumn: 25,
+                line: 1,
+                endLine: 1
+            } ]
+        },
+        {
+            code: 'function register(it) { xit("x", function () {}); }',
+            errors: [ {
+                messageId: 'unexpectedPendingTest',
+                suggestions: [],
+                column: 25,
+                endColumn: 28,
+                line: 1,
+                endLine: 1
+            } ]
+        },
+        {
             code: 'it("is pending")',
             errors: [ { message: expectedErrorMessage, column: 1, line: 1, endLine: 1, endColumn: 17 } ]
         },
