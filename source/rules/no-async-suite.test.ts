@@ -18,6 +18,42 @@ ruleTester.run('no-async-suite', noAsyncSuiteRule, {
 
     invalid: [
         {
+            code: 'describe("x", async/* keep */ () => {});',
+            output: 'describe("x", /* keep */ () => {});',
+            languageOptions: { ecmaVersion: 2017 },
+            errors: [ {
+                message: 'Unexpected async function in describe()',
+                column: 15,
+                endColumn: 39,
+                line: 1,
+                endLine: 1
+            } ]
+        },
+        {
+            code: 'describe("x", async () => { for await (const item of items) {} });',
+            output: null,
+            languageOptions: { ecmaVersion: 2018 },
+            errors: [ {
+                message: 'Unexpected async function in describe()',
+                column: 15,
+                endColumn: 65,
+                line: 1,
+                endLine: 1
+            } ]
+        },
+        {
+            code: 'describe("x", async () => { await using value = resource; });',
+            output: null,
+            languageOptions: { ecmaVersion: 2026 },
+            errors: [ {
+                message: 'Unexpected async function in describe()',
+                column: 15,
+                endColumn: 60,
+                line: 1,
+                endLine: 1
+            } ]
+        },
+        {
             code: 'describe("hello", async function () {})',
             output: 'describe("hello", function () {})',
             languageOptions: { ecmaVersion: 8 },
