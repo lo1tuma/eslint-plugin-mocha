@@ -1,7 +1,9 @@
 import type { Rule, SourceCode } from 'eslint';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
+import { expectNodeRange } from '../ast/node-location.ts';
 import { type AnyFunction, isFunction } from '../ast/node-types.ts';
 import { type TraversableNode, visitChildNodes } from '../ast/visit-child-nodes.ts';
+import { getLastOrThrow } from '../list.ts';
 
 function requiresAsync(node: Readonly<TraversableNode>): boolean {
     return node.type === 'AwaitExpression' ||
@@ -47,12 +49,10 @@ function fixAsyncFunction(
         return null;
     }
 
-    const asyncToken = sourceCode.getFirstToken(fn);
-    const nextToken = asyncToken === null ? null : sourceCode.getTokenAfter(asyncToken, { includeComments: true });
+    const firstTokens = sourceCode.getFirstTokens(fn, { count: 2, includeComments: true });
+    const afterAsync = getLastOrThrow(firstTokens);
 
-    return asyncToken === null || nextToken?.range === undefined
-        ? null
-        : fixer.removeRange([ asyncToken.range[0], nextToken.range[0] ]);
+    return fixer.removeRange([ expectNodeRange(fn)[0], expectNodeRange(afterAsync)[0] ]);
 }
 
 export const noAsyncSuiteRule: Readonly<Rule.RuleModule> = {
