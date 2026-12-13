@@ -1,112 +1,126 @@
 import { findVariable } from '@eslint-community/eslint-utils';
-import type { Rule } from 'eslint';
+import type { Rule, Scope, SourceCode } from 'eslint';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
 import { type AnyFunction, isFunction } from '../ast/node-types.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
-import { visitChildNodes, visitWithoutNestedFunctions } from '../ast/visit-child-nodes.ts';
+import { type TraversableNode, visitChildNodes, visitWithoutNestedFunctions } from '../ast/visit-child-nodes.ts';
 import { getIdentifierCallbackParameter, hasCallbackParameter } from '../mocha/callback-parameter.ts';
 import { removeAsyncKeyword } from './async-keyword.ts';
 
-type Suggestion = NonNullable<Rule.ReportDescriptor['suggest']>[number];
+type Suggestions = NonNullable<Rule.ReportDescriptor['suggest']>;
 
-function suggestPromiseMode(
-    context: Readonly<Rule.RuleContext>,
-    node: Readonly<AnyFunction>,
-    parameter: Rule.Node
-): Suggestion[] {
-    const { sourceCode } = context;
-    let mayReadParameter = false;
-
-    function scan(child: Readonly<Parameters<typeof visitChildNodes>[1]>): void {
+function canReadParameterIndirectly(source: Readonly<SourceCode>, body: Readonly<TraversableNode>): boolean {
+    const references: TraversableNode[] = [];
+    function scan(child: Readonly<TraversableNode>): void {
         if (child.type === 'Identifier' && (child.name === 'arguments' || child.name === 'eval')) {
-            mayReadParameter = true;
-        }
-
-        if (!mayReadParameter) {
-            visitChildNodes(sourceCode, child, scan);
+            references.push(child);
+        } else {
+            visitChildNodes(source, child, scan);
         }
     }
 
-    scan(node.body);
-    if (mayReadParameter || node.type === 'FunctionExpression' && node.id !== null) {
+    scan(body);
+    return references.length > 0;
+}
+
+function hasParameterComments(source: Readonly<SourceCode>, parameter: Rule.Node): boolean {
+    return source.getCommentsBefore(parameter).length > 0 ||
+        source.getCommentsAfter(parameter).length > 0 || source.getCommentsInside(parameter).length > 0;
+}
+
+function canRemoveParameter(source: Readonly<SourceCode>, node: Readonly<AnyFunction>, parameter: Rule.Node): boolean {
+    const namedFunction = node.type === 'FunctionExpression' && node.id !== null;
+    return !namedFunction && !canReadParameterIndirectly(source, node.body) && !hasParameterComments(source, parameter);
+}
+
+function suggestPromiseMode(
+    source: Readonly<SourceCode>,
+    node: Readonly<AnyFunction>,
+    parameter: Rule.Node
+): Suggestions {
+    if (
+        !canRemoveParameter(source, node, parameter)
+    ) {
         return [];
     }
 
-    const before = sourceCode.getTokenBefore(parameter);
-    const after = sourceCode.getTokenAfter(parameter);
+    const before = source.getTokenBefore(parameter);
+    const after = source.getTokenAfter(parameter);
     if (before === null || after === null) {
         return [];
     }
 
-    const leadingComments = sourceCode.getCommentsBefore(parameter);
-    const trailingComments = sourceCode.getCommentsAfter(parameter);
-    if (
-        leadingComments.length > 0 || trailingComments.length > 0 || sourceCode.getCommentsInside(parameter).length > 0
-    ) {
-        return [];
-    }
-
-    const start = before.value === ',' ? before.range[0] : before.range[1];
-    const end = after.value === ',' ? after.range[1] : after.range[0];
     return [ {
         messageId: 'keepPromiseMode',
         fix(fixer) {
-            return before.value === 'async'
-                ? fixer.replaceText(parameter, '()')
-                : fixer.removeRange([ start, end ]);
+            if (before.value === 'async') {
+                return fixer.replaceText(parameter, '()');
+            }
+            const start = before.value === ',' ? before.range[0] : before.range[1];
+            const end = after.value === ',' ? after.range[1] : after.range[0];
+            return fixer.removeRange([ start, end ]);
         }
     } ];
 }
 
-function suggestCompletionMode(context: Readonly<Rule.RuleContext>, node: Readonly<AnyFunction>): Suggestion[] {
-    const callback = getIdentifierCallbackParameter(node);
-    if (
-        callback === undefined || node.params.at(-1) !== callback || node.params.length > 2 ||
-        node.params.length === 2 && (node.params[0]?.type !== 'Identifier' || node.params[0].name !== 'this')
-    ) {
-        return [];
-    }
-
-    const parameter = asRuleNode(callback);
-    const scope = context.sourceCode.getScope(asRuleNode(node));
-    const variable = findVariable(scope, callback.name);
-    if (variable === null) {
-        return [];
-    }
-
-    if (variable.references.length === 0) {
-        return suggestPromiseMode(context, node, parameter);
-    }
-
-    if (node.body.type !== 'BlockStatement') {
-        return [];
-    }
-
-    let returnsValue = false;
-    visitWithoutNestedFunctions(context.sourceCode, node.body, function (child) {
-        returnsValue = returnsValue || child.type === 'ReturnStatement' && child.argument !== null;
+function containsValueReturn(source: Readonly<SourceCode>, node: Readonly<AnyFunction>): boolean {
+    const values: TraversableNode[] = [];
+    visitWithoutNestedFunctions(source, node.body, function (child) {
+        if (child.type === 'ReturnStatement' && child.argument !== null) {
+            values.push(child);
+        }
     });
+    return values.length > 0;
+}
 
-    const usesCallback = node.body.body.some((statement) => {
+function callsWithCallback(node: Readonly<AnyFunction>, variable: Readonly<Scope.Variable>): boolean {
+    if (node.body.type !== 'BlockStatement') {
+        return false;
+    }
+
+    return node.body.body.some(function (statement) {
         if (statement.type !== 'ExpressionStatement' || statement.expression.type !== 'CallExpression') {
             return false;
         }
         const { callee, arguments: args } = statement.expression;
-        return [ callee, ...args ].some(function (candidate) {
-            return variable.references.some(function (reference) {
-                return reference.identifier === candidate;
+        return variable.references.some(function (reference) {
+            return [ callee, ...args ].some(function (candidate) {
+                return Object.is(candidate, reference.identifier);
             });
         });
     });
+}
 
-    return !returnsValue && usesCallback ?
+function suggestCallbackMode(
+    source: Readonly<SourceCode>,
+    node: Readonly<AnyFunction>,
+    variable: Readonly<Scope.Variable>
+): Suggestions {
+    return callsWithCallback(node, variable) && !containsValueReturn(source, node) ?
         [ {
             messageId: 'keepCallbackMode',
             fix(fixer) {
-                return removeAsyncKeyword(context.sourceCode, fixer, node);
+                return removeAsyncKeyword(source, fixer, node);
             }
         } ] :
         [];
+}
+
+function suggestCompletionMode(context: Readonly<Rule.RuleContext>, node: Readonly<AnyFunction>): Suggestions {
+    const callback = getIdentifierCallbackParameter(node);
+    if (callback === undefined || node.params.at(-1) !== callback) {
+        return [];
+    }
+
+    const { sourceCode } = context;
+    const variable = findVariable(sourceCode.getScope(asRuleNode(node)), callback.name);
+    if (variable === null) {
+        return [];
+    }
+
+    return variable.references.length === 0
+        ? suggestPromiseMode(sourceCode, node, asRuleNode(callback))
+        : suggestCallbackMode(sourceCode, node, variable);
 }
 
 export const noAsyncAndDoneRule: Readonly<Rule.RuleModule> = {
@@ -129,7 +143,7 @@ export const noAsyncAndDoneRule: Readonly<Rule.RuleModule> = {
     create(context) {
         return createMochaVisitors(context, {
             anyTestEntityCallback({ node }) {
-                if (isFunction(node) && node.async && hasCallbackParameter(node)) {
+                if (isFunction(node) && node.async === true && hasCallbackParameter(node)) {
                     context.report({
                         node,
                         messageId: 'unexpectedAsyncAndDone',
