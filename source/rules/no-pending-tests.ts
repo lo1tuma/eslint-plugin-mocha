@@ -15,8 +15,8 @@ import {
 } from '../ast/node-types.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 import { type TraversableNode, visitChildNodes } from '../ast/visit-child-nodes.ts';
-import { removeMochaModifier } from './remove-mocha-modifier.ts';
 import { getRuleOption, type InferSchemaOption } from '../rule-options.ts';
+import { removeMochaModifier } from './remove-mocha-modifier.ts';
 
 const optionSchema = {
     type: 'object',
@@ -149,6 +149,11 @@ function isGlobalName(scope: Readonly<Scope.Scope>, name: string): boolean {
     return variable === null || variable.defs.length === 0;
 }
 
+function isCanonicalPendingGlobal(scope: Readonly<Scope.Scope>, name: string, resolved: string | null): boolean {
+    return resolved === `${name}()` && name.startsWith('x') &&
+        isGlobalName(scope, name) && isGlobalName(scope, name.slice(1));
+}
+
 function canRemovePendingModifier(
     sourceCode: Readonly<SourceCode>,
     node: Readonly<CallExpression>,
@@ -156,11 +161,7 @@ function canRemovePendingModifier(
 ): node is Readonly<RemovablePendingCallExpression> {
     const { callee } = node;
     if (isIdentifier(callee)) {
-        const scope = sourceCode.getScope(node);
-        return resolvedName === `${callee.name}()` &&
-            callee.name.startsWith('x') &&
-            isGlobalName(scope, callee.name) &&
-            isGlobalName(scope, callee.name.slice(1));
+        return isCanonicalPendingGlobal(sourceCode.getScope(node), callee.name, resolvedName);
     }
 
     return isPendingMemberExpression(callee) && !isThisSkipMemberExpression(callee);
