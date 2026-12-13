@@ -118,7 +118,12 @@ ruleTester.run('max-top-level-suites', maxTopLevelSuitesRule, {
                     line: 1,
                     column: 45,
                     endLine: 1,
-                    endColumn: 98
+                    endColumn: 98,
+                    suggestions: [ {
+                        desc: 'Group top-level suites under one parent.',
+                        output:
+                            'describe("suites", function () {\ndescribe("this is a test", function () { });describe("this is a different test", function () { });\n});'
+                    } ]
                 }
             ]
         },
@@ -135,7 +140,12 @@ ruleTester.run('max-top-level-suites', maxTopLevelSuitesRule, {
                     line: 1,
                     column: 31,
                     endLine: 1,
-                    endColumn: 60
+                    endColumn: 60,
+                    suggestions: [ {
+                        desc: 'Group top-level suites under one parent.',
+                        output:
+                            'describe("suites", function () {\ndescribe("", function () { });describe("", function () { });\n});'
+                    } ]
                 }
             ]
         },
@@ -149,7 +159,12 @@ ruleTester.run('max-top-level-suites', maxTopLevelSuitesRule, {
                     line: 1,
                     column: 45,
                     endLine: 1,
-                    endColumn: 98
+                    endColumn: 98,
+                    suggestions: [ {
+                        desc: 'Group top-level suites under one parent.',
+                        output:
+                            'describe("suites", function () {\ndescribe("this is a test", function () { });describe("this is a different test", function () { });describe("this is an another different test", function () { });\n});'
+                    } ]
                 }
             ]
         },
@@ -162,7 +177,12 @@ ruleTester.run('max-top-level-suites', maxTopLevelSuitesRule, {
                     line: 1,
                     column: 44,
                     endLine: 1,
-                    endColumn: 96
+                    endColumn: 96,
+                    suggestions: [ {
+                        desc: 'Group top-level suites under one parent.',
+                        output:
+                            'describe("suites", function () {\ncontext("this is a test", function () { });context("this is a different test", function () { });\n});'
+                    } ]
                 }
             ]
         },
@@ -170,7 +190,14 @@ ruleTester.run('max-top-level-suites', maxTopLevelSuitesRule, {
             code: 'suite("this is a test", function () { });' +
                 'suite("this is a different test", function () { });',
             errors: [
-                { message: 'The number of top-level suites is more than 1.' }
+                {
+                    message: 'The number of top-level suites is more than 1.',
+                    suggestions: [ {
+                        desc: 'Group top-level suites under one parent.',
+                        output:
+                            'suite("suites", function () {\nsuite("this is a test", function () { });suite("this is a different test", function () { });\n});'
+                    } ]
+                }
             ]
         }),
         {
@@ -181,7 +208,12 @@ ruleTester.run('max-top-level-suites', maxTopLevelSuitesRule, {
                     line: 1,
                     column: 46,
                     endLine: 1,
-                    endColumn: 88
+                    endColumn: 88,
+                    suggestions: [ {
+                        desc: 'Group top-level suites under one parent.',
+                        output:
+                            'describe("suites", function () {\ndescribe("this is a test", function () { }); context("this is a test", function () { });\n});'
+                    } ]
                 }
             ]
         },
@@ -209,7 +241,12 @@ ruleTester.run('max-top-level-suites', maxTopLevelSuitesRule, {
                     line: 1,
                     column: 65,
                     endLine: 1,
-                    endColumn: 118
+                    endColumn: 118,
+                    suggestions: [ {
+                        desc: 'Group top-level suites under one parent.',
+                        output:
+                            'someOtherFunction();describe("suites", function () {\ndescribe("this is a test", function () { });describe("this is a different test", function () { });\n});'
+                    } ]
                 }
             ]
         },
@@ -308,7 +345,12 @@ ruleTester.run('max-top-level-suites', maxTopLevelSuitesRule, {
                     line: 1,
                     column: 40,
                     endLine: 1,
-                    endColumn: 88
+                    endColumn: 88,
+                    suggestions: [ {
+                        desc: 'Group top-level suites under one parent.',
+                        output:
+                            'describe("suites", function () {\nfoo("this is a test", function () { });foo("this is a different test", function () { });\n});'
+                    } ]
                 }
             ],
             name: 'reports custom suites from legacy settings above the limit',
@@ -325,7 +367,12 @@ ruleTester.run('max-top-level-suites', maxTopLevelSuitesRule, {
                     line: 1,
                     column: 40,
                     endLine: 1,
-                    endColumn: 88
+                    endColumn: 88,
+                    suggestions: [ {
+                        desc: 'Group top-level suites under one parent.',
+                        output:
+                            'describe("suites", function () {\nfoo("this is a test", function () { });foo("this is a different test", function () { });\n});'
+                    } ]
                 }
             ],
             name: 'reports custom suites from nested settings above the limit',

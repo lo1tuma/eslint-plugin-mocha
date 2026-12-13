@@ -4,6 +4,8 @@
 
 🚫 This rule is _disabled_ in the ✅ `recommended` [config](https://github.com/lo1tuma/eslint-plugin-mocha#configs).
 
+💡 This rule is manually fixable by [editor suggestions](https://eslint.org/docs/latest/use/core-concepts#rule-suggestions).
+
 <!-- end auto-generated rule header -->
 
 This rule enforces having a limited amount of top-level suites in a file - by default a single suite per file is allowed.
@@ -48,3 +50,7 @@ rules: {
    "mocha/max-top-level-suites": ["warn", {limit: 2}]
 },
 ```
+
+## Editor suggestion
+
+The editor can group contiguous top-level suites under one new parent when the configured limit allows it. The parent title becomes part of each test’s full title.
