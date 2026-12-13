@@ -56,6 +56,32 @@ ruleTester.run('no-mocha-arrows', noMochaArrowsRule, {
             errors
         },
         {
+            code: 'class Child extends Base { register() { it(() => super.check()); } }',
+            output: null,
+            errors: [ { message: expectedErrorMessage, line: 1, column: 41, endLine: 1, endColumn: 64 } ]
+        },
+        {
+            code: 'class Child extends Base { register() { it(() => () => super.check()); } }',
+            output: null,
+            errors: [ { message: expectedErrorMessage, line: 1, column: 41, endLine: 1, endColumn: 70 } ]
+        },
+        {
+            code: 'class Child extends Base { register() { it((value = super.check()) => value); } }',
+            output: null,
+            errors: [ { message: expectedErrorMessage, line: 1, column: 41, endLine: 1, endColumn: 77 } ]
+        },
+        {
+            code: 'it(() => ({ check() { return super.check(); } }));',
+            output: 'it(function() { return ({ check() { return super.check(); } }); });',
+            errors
+        },
+        {
+            code: 'it(() => (class Child extends Base { value = (() => super.check())(); }));',
+            output: 'it(function() { return (class Child extends Base { value = (() => super.check())(); }); });',
+            languageOptions: { ecmaVersion: 2022 },
+            errors
+        },
+        {
             code: 'it(done => assert(something, false))',
             output: 'it(function(done) { return assert(something, false); })',
             errors
