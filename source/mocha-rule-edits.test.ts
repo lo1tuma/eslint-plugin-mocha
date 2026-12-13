@@ -197,6 +197,7 @@ suite('Mocha edits', function () {
             assert.match(result, /^describe\("tests", function \(\)/u);
         });
     });
+
     suite('Suggestion eligibility', function () {
         const cases: readonly (readonly [string, RuleName, string])[] = [
             [
