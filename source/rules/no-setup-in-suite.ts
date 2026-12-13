@@ -6,6 +6,7 @@ import { isSuiteConfigCall } from '../mocha/config-call.ts';
 import { reformatLastPathSegmentWithCallExpressions } from '../mocha/name-details.ts';
 import { convertNameToPathArray, isSamePath } from '../mocha/path.ts';
 import { getRuleOption } from '../rule-options.ts';
+import { suggestMovingSuiteSetup } from './suite-setup-suggestion.ts';
 import {
     allowMochaCallOptionSchema,
     defaultAllowMochaCallOption,
@@ -20,20 +21,27 @@ function isNestedInSuiteBlock(nesting: readonly number[]): boolean {
     return nesting.at(-1) === SUITE;
 }
 
-function reportCallExpression(context: Readonly<Rule.RuleContext>, callExpression: Readonly<CallExpression>): void {
+function reportCallExpression(
+    context: Readonly<Rule.RuleContext>,
+    callExpression: Readonly<CallExpression>,
+    handled: WeakSet<Rule.Node>
+): void {
     context.report({
         messageId: 'unexpectedFunctionCall',
-        node: callExpression.callee
+        node: callExpression.callee,
+        suggest: suggestMovingSuiteSetup(context, callExpression, handled)
     });
 }
 
 function reportMemberExpression(
     context: Readonly<Rule.RuleContext>,
-    memberExpression: Readonly<MemberExpression>
+    memberExpression: Readonly<MemberExpression>,
+    handled: WeakSet<Rule.Node>
 ): void {
     context.report({
         messageId: 'unexpectedMemberExpression',
-        node: memberExpression
+        node: memberExpression,
+        suggest: suggestMovingSuiteSetup(context, memberExpression, handled)
     });
 }
 
@@ -52,6 +60,7 @@ export const noSetupInSuiteRule: Readonly<Rule.RuleModule> = {
             recommended: false,
             url: 'https://github.com/lo1tuma/eslint-plugin-mocha/blob/main/documentation/rules/no-setup-in-suite.md'
         },
+        hasSuggestions: true,
         schema: [ allowMochaCallOptionSchema ],
         defaultOptions: [ defaultAllowMochaCallOption ],
         messages: {
@@ -74,6 +83,8 @@ export const noSetupInSuiteRule: Readonly<Rule.RuleModule> = {
         function exitFunction(): void {
             nesting = nesting.slice(0, -1);
         }
+        const handled = new WeakSet<Rule.Node>();
+
 
         function isAllowedCall(node: Readonly<CallExpression>): boolean {
             const calleeWithParent = { ...node.callee, parent: node };
@@ -94,7 +105,7 @@ export const noSetupInSuiteRule: Readonly<Rule.RuleModule> = {
 
         function handleCallExpressionInSuite(node: Readonly<CallExpression>): void {
             if (isNestedInSuiteBlock(nesting) && !isSuiteConfigCall(node) && !isAllowedCall(node)) {
-                reportCallExpression(context, node);
+                reportCallExpression(context, node, handled);
             }
         }
 
@@ -113,7 +124,7 @@ export const noSetupInSuiteRule: Readonly<Rule.RuleModule> = {
                     !isSuiteConfigCall(node.parent) &&
                     !isAllowedCallMemberExpression(node)
                 ) {
-                    reportMemberExpression(context, node);
+                    reportMemberExpression(context, node, handled);
                 }
             },
 
