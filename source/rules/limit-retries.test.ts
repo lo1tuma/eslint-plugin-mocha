@@ -92,7 +92,8 @@ ruleTester.run('limit-retries', limitRetriesRule, {
                 line: 1,
                 column: 1,
                 endLine: 1,
-                endColumn: 39
+                endColumn: 39,
+                suggestions: [ { messageId: 'useConfiguredBound', output: 'it("works", function () {}).retries(2);' } ]
             } ],
             name: 'reports retry values above the maximum'
         },
@@ -117,7 +118,8 @@ ruleTester.run('limit-retries', limitRetriesRule, {
                 line: 1,
                 column: 1,
                 endLine: 1,
-                endColumn: 40
+                endColumn: 40,
+                suggestions: [ { messageId: 'useConfiguredBound', output: 'it("works", function () {}).retries(0);' } ]
             } ],
             name: 'reports retry values below the configured range'
         },
@@ -129,7 +131,11 @@ ruleTester.run('limit-retries', limitRetriesRule, {
                 line: 1,
                 column: 33,
                 endLine: 1,
-                endColumn: 51
+                endColumn: 51,
+                suggestions: [ {
+                    messageId: 'useConfiguredBound',
+                    output: 'describe("suite", function () { this["retries"](2); });'
+                } ]
             } ],
             name: 'reports computed retries calls above the configured range'
         },

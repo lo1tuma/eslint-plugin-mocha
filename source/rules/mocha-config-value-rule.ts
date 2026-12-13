@@ -6,6 +6,7 @@ import {
     visitMochaContextConfigCalls
 } from '../mocha/config-call.ts';
 import { getRuleOption } from '../rule-options.ts';
+import { suggestConfiguredBound, useConfiguredBound } from './mocha-config-suggestion.ts';
 import {
     disallowModeOptionSchema,
     maximumNumericMochaConfigOptionSchema,
@@ -58,10 +59,12 @@ function reportMochaConfigCall(
     context: Readonly<Rule.RuleContext>,
     node: Readonly<CallExpression>,
     messageId: string,
-    data?: Readonly<Record<string, string>>
+    options: Readonly<{ data: Record<string, string> | undefined; bound: number | undefined; }>
 ): void {
+    const { data, bound } = options;
     context.report({
         data,
+        suggest: bound === undefined ? [] : suggestConfiguredBound(context, node, bound),
         messageId,
         node
     });
@@ -93,8 +96,8 @@ function reportConfiguredValue<MessageId extends string>(
     if (option.mode === 'max') {
         if (value > option.max) {
             reportMochaConfigCall(context, node, messageIds.aboveMax, {
-                max: String(option.max),
-                value: String(value)
+                data: { max: String(option.max), value: String(value) },
+                bound: option.max
             });
         }
 
@@ -103,9 +106,8 @@ function reportConfiguredValue<MessageId extends string>(
 
     if (value < option.min || value > option.max) {
         reportMochaConfigCall(context, node, messageIds.outsideRange, {
-            max: String(option.max),
-            min: String(option.min),
-            value: String(value)
+            data: { max: String(option.max), min: String(option.min), value: String(value) },
+            bound: value < option.min ? option.min : option.max
         });
     }
 }
@@ -130,7 +132,8 @@ export function createSimpleNumericMochaConfigLimitRule<MessageId extends string
                 url: `https://github.com/lo1tuma/eslint-plugin-mocha/blob/main/documentation/rules/${ruleDefinition.name}.md`
             },
             defaultOptions: [ defaultNumericMochaConfigLimitOption ],
-            messages: ruleDefinition.messages,
+            messages: { ...ruleDefinition.messages, useConfiguredBound },
+            hasSuggestions: true,
             schema: [ numericMochaConfigLimitOptionSchema ]
         },
         create(context) {
@@ -139,7 +142,10 @@ export function createSimpleNumericMochaConfigLimitRule<MessageId extends string
 
             function checkConfigCall(node: Readonly<CallExpression>): void {
                 if (option.mode === 'disallow') {
-                    reportMochaConfigCall(context, node, ruleDefinition.messageIds.disallow);
+                    reportMochaConfigCall(context, node, ruleDefinition.messageIds.disallow, {
+                        data: undefined,
+                        bound: undefined
+                    });
                     return;
                 }
 

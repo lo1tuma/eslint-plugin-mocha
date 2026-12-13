@@ -117,7 +117,11 @@ ruleTester.run('limit-timeout', limitTimeoutRule, {
                 line: 1,
                 column: 1,
                 endLine: 1,
-                endColumn: 42
+                endColumn: 42,
+                suggestions: [ {
+                    messageId: 'useConfiguredBound',
+                    output: 'it("works", function () {}).timeout(5000);'
+                } ]
             } ],
             name: 'reports timeout values above the maximum'
         },
@@ -142,7 +146,8 @@ ruleTester.run('limit-timeout', limitTimeoutRule, {
                 line: 1,
                 column: 1,
                 endLine: 1,
-                endColumn: 39
+                endColumn: 39,
+                suggestions: [ { messageId: 'useConfiguredBound', output: 'it("works", function () {}).timeout(1);' } ]
             } ],
             name: 'reports timeout values below the configured range'
         },
@@ -154,7 +159,11 @@ ruleTester.run('limit-timeout', limitTimeoutRule, {
                 line: 1,
                 column: 33,
                 endLine: 1,
-                endColumn: 54
+                endColumn: 54,
+                suggestions: [ {
+                    messageId: 'useConfiguredBound',
+                    output: 'describe("suite", function () { this["timeout"](5000); });'
+                } ]
             } ],
             name: 'reports computed timeout calls above the configured range'
         },
