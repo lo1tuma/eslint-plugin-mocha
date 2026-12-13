@@ -26,6 +26,11 @@ ruleTester.run('no-mocha-arrows', noMochaArrowsRule, {
 
     invalid: [
         {
+            code: 'it("x", () => // keep\n {});',
+            output: 'it("x", function() // keep\n {});',
+            errors
+        },
+        {
             code: 'it(() => { assert(something, false); })',
             output: 'it(function() { assert(something, false); })',
             errors

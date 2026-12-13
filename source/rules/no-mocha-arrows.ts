@@ -56,9 +56,12 @@ function fixArrowFunction(
     const bodyStart = sourceCode.getTokenAfter(arrow)!.range[0];
     const triviaAfterArrow = sourceCode.text.slice(arrow.range[1], bodyStart);
     if (fn.body.type === 'BlockStatement') {
+        const lastCommentIsLine = sourceCode.getTokenBefore(fn.body, { includeComments: true })?.type === 'Line';
         return fixer.replaceTextRange(
             [ fn.range![0], bodyStart ],
-            formatFunctionHead(sourceCode, fn, arrow, triviaAfterArrow)
+            lastCommentIsLine
+                ? formatFunctionHead(sourceCode, fn, arrow, '') + triviaAfterArrow.trimStart()
+                : formatFunctionHead(sourceCode, fn, arrow, triviaAfterArrow)
         );
     }
 
