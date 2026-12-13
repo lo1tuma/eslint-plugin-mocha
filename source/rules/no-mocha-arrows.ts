@@ -96,14 +96,22 @@ export const noMochaArrowsRule: Readonly<Rule.RuleModule> = {
     },
     create(context) {
         const { sourceCode } = context;
-        const arrowsUsingSuper = new WeakSet<Scope.Scope['block']>();
+        const arrowsUsingLexicalBindings = new WeakSet<Scope.Scope['block']>();
+
+        function recordLexicalBinding(node: Readonly<Rule.Node>): void {
+            let scope: Scope.Scope | undefined = sourceCode.getScope(node).variableScope;
+            while (scope?.type === 'function' && scope.block.type === 'ArrowFunctionExpression') {
+                arrowsUsingLexicalBindings.add(scope.block);
+                scope = scope.upper?.variableScope;
+            }
+        }
 
         return createMochaVisitors(context, {
-            Super(node) {
-                let scope: Scope.Scope | undefined = sourceCode.getScope(node).variableScope;
-                while (scope?.type === 'function' && scope.block.type === 'ArrowFunctionExpression') {
-                    arrowsUsingSuper.add(scope.block);
-                    scope = scope.upper?.variableScope;
+            Super: recordLexicalBinding,
+            ThisExpression: recordLexicalBinding,
+            MetaProperty(node) {
+                if (node.meta.name === 'new') {
+                    recordLexicalBinding(node);
                 }
             },
             'anyTestEntityCallback:exit'(visitorContext) {
@@ -114,7 +122,13 @@ export const noMochaArrowsRule: Readonly<Rule.RuleModule> = {
                         messageId: 'unexpectedArrowFunction',
                         data: { name: visitorContext.name },
                         fix(fixer) {
-                            return arrowsUsingSuper.has(node) ? null : fixArrowFunction(fixer, sourceCode, node);
+                            const usesOuterArguments = sourceCode.getScope(node).through.some(function (reference) {
+                                return reference.identifier.name === 'arguments';
+                            });
+
+                            return usesOuterArguments || arrowsUsingLexicalBindings.has(node)
+                                ? null
+                                : fixArrowFunction(fixer, sourceCode, node);
                         }
                     });
                 }

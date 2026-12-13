@@ -12,7 +12,7 @@ Mocha [discourages](https://mochajs.org/#arrow-functions) passing arrow function
 
 ## Rule Details
 
-This rule looks for occurrences of the Mocha functions (`describe`, `it`, `beforeEach`, etc.) within the source code.
+This rule looks for occurrences of the Mocha functions (`describe`, `it`, `beforeEach`, etc.) within the source code. It reports arrows that depend on the enclosing `this`, `arguments`, `super`, or `new.target` without offering an autofix.
 
 The following patterns are considered warnings:
 
