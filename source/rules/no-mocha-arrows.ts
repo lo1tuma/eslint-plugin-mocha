@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-non-null-assertion -- needed */
-import type { Rule, SourceCode } from 'eslint';
+import { isArrowToken } from '@eslint-community/eslint-utils';
+import type { AST, Rule, SourceCode } from 'eslint';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
 import { type ArrowFunctionExpression, getParentNode, isArrowFunctionExpression } from '../ast/node-types.ts';
 
@@ -7,29 +8,14 @@ function extractSourceTextByRange(sourceCode: Readonly<SourceCode>, start: numbe
     return sourceCode.text.slice(start, end).trim();
 }
 
-type TokenWithValue = { readonly value: string; };
-
-function isArrowToken(token: TokenWithValue): boolean {
-    return token.value === '=>';
-}
-
-function getTriviaBetweenArrowAndBody(
-    sourceCode: Readonly<SourceCode>,
-    fn: Readonly<ArrowFunctionExpression>
-): string {
-    const arrow = sourceCode.getTokenBefore(fn.body, isArrowToken)!;
-    const tokenAfterArrow = sourceCode.getTokenAfter(arrow)!;
-    return sourceCode.text.slice(arrow.range[1], tokenAfterArrow.range[0]);
-}
-
 // eslint-disable-next-line max-statements -- we need to refactor this function to reduce complexity
 function formatFunctionHead(
     sourceCode: Readonly<SourceCode>,
     fn: Readonly<ArrowFunctionExpression>,
-    includeTriviaAfterArrow = true
+    arrow: Readonly<AST.Token>,
+    triviaAfterArrow: string
 ): string {
-    const arrow = sourceCode.getTokenBefore(fn.body, isArrowToken);
-    const beforeArrowToken = sourceCode.getTokenBefore(arrow!);
+    const beforeArrowToken = sourceCode.getTokenBefore(arrow);
     let firstToken = sourceCode.getFirstToken(fn);
 
     let functionKeyword = 'function';
@@ -51,15 +37,9 @@ function formatFunctionHead(
     const beforeArrowComment = extractSourceTextByRange(
         sourceCode,
         beforeArrowToken!.range[1],
-        arrow!.range[0]
+        arrow.range[0]
     );
-    const afterArrowComment = includeTriviaAfterArrow
-        ? extractSourceTextByRange(
-            sourceCode,
-            arrow!.range[1],
-            sourceCode.getTokenAfter(arrow!)!.range[0]
-        )
-        : '';
+    const afterArrowComment = triviaAfterArrow.trim();
     const paramsFullText = firstToken!.type === 'Punctuator'
         ? `${params}${beforeArrowComment}${afterArrowComment}`
         : `(${params}${beforeArrowComment})${afterArrowComment}`;
@@ -72,30 +52,30 @@ function fixArrowFunction(
     sourceCode: Readonly<SourceCode>,
     fn: Readonly<ArrowFunctionExpression>
 ): Readonly<Rule.Fix> {
+    const arrow = sourceCode.getTokenBefore(fn.body, { filter: isArrowToken })!;
+    const bodyStart = sourceCode.getTokenAfter(arrow)!.range[0];
+    const triviaAfterArrow = sourceCode.text.slice(arrow.range[1], bodyStart);
     if (fn.body.type === 'BlockStatement') {
-        // When it((...) => { ... }),
-        // simply replace '(...) => ' with 'function () '
         return fixer.replaceTextRange(
-            [ fn.range![0], fn.body.range![0] ],
-            formatFunctionHead(sourceCode, fn)
+            [ fn.range![0], bodyStart ],
+            formatFunctionHead(sourceCode, fn, arrow, triviaAfterArrow)
         );
     }
 
-    const triviaBetweenArrowAndBody = getTriviaBetweenArrowAndBody(sourceCode, fn);
-    const bodyText = sourceCode.getText(fn.body);
+    const bodyText = sourceCode.text.slice(bodyStart, fn.range![1]);
 
-    if (triviaBetweenArrowAndBody.includes('//')) {
+    if (triviaAfterArrow.includes('//')) {
         return fixer.replaceTextRange(
             fn.range!,
-            `${formatFunctionHead(sourceCode, fn, false)}{${
-                triviaBetweenArrowAndBody.replace(/^[ \t]+(?=\r?\n)/u, '')
+            `${formatFunctionHead(sourceCode, fn, arrow, '')}{${
+                triviaAfterArrow.replace(/^[ \t]+(?=\r?\n)/u, '')
             }return ${bodyText}; }`
         );
     }
 
     return fixer.replaceTextRange(
         fn.range!,
-        `${formatFunctionHead(sourceCode, fn)}{ return ${bodyText}; }`
+        `${formatFunctionHead(sourceCode, fn, arrow, triviaAfterArrow)}{ return ${bodyText}; }`
     );
 }
 

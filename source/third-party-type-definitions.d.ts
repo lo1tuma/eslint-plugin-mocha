@@ -1,5 +1,5 @@
 declare module '@eslint-community/eslint-utils' {
-    import type { Rule, Scope } from 'eslint';
+    import type { AST, Rule, Scope } from 'eslint';
     import type { Except } from 'type-fest';
 
     type Node = Except<Rule.Node, 'parent'>;
@@ -19,4 +19,6 @@ declare module '@eslint-community/eslint-utils' {
         node: Readonly<Node>,
         initialScope?: Readonly<Scope.Scope> | null
     ): StaticValue | null;
+
+    export function isArrowToken(token: Readonly<AST.Token>): boolean;
 }
