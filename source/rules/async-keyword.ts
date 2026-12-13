@@ -1,0 +1,44 @@
+import type { Rule, SourceCode } from 'eslint';
+import type { AnyFunction } from '../ast/node-types.ts';
+import { type TraversableNode, visitWithoutNestedFunctions } from '../ast/visit-child-nodes.ts';
+
+function requiresAsync(node: Readonly<TraversableNode>): boolean {
+    return node.type === 'AwaitExpression' ||
+        node.type === 'ForOfStatement' && node.await ||
+        node.type === 'VariableDeclaration' && node.kind === 'await using';
+}
+
+function hasAsyncSyntax(sourceCode: Readonly<SourceCode>, callback: Readonly<AnyFunction>): boolean {
+    const syntax: TraversableNode[] = [];
+    visitWithoutNestedFunctions(sourceCode, callback.body, function (node) {
+        if (requiresAsync(node)) {
+            syntax.push(node);
+        }
+    });
+    return syntax.length > 0;
+}
+
+function mustRetainAsync(sourceCode: Readonly<SourceCode>, callback: Readonly<AnyFunction>): boolean {
+    const hasReturnType = Object.getOwnPropertyDescriptor(callback, 'returnType')?.value !== undefined;
+    const isGenerator = callback.type !== 'ArrowFunctionExpression' && callback.generator === true;
+    return hasReturnType || isGenerator || hasAsyncSyntax(sourceCode, callback);
+}
+
+export function removeAsyncKeyword(
+    sourceCode: Readonly<SourceCode>,
+    fixer: Rule.RuleFixer,
+    callback: Readonly<AnyFunction>
+): Rule.Fix | null {
+    if (mustRetainAsync(sourceCode, callback)) {
+        return null;
+    }
+
+    const keyword = sourceCode.getFirstToken(callback);
+    if (keyword?.value !== 'async') {
+        return null;
+    }
+
+    const [ start, end ] = keyword.range;
+    const whitespace = /^[ \t]*/u.exec(sourceCode.text.slice(end))?.[0] ?? '';
+    return fixer.removeRange([ start, end + whitespace.length ]);
+}
