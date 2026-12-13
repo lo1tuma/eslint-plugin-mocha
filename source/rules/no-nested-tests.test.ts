@@ -116,7 +116,11 @@ ruleTester.run('no-nested-tests', noNestedTestsRule, {
                     line: 1,
                     column: 22,
                     endLine: 1,
-                    endColumn: 63
+                    endColumn: 63,
+                    suggestions: [ {
+                        desc: 'Register outside the test or hook.',
+                        output: 'it("", function () {  });\ndescribe("", function () { it(); it(); });'
+                    } ]
                 },
                 {
                     message: 'Unexpected test nested within another test.',

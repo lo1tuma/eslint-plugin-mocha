@@ -4,6 +4,8 @@
 
 💼 This rule is enabled in the ✅ `recommended` [config](https://github.com/lo1tuma/eslint-plugin-mocha#configs).
 
+💡 This rule is manually fixable by [editor suggestions](https://eslint.org/docs/latest/use/core-concepts#rule-suggestions).
+
 <!-- end auto-generated rule header -->
 
 Test cases in mocha can be either global or within a suite but they can’t be nested within other tests. Unfortunately there is nothing stopping you from creating a test case within another test case but mocha will simply ignore those tests.
@@ -51,3 +53,7 @@ describe('something', function () {
     it('should work', function () {});
 });
 ```
+
+## Editor suggestion
+
+The editor can move a direct declaration out of the enclosing test or hook. The declaration then runs during registration. References to locals in the enclosing callback require manual restructuring.
