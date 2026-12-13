@@ -12,7 +12,7 @@ function isPromiseConstructor(sourceCode: Readonly<SourceCode>, node: Readonly<T
 }
 
 function getNamedCallee(node: Readonly<TraversableNode>): Readonly<TraversableNode> | null {
-    if (node.type !== 'CallExpression' || node.optional) {
+    if (node.type !== 'CallExpression') {
         return null;
     }
     const { callee } = node;
