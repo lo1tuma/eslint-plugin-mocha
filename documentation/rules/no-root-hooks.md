@@ -4,6 +4,8 @@
 
 🚫 This rule is _disabled_ in the ✅ `recommended` [config](https://github.com/lo1tuma/eslint-plugin-mocha#configs).
 
+💡 This rule is manually fixable by [editor suggestions](https://eslint.org/docs/latest/use/core-concepts#rule-suggestions).
+
 <!-- end auto-generated rule header -->
 
 Mocha calls hooks declared outside a suite [root hooks](https://mochajs.org/features/hooks/#root-level-hooks). They run before or after tests in the root suite, which can be surprising when a file's own suites are skipped.
@@ -33,6 +35,10 @@ describe('foo', function () {
     afterEach(function () {/* ... */});
 });
 ```
+
+## Editor suggestion
+
+With one eligible top-level suite, the editor can move the preceding root hooks into that suite. Those hooks then apply only to that suite’s tests.
 
 ## When Not To Use It
 
