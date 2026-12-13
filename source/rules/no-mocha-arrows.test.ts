@@ -87,6 +87,31 @@ ruleTester.run('no-mocha-arrows', noMochaArrowsRule, {
             errors
         },
         {
+            code: 'it(() => this.check());',
+            output: null,
+            errors
+        },
+        {
+            code: 'it(() => () => this.check());',
+            output: null,
+            errors
+        },
+        {
+            code: 'function register(value) { it(() => arguments[0]); }',
+            output: null,
+            errors: [ { message: expectedErrorMessage, column: 28, endColumn: 50, line: 1, endLine: 1 } ]
+        },
+        {
+            code: 'function register() { it(() => new.target); }',
+            output: null,
+            errors: [ { message: expectedErrorMessage, column: 23, endColumn: 43, line: 1, endLine: 1 } ]
+        },
+        {
+            code: 'it(() => function () { return this.value + arguments[0]; });',
+            output: 'it(function() { return function () { return this.value + arguments[0]; }; });',
+            errors
+        },
+        {
             code: 'it(done => assert(something, false))',
             output: 'it(function(done) { return assert(something, false); })',
             errors
