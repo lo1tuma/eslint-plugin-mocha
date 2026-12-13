@@ -5,6 +5,7 @@ import { expectNodeLocation, expectNodeRange } from '../ast/node-location.ts';
 import { getParentNode } from '../ast/node-types.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 import { getRuleOption, type InferSchemaOption } from '../rule-options.ts';
+import { getLastOrThrow } from '../list.ts';
 import { builtinNames } from '../mocha/descriptors.ts';
 import { getInterface } from '../settings.ts';
 
@@ -188,8 +189,9 @@ function describeRemovalRun(
     next: number
 ): RemovalRun {
     const after = specifiers[next] ?? null;
-    const last = next === -1 ? specifiers.at(-1) : specifiers[next - 1];
-    return { first, last: last ?? first, before: before ?? null, after };
+    const runEnd = next === -1 ? specifiers.length : next;
+    const last = getLastOrThrow(specifiers.slice(0, runEnd));
+    return { first, last, before: before ?? null, after };
 }
 
 function findRemovalRun(
@@ -210,9 +212,10 @@ function removeSpecifierRun(fixer: Rule.RuleFixer, run: Readonly<RemovalRun>): R
     if (run.after !== null) {
         return [ fixer.removeRange([ expectNodeRange(run.first)[0], expectNodeRange(run.after)[0] ]) ];
     }
-    return run.before === null ?
-        [] :
-        [ fixer.removeRange([ expectNodeRange(run.before)[1], expectNodeRange(run.last)[1] ]) ];
+    const previous = getLastOrThrow([ run.before ].filter(function (specifier) {
+        return specifier !== null;
+    }));
+    return [ fixer.removeRange([ expectNodeRange(previous)[1], expectNodeRange(run.last)[1] ]) ];
 }
 
 function removeImportSpecifiers(
