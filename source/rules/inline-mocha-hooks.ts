@@ -1,5 +1,5 @@
 import { findVariable } from '@eslint-community/eslint-utils';
-import type { Rule, SourceCode } from 'eslint';
+import type { Rule, Scope, SourceCode } from 'eslint';
 import { expectNodeRange } from '../ast/node-location.ts';
 import { type AnyFunction, type BlockStatement, getParentNode, isFunction } from '../ast/node-types.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
@@ -50,7 +50,7 @@ type HookSelection = {
 
 function isEligibleCallback(
     node: Readonly<TraversableNode> | undefined
-): node is AnyFunction & { body: BlockStatement; } {
+): node is AnyFunction & { readonly body: BlockStatement; } {
     if (node === undefined || !isFunction(node) || node.body.type !== 'BlockStatement') {
         return false;
     }
@@ -58,43 +58,49 @@ function isEligibleCallback(
     return node.params.length === 0 && (node.type === 'ArrowFunctionExpression' || node.generator !== true);
 }
 
-function readRegistration(statement: Rule.Node, sourceCode: Readonly<SourceCode>): Registration | null {
+type RegistrationCall = {
+    readonly name: string;
+    readonly args: readonly Readonly<TraversableNode>[];
+};
+
+function readCall(statement: Readonly<Rule.Node>): RegistrationCall | null {
     if (statement.type !== 'ExpressionStatement' || statement.expression.type !== 'CallExpression') {
         return null;
     }
-
     const { callee, optional, arguments: args } = statement.expression;
-    const callback = args.at(-1);
-    if (optional || callee.type !== 'Identifier' || !isEligibleCallback(callback)) {
-        return null;
-    }
-
-    return args.length > titledCallArity || args.length === titledCallArity && args[0]?.type !== 'Literal' ||
-            (findVariable(sourceCode.getScope(statement), callee.name)?.defs.length ?? 0) > 0
-        ? null
-        : { statement, name: callee.name, body: callback.body, async: callback.async === true };
+    return !optional && callee.type === 'Identifier' ? { name: callee.name, args } : null;
 }
 
-function getSuiteRegistrations(
-    block: Readonly<BlockStatement>,
-    context: Readonly<Rule.RuleContext>
-): SuiteRegistrations | null {
-    const statements = block.body.filter(function (member) {
-        return member.type !== 'VariableDeclaration';
-    });
-    const calls = statements.map(function (member) {
-        return readRegistration(asRuleNode(member), context.sourceCode);
-    });
-    if (
-        !calls.every(function (call): call is Registration {
-            return call !== null;
-        })
-    ) {
+function hasStaticArguments(args: readonly Readonly<TraversableNode>[]): boolean {
+    return args.length === 1 || args.length === titledCallArity && args[0]?.type === 'Literal';
+}
+
+function isGlobalCall(source: Readonly<SourceCode>, statement: Rule.Node, name: string): boolean {
+    return (findVariable(source.getScope(statement), name)?.defs.length ?? 0) === 0;
+}
+
+function getRegisteredCallback(
+    args: readonly Readonly<TraversableNode>[]
+): AnyFunction & { readonly body: BlockStatement; } | null {
+    const callback = args.at(-1);
+    return isEligibleCallback(callback) && hasStaticArguments(args) ? callback : null;
+}
+
+function readRegistration(statement: Rule.Node, source: Readonly<SourceCode>): Registration | null {
+    const call = readCall(statement);
+    if (call === null) {
         return null;
     }
+    const callback = getRegisteredCallback(call.args);
+    if (callback === null || !isGlobalCall(source, statement, call.name)) {
+        return null;
+    }
+    return { statement, name: call.name, body: callback.body, async: callback.async === true };
+}
 
+function getTestNames(context: Readonly<Rule.RuleContext>): ReadonlySet<string | undefined> {
     const activeInterface = getInterface(context.settings);
-    const testNames = new Set(
+    return new Set(
         builtinNames
             .filter(function (entry) {
                 return entry.interface === activeInterface && entry.type === 'testCase';
@@ -103,6 +109,12 @@ function getSuiteRegistrations(
                 return entry.path[0];
             })
     );
+}
+
+function groupRegistrations(
+    calls: readonly Registration[],
+    testNames: ReadonlySet<string | undefined>
+): SuiteRegistrations | null {
     const tests = calls.filter(function (call) {
         return testNames.has(call.name);
     });
@@ -127,6 +139,22 @@ function getSuiteRegistrations(
     };
 }
 
+function getSuiteRegistrations(
+    block: Readonly<BlockStatement>,
+    context: Readonly<Rule.RuleContext>
+): SuiteRegistrations | null {
+    const statements = block.body.filter(function (member) {
+        return member.type !== 'VariableDeclaration';
+    });
+    const calls = statements.map(function (member) {
+        return readRegistration(asRuleNode(member), context.sourceCode);
+    });
+    const supported = calls.every(function (call): call is Registration {
+        return call !== null;
+    });
+    return supported ? groupRegistrations(calls, getTestNames(context)) : null;
+}
+
 const excludedHookSyntax: ReadonlySet<string> = new Set([
     'ThisExpression',
     'Super',
@@ -142,8 +170,8 @@ function usesExcludedHookSyntax(node: Readonly<TraversableNode>): boolean {
 
 function isStraightLineHook(hook: Readonly<Registration>, sourceCode: Readonly<SourceCode>): boolean {
     if (
-        !hook.body.body.every(function (statement) {
-            return statement.type === 'ExpressionStatement';
+        hook.body.body.some(function (statement) {
+            return statement.type !== 'ExpressionStatement';
         })
     ) {
         return false;
@@ -168,71 +196,102 @@ function hasReturnValue(test: Readonly<Registration>, sourceCode: Readonly<Sourc
     return valueReturns.length > 0;
 }
 
-function findFixtureAssignments(
-    sourceCode: Readonly<SourceCode>,
-    declaration: Rule.Node,
-    calls: Readonly<SuiteRegistrations>
-): Fixture | null {
-    if (declaration.type !== 'VariableDeclaration' || declaration.declarations.length !== 1) {
+function isUntypedBinding(
+    node: Readonly<TraversableNode> | undefined
+): node is Extract<TraversableNode, { readonly type: 'Identifier'; }> {
+    return node?.type === 'Identifier' && Object.getOwnPropertyDescriptor(node, 'typeAnnotation')?.value === undefined;
+}
+
+function getUninitializedName(item: Readonly<TraversableNode> | undefined): string | null {
+    if (item?.type !== 'VariableDeclarator' || item.init !== null || !isUntypedBinding(item.id)) {
         return null;
     }
+    return item.id.name;
+}
 
-    const [ item ] = declaration.declarations;
+function getFixtureName(declaration: Readonly<Rule.Node>): string | null {
     if (
-        item?.id.type !== 'Identifier' || item.init !== null || declaration.kind === 'const' ||
-        Object.getOwnPropertyDescriptor(item.id, 'typeAnnotation')?.value !== undefined
+        declaration.type !== 'VariableDeclaration' || declaration.declarations.length !== 1 ||
+        declaration.kind === 'const'
     ) {
         return null;
     }
+    const [ item ] = declaration.declarations;
+    return getUninitializedName(item);
+}
 
-    const variable = findVariable(sourceCode.getScope(declaration), item.id.name);
-    const writes = variable?.references.filter(function (reference) {
+function findSingleWrite(variable: Readonly<Scope.Variable>): Readonly<Scope.Reference> | null {
+    const writes = variable.references.filter(function (reference) {
         return reference.isWrite();
-    }) ?? [];
-    const [ write ] = writes;
-    if (variable === null || write === undefined || writes.length !== 1) {
-        return null;
-    }
+    });
+    return writes.length === 1 ? writes[0] ?? null : null;
+}
 
+function findSetupAssignment(write: Readonly<Scope.Reference>, setup: readonly Registration[]): Rule.Node | null {
     const assignment = getParentNode(asRuleNode(write.identifier));
     if (assignment.type !== 'AssignmentExpression' || assignment.operator !== '=') {
         return null;
     }
-
     const statement = getParentNode(assignment);
-    if (
-        !calls.setup.some(function (hook) {
-            return hook.body.body.some(function (member) {
-                return Object.is(member, statement);
-            });
-        })
-    ) {
-        return null;
-    }
+    const setupContainsStatement = setup.some(function (hook) {
+        return hook.body.body.some(function (member) {
+            return Object.is(member, statement);
+        });
+    });
+    return setupContainsStatement ? assignment : null;
+}
 
-    const testAndTeardownRanges = [ ...calls.teardown, ...calls.tests ].map(function (call) {
+function onlyUsesFixtureWithinTests(
+    variable: Readonly<Scope.Variable>,
+    write: Readonly<Scope.Reference>,
+    calls: Readonly<SuiteRegistrations>
+): boolean {
+    const ranges = [ ...calls.teardown, ...calls.tests ].map(function (call) {
         return expectNodeRange(call.body);
     });
-    const containsAllReferences = variable.references.every(function (reference) {
-        return reference === write || testAndTeardownRanges.some(function (range) {
+    return variable.references.every(function (reference) {
+        return reference === write || ranges.some(function (range) {
             return isWithinRange(reference.identifier, range);
         });
     });
-    const comments = [ ...sourceCode.getCommentsInside(declaration), ...sourceCode.getCommentsBefore(declaration) ];
-    if (!containsAllReferences || comments.length > 0) {
+}
+
+function readFixtureWrite(
+    source: Readonly<SourceCode>,
+    declaration: Rule.Node,
+    name: string,
+    calls: Readonly<SuiteRegistrations>
+): Readonly<Scope.Reference> | null {
+    const variable = findVariable(source.getScope(declaration), name);
+    if (variable === null) {
         return null;
     }
+    const write = findSingleWrite(variable);
+    return write !== null && onlyUsesFixtureWithinTests(variable, write, calls) ? write : null;
+}
 
-    return { declaration, initialization: expectNodeRange(assignment)[0] };
+function findFixtureAssignments(
+    source: Readonly<SourceCode>,
+    declaration: Rule.Node,
+    calls: Readonly<SuiteRegistrations>
+): Fixture | null {
+    const name = getFixtureName(declaration);
+    const comments = [ ...source.getCommentsInside(declaration), ...source.getCommentsBefore(declaration) ];
+    if (name === null || comments.length > 0) {
+        return null;
+    }
+    const write = readFixtureWrite(source, declaration, name, calls);
+    const assignment = write === null ? null : findSetupAssignment(write, calls.setup);
+    return assignment === null ? null : { declaration, initialization: expectNodeRange(assignment)[0] };
 }
 
 function hasUnsupportedWrite(hook: Readonly<Registration>): boolean {
     return hook.body.body.some(function (statement) {
-        return statement.type === 'ExpressionStatement' &&
-            statement.expression.type === 'AssignmentExpression' && statement
-                    .expression
-                    .left
-                    .type === 'MemberExpression';
+        if (statement.type !== 'ExpressionStatement') {
+            return false;
+        }
+        const { expression } = statement;
+        return expression.type === 'AssignmentExpression' && expression.left.type === 'MemberExpression';
     });
 }
 
@@ -258,6 +317,11 @@ function canInlineHook(
     });
 }
 
+function hasTerminator(source: Readonly<SourceCode>, hook: Readonly<Registration>): boolean {
+    const last = hook.body.body.at(-1);
+    return last === undefined || source.getLastToken(asRuleNode(last))?.value === ';';
+}
+
 function getHookBody(
     sourceCode: Readonly<SourceCode>,
     hook: Readonly<Registration>,
@@ -265,19 +329,20 @@ function getHookBody(
 ): string {
     const [ start, end ] = expectNodeRange(hook.body);
     let text = sourceCode.text.slice(start + 1, end - 1);
-    const offsets = Array.from(initializations).toSorted(function (left, right) {
-        return right - left;
-    });
+    const offsets = Array
+        .from(initializations)
+        .filter(function (offset) {
+            return start < offset && offset < end;
+        })
+        .toSorted(function (left, right) {
+            return right - left;
+        });
     for (const offset of offsets) {
-        if (start < offset && offset < end) {
-            const index = offset - start - 1;
-            text = `${text.slice(0, index)}const ${text.slice(index)}`;
-        }
+        const index = offset - start - 1;
+        text = `${text.slice(0, index)}const ${text.slice(index)}`;
     }
 
-    const last = hook.body.body.at(-1);
-    const token = last === undefined ? null : sourceCode.getLastToken(asRuleNode(last));
-    return token === null || token.value === ';' ? text : `${text}\n;`;
+    return hasTerminator(sourceCode, hook) ? text : `${text}\n;`;
 }
 
 function editTests(
@@ -325,12 +390,86 @@ function canInlineSuite(
     const hasAsyncHooks = hooks.some(function (hook) {
         return hook.async;
     });
-    return hooks.every(function (hook) {
+    const hooksSupported = hooks.every(function (hook) {
         return canSelectHook(hook, sourceCode, selection);
-    }) &&
-        calls.tests.every(function (test) {
-            return (!hasAsyncHooks || test.async) && (calls.teardown.length === 0 || !hasReturnValue(test, sourceCode));
-        });
+    });
+    return hooksSupported && calls.tests.every(function (test) {
+        return (!hasAsyncHooks || test.async) && (calls.teardown.length === 0 || !hasReturnValue(test, sourceCode));
+    });
+}
+
+type Inlining = {
+    readonly calls: SuiteRegistrations;
+    readonly hooks: readonly Registration[];
+    readonly fixtures: readonly Fixture[];
+    readonly initializations: ReadonlySet<number>;
+};
+
+function assignFixtures(
+    source: Readonly<SourceCode>,
+    block: Readonly<BlockStatement>,
+    calls: Readonly<SuiteRegistrations>,
+    hooks: readonly Registration[]
+): Inlining | null {
+    const fixtures = block.body.flatMap(function (member) {
+        const fixture = findFixtureAssignments(source, asRuleNode(member), calls);
+        return fixture === null ? [] : [ fixture ];
+    });
+    const initializations = new Set(fixtures.map(function (fixture) {
+        return fixture.initialization;
+    }));
+    const unsupported = hooks.some(function (hook) {
+        return !canInlineHook(source, hook, calls.tests, initializations);
+    });
+    return unsupported ? null : { calls, fixtures, initializations, hooks };
+}
+
+function planInlining(
+    context: Readonly<Rule.RuleContext>,
+    block: Readonly<BlockStatement>,
+    statement: Rule.Node,
+    selection: Readonly<HookSelection>
+): Inlining | null {
+    const calls = getSuiteRegistrations(block, context);
+    if (calls === null || selection.singleTest && calls.tests.length !== 1) {
+        return null;
+    }
+    const hooks = [ ...calls.setup, ...calls.teardown ];
+    const { sourceCode } = context;
+    if (
+        hooks.every(function (hook) {
+            return hook.statement !== statement;
+        }) ||
+        !canInlineSuite(sourceCode, calls, hooks, selection)
+    ) {
+        return null;
+    }
+    return assignFixtures(sourceCode, block, calls, hooks);
+}
+
+function applyInlining(
+    source: Readonly<SourceCode>,
+    plan: Readonly<Inlining>
+): NonNullable<Rule.ReportDescriptor['suggest']> {
+    const movesSuiteHooks = plan.hooks.some(function (hook) {
+        return hookPhase[hook.name] === 0 || hookPhase[hook.name] === lastSuitePhase;
+    });
+    return [ {
+        desc: movesSuiteHooks
+            ? 'Run suite setup and teardown in each test.'
+            : 'Inline setup and teardown in each test.',
+        fix(fixer) {
+            return [
+                ...plan.hooks.map(function (hook) {
+                    return fixer.remove(hook.statement);
+                }),
+                ...plan.fixtures.map(function (fixture) {
+                    return fixer.remove(fixture.declaration);
+                }),
+                ...editTests(source, fixer, plan.calls, plan.initializations)
+            ];
+        }
+    } ];
 }
 
 function suggestInliningMochaHooks(
@@ -343,62 +482,18 @@ function suggestInliningMochaHooks(
     if (block.type !== 'BlockStatement' || !selection.suiteBodies.has(block) || selection.handled.has(block)) {
         return [];
     }
-
-    const { sourceCode } = context;
-    const calls = getSuiteRegistrations(block, context);
-    if (calls === null || selection.singleTest && calls.tests.length !== 1) {
+    const plan = planInlining(context, block, statement, selection);
+    if (plan === null) {
         return [];
     }
-
-    const hooks = [ ...calls.setup, ...calls.teardown ];
-    if (
-        !hooks.some(function (hook) {
-            return hook.statement === statement;
-        }) ||
-        !canInlineSuite(sourceCode, calls, hooks, selection)
-    ) {
-        return [];
-    }
-
-    const fixtures = block.body.flatMap(function (member) {
-        const fixture = findFixtureAssignments(sourceCode, asRuleNode(member), calls);
-        return fixture === null ? [] : [ fixture ];
-    });
-    const initializations = new Set(fixtures.map(function (fixture) {
-        return fixture.initialization;
-    }));
-    if (
-        !hooks.every(function (hook) {
-            return canInlineHook(sourceCode, hook, calls.tests, initializations);
-        })
-    ) {
-        return [];
-    }
-
     selection.handled.add(block);
-    const movesSuiteHooks = hooks.some(function (hook) {
-        return hookPhase[hook.name] === 0 || hookPhase[hook.name] === lastSuitePhase;
-    });
-    return [ {
-        desc: movesSuiteHooks
-            ? 'Run suite setup and teardown in each test.'
-            : 'Inline setup and teardown in each test.',
-        fix(fixer) {
-            return [
-                ...hooks.map(function (hook) {
-                    return fixer.remove(hook.statement);
-                }),
-                ...fixtures.map(function (fixture) {
-                    return fixer.remove(fixture.declaration);
-                }),
-                ...editTests(sourceCode, fixer, calls, initializations)
-            ];
-        }
-    } ];
+    return applyInlining(context.sourceCode, plan);
 }
 
+type SuiteCallback = { readonly node: AnyFunction; };
+
 type HookInlining = {
-    readonly trackSuite: (visitor: Readonly<{ readonly node: AnyFunction; }>) => void;
+    readonly trackSuite: (visitor: Readonly<SuiteCallback>) => void;
     readonly suggest: (node: Rule.Node) => NonNullable<Rule.ReportDescriptor['suggest']>;
 };
 
