@@ -35,7 +35,7 @@ function getSingleBranchStatement(branch: Readonly<TraversableNode>): Rule.Node 
     return branch.type === 'BlockStatement' ? singleStatement(branch.body) : null;
 }
 
-type CompletionCall = Pick<ErrorBranch, 'completion' | 'call'>;
+type CompletionCall = Pick<ErrorBranch, 'call' | 'completion'>;
 
 function readCompletionCall(node: Readonly<TraversableNode>): CompletionCall | null {
     const completion = getSingleBranchStatement(node);
