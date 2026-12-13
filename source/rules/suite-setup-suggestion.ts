@@ -5,6 +5,7 @@ import { expectNodeRange } from '../ast/node-location.ts';
 import { getParentNode, isFunction } from '../ast/node-types.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 import type { TraversableNode } from '../ast/visit-child-nodes.ts';
+import { getLastOrThrow } from '../list.ts';
 import { getReferencesInRange, isWithinRange, retainsReferenceBinding } from '../ast/scoped-references.ts';
 import { getMochaStatement } from './mocha-structure-suggestion.ts';
 
@@ -16,7 +17,7 @@ function findDirectStatement(node: Rule.Node): Rule.Node | null {
     if (parent.type === 'BlockStatement') {
         return node;
     }
-    return parent.type === 'Program' || isFunction(parent) ? null : findDirectStatement(parent);
+    return isFunction(parent) ? null : findDirectStatement(parent);
 }
 
 function hasFixtureInitializer(statement: Readonly<Rule.Node>): boolean {
@@ -105,10 +106,7 @@ function canLocalizeFixture(
     if (binding?.type !== 'Identifier') {
         return true;
     }
-    const variable = findVariable(source.getScope(statement), binding.name);
-    if (variable === null) {
-        return false;
-    }
+    const variable = getLastOrThrow(source.getDeclaredVariables(statement));
     return canMoveFixtureReferences(source, variable, binding.name, tests);
 }
 

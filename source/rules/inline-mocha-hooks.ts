@@ -6,6 +6,7 @@ import { asRuleNode } from '../ast/rule-node.ts';
 import { getReferencesInRange, isWithinRange, retainsReferenceBinding } from '../ast/scoped-references.ts';
 import { type TraversableNode, visitWithoutNestedFunctions } from '../ast/visit-child-nodes.ts';
 
+import { getLastOrThrow } from '../list.ts';
 import { builtinNames } from '../mocha/descriptors.ts';
 import { getInterface } from '../settings.ts';
 
@@ -118,24 +119,33 @@ function groupRegistrations(
     const tests = calls.filter(function (call) {
         return testNames.has(call.name);
     });
-    const hooks = calls.filter(function (call) {
-        return Object.hasOwn(hookPhase, call.name);
+    const hooks = calls.flatMap(function (call) {
+        const phase = hookPhase[call.name];
+        return phase === undefined ? [] : [ { call, phase } ];
     });
     if (tests.length === 0 || tests.length + hooks.length !== calls.length) {
         return null;
     }
 
     const sorted = hooks.toSorted(function (left, right) {
-        return (hookPhase[left.name] ?? 0) - (hookPhase[right.name] ?? 0);
+        return left.phase - right.phase;
     });
     return {
         tests,
-        setup: sorted.filter(function (call) {
-            return (hookPhase[call.name] ?? 0) < firstTeardownPhase;
-        }),
-        teardown: sorted.filter(function (call) {
-            return (hookPhase[call.name] ?? 0) >= firstTeardownPhase;
-        })
+        setup: sorted
+            .filter(function (hook) {
+                return hook.phase < firstTeardownPhase;
+            })
+            .map(function (hook) {
+                return hook.call;
+            }),
+        teardown: sorted
+            .filter(function (hook) {
+                return hook.phase >= firstTeardownPhase;
+            })
+            .map(function (hook) {
+                return hook.call;
+            })
     };
 }
 
@@ -202,13 +212,6 @@ function isUntypedBinding(
     return node?.type === 'Identifier' && Object.getOwnPropertyDescriptor(node, 'typeAnnotation')?.value === undefined;
 }
 
-function getUninitializedName(item: Readonly<TraversableNode> | undefined): string | null {
-    if (item?.type !== 'VariableDeclarator' || item.init !== null || !isUntypedBinding(item.id)) {
-        return null;
-    }
-    return item.id.name;
-}
-
 function getFixtureName(declaration: Readonly<Rule.Node>): string | null {
     if (
         declaration.type !== 'VariableDeclaration' || declaration.declarations.length !== 1 ||
@@ -216,15 +219,15 @@ function getFixtureName(declaration: Readonly<Rule.Node>): string | null {
     ) {
         return null;
     }
-    const [ item ] = declaration.declarations;
-    return getUninitializedName(item);
+    const item = getLastOrThrow(declaration.declarations);
+    return item.init === null && isUntypedBinding(item.id) ? item.id.name : null;
 }
 
 function findSingleWrite(variable: Readonly<Scope.Variable>): Readonly<Scope.Reference> | null {
     const writes = variable.references.filter(function (reference) {
         return reference.isWrite();
     });
-    return writes.length === 1 ? writes[0] ?? null : null;
+    return writes.length === 1 ? getLastOrThrow(writes) : null;
 }
 
 function findSetupAssignment(write: Readonly<Scope.Reference>, setup: readonly Registration[]): Rule.Node | null {
@@ -259,13 +262,9 @@ function onlyUsesFixtureWithinTests(
 function readFixtureWrite(
     source: Readonly<SourceCode>,
     declaration: Rule.Node,
-    name: string,
     calls: Readonly<SuiteRegistrations>
 ): Readonly<Scope.Reference> | null {
-    const variable = findVariable(source.getScope(declaration), name);
-    if (variable === null) {
-        return null;
-    }
+    const variable = getLastOrThrow(source.getDeclaredVariables(declaration));
     const write = findSingleWrite(variable);
     return write !== null && onlyUsesFixtureWithinTests(variable, write, calls) ? write : null;
 }
@@ -280,17 +279,16 @@ function findFixtureAssignments(
     if (name === null || comments.length > 0) {
         return null;
     }
-    const write = readFixtureWrite(source, declaration, name, calls);
+    const write = readFixtureWrite(source, declaration, calls);
     const assignment = write === null ? null : findSetupAssignment(write, calls.setup);
     return assignment === null ? null : { declaration, initialization: expectNodeRange(assignment)[0] };
 }
 
 function hasUnsupportedWrite(hook: Readonly<Registration>): boolean {
-    return hook.body.body.some(function (statement) {
-        if (statement.type !== 'ExpressionStatement') {
-            return false;
-        }
-        const { expression } = statement;
+    const expressions = hook.body.body.filter(function (statement) {
+        return statement.type === 'ExpressionStatement';
+    });
+    return expressions.some(function ({ expression }) {
         return expression.type === 'AssignmentExpression' && expression.left.type === 'MemberExpression';
     });
 }
