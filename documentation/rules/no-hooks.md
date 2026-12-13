@@ -4,6 +4,8 @@
 
 🚫 This rule is _disabled_ in the ✅ `recommended` [config](https://github.com/lo1tuma/eslint-plugin-mocha#configs).
 
+💡 This rule is manually fixable by [editor suggestions](https://eslint.org/docs/latest/use/core-concepts#rule-suggestions).
+
 <!-- end auto-generated rule header -->
 
 Mocha proposes hooks that allow code to be run before or after every or all tests. This helps define a common setup or teardown process for every test. The use of these hooks promotes the use of shared state between the tests, and defeats the purpose of having isolated unit tests.
@@ -62,6 +64,41 @@ This rule supports the following options:
     }
 }
 ```
+
+## Editor suggestion
+
+For a suite of direct tests, the suggestion can move fixture initialization into each test and place cleanup in a `finally` block.
+
+```js
+describe('users', function () {
+    let user;
+    beforeEach(function () {
+        user = createUser();
+    });
+    afterEach(function () {
+        user.close();
+    });
+
+    it('saves', function () {
+        save(user);
+    });
+});
+```
+
+```js
+describe('users', function () {
+    it('saves', function () {
+        const user = createUser();
+        try {
+            save(user);
+        } finally {
+            user.close();
+        }
+    });
+});
+```
+
+Moving `before` or `after` into tests changes the work from once per suite to once per test attempt. Cleanup that uses a fixture starts after fixture creation succeeds.
 
 ## When Not To Use It
 
