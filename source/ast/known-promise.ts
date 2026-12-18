@@ -79,9 +79,25 @@ function getParserServicesRecord(sourceCode: Readonly<SourceCode>): Record<strin
     return isRecord(parserServices) ? parserServices : undefined;
 }
 
-function getPromisedTypeReader(
-    services: Readonly<Record<string, unknown>>
+function readAwaitedTypeAsPromised(
+    typeChecker: Readonly<Record<string, unknown>>
 ): TypeCheckerLike['getPromisedTypeOfPromise'] | undefined {
+    const { getAwaitedType } = typeChecker;
+
+    if (typeof getAwaitedType !== 'function') {
+        return undefined;
+    }
+
+    // The native TypeScript backends have no `getPromisedTypeOfPromise`. `getAwaitedType` returns the type itself for
+    // anything that is not promise-like, so a different answer means the type was unwrapped as a promise.
+    return function getPromisedType(type: unknown): unknown {
+        const awaitedType: unknown = getAwaitedType.call(typeChecker, type);
+
+        return awaitedType === type ? undefined : awaitedType;
+    };
+}
+
+function getTypeChecker(services: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> | undefined {
     const program = isRecord(services.program) ? services.program : undefined;
 
     if (!isTypeCheckerFactory(program?.getTypeChecker)) {
@@ -90,11 +106,25 @@ function getPromisedTypeReader(
 
     const typeChecker = program.getTypeChecker();
 
-    if (!isRecord(typeChecker) || !isPromisedTypeReader(typeChecker.getPromisedTypeOfPromise)) {
+    return isRecord(typeChecker) ? typeChecker : undefined;
+}
+
+function getPromisedTypeReader(
+    services: Readonly<Record<string, unknown>>
+): TypeCheckerLike['getPromisedTypeOfPromise'] | undefined {
+    const typeChecker = getTypeChecker(services);
+
+    if (typeChecker === undefined) {
         return undefined;
     }
 
-    return typeChecker.getPromisedTypeOfPromise;
+    const { getPromisedTypeOfPromise } = typeChecker;
+
+    if (getPromisedTypeOfPromise === undefined) {
+        return readAwaitedTypeAsPromised(typeChecker);
+    }
+
+    return isPromisedTypeReader(getPromisedTypeOfPromise) ? getPromisedTypeOfPromise : undefined;
 }
 
 export function getParserServicesWithTypeInformation(

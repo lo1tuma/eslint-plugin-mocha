@@ -111,6 +111,50 @@ function verifyWithParserServices(parserServices: unknown): readonly Linter.Lint
     return verifyCodeWithParserServices('it("", function () { returnsPromise(); });', parserServices);
 }
 
+function registerAwaitedTypeTests(): void {
+    test('reads promise-like types from getAwaitedType when the checker has no getPromisedTypeOfPromise', function () {
+        const promiseType = { name: 'Promise<void>' };
+        const awaitedTypes = new Map<unknown, unknown>([ [ promiseType, { name: 'void' } ] ]);
+        const messages = verifyWithParserServices({
+            getTypeAtLocation() {
+                return promiseType;
+            },
+            program: {
+                getTypeChecker() {
+                    return {
+                        getAwaitedType(type: unknown) {
+                            return awaitedTypes.get(type) ?? type;
+                        }
+                    };
+                }
+            }
+        });
+
+        assert.strictEqual(messages.length, 1);
+        assert.strictEqual(messages[0]?.messageId, 'unexpectedPromiseAsyncOperation');
+    });
+
+    test('does not report types that getAwaitedType returns unchanged', function () {
+        const plainType = { name: 'string' };
+        const messages = verifyWithParserServices({
+            getTypeAtLocation() {
+                return plainType;
+            },
+            program: {
+                getTypeChecker() {
+                    return {
+                        getAwaitedType(type: unknown) {
+                            return type;
+                        }
+                    };
+                }
+            }
+        });
+
+        assert.deepStrictEqual(messages, []);
+    });
+}
+
 function registerAdditionalTests(): void {
     test('no-async-in-sync-tests metadata defaults to allowing no additional async methods', function () {
         assert.deepStrictEqual(noAsyncInSyncTestsRule.meta?.defaultOptions, [ { allowedAsyncMethods: [] } ]);
@@ -456,4 +500,5 @@ suite('no-async-in-sync-tests', function () {
     RuleTester.itOnly = defaultItOnly;
 
     registerAdditionalTests();
+    registerAwaitedTypeTests();
 });
