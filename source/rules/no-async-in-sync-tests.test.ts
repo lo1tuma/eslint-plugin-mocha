@@ -1,6 +1,6 @@
 import assert from 'node:assert';
 import { meta, parseForESLint as parseTypescript } from '@typescript-eslint/parser';
-import { Linter, RuleTester } from 'eslint';
+import { Linter, type Rule, RuleTester } from 'eslint';
 import { suite, test } from 'mocha';
 import { withInterface } from '../mocha-interface-test-cases.ts';
 import { isRecord } from '../record.ts';
@@ -111,6 +111,18 @@ function verifyWithParserServices(parserServices: unknown): readonly Linter.Lint
     return verifyCodeWithParserServices('it("", function () { returnsPromise(); });', parserServices);
 }
 
+function checkerWithAwaitedTypes(awaitedTypes: ReadonlyMap<unknown, unknown>): Record<string, unknown> {
+    return {
+        getTypeChecker() {
+            return {
+                getAwaitedType(type: unknown) {
+                    return awaitedTypes.get(type) ?? type;
+                }
+            };
+        }
+    };
+}
+
 function registerAwaitedTypeTests(): void {
     test('reads promise-like types from getAwaitedType when the checker has no getPromisedTypeOfPromise', function () {
         const promiseType = { name: 'Promise<void>' };
@@ -119,15 +131,7 @@ function registerAwaitedTypeTests(): void {
             getTypeAtLocation() {
                 return promiseType;
             },
-            program: {
-                getTypeChecker() {
-                    return {
-                        getAwaitedType(type: unknown) {
-                            return awaitedTypes.get(type) ?? type;
-                        }
-                    };
-                }
-            }
+            program: checkerWithAwaitedTypes(awaitedTypes)
         });
 
         assert.strictEqual(messages.length, 1);
@@ -140,18 +144,35 @@ function registerAwaitedTypeTests(): void {
             getTypeAtLocation() {
                 return plainType;
             },
-            program: {
-                getTypeChecker() {
-                    return {
-                        getAwaitedType(type: unknown) {
-                            return type;
-                        }
-                    };
-                }
-            }
+            program: checkerWithAwaitedTypes(new Map())
         });
 
         assert.deepStrictEqual(messages, []);
+    });
+
+    test('keeps reporting a timer when the returned union may not be a promise', function () {
+        const promiseType = { name: 'Promise<void>' };
+        const undefinedType = { name: 'undefined' };
+        const plainType = { name: 'void' };
+        const unionType = {
+            name: 'Promise<void> | undefined',
+            types: [ promiseType, undefinedType ],
+            isUnion() {
+                return true;
+            }
+        };
+        const awaitedTypes = new Map<unknown, unknown>([ [ promiseType, plainType ], [ unionType, undefinedType ] ]);
+        const source = 'it("", function () { setTimeout(function () {}, 0); return maybeLoad(); });';
+        const messages = verifyCodeWithParserServices(source, {
+            getTypeAtLocation(node: Readonly<Rule.Node>) {
+                const isMaybeLoad = node.type === 'CallExpression' && node.callee.type === 'Identifier' &&
+                    node.callee.name === 'maybeLoad';
+                return isMaybeLoad ? unionType : plainType;
+            },
+            program: checkerWithAwaitedTypes(awaitedTypes)
+        });
+
+        assert.strictEqual(messages.length, 1);
     });
 }
 

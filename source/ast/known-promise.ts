@@ -79,21 +79,56 @@ function getParserServicesRecord(sourceCode: Readonly<SourceCode>): Record<strin
     return isRecord(parserServices) ? parserServices : undefined;
 }
 
+function isAwaitedTypeReader(value: unknown): value is (type: unknown) => unknown {
+    return typeof value === 'function';
+}
+
+function isArgumentlessMethod(value: unknown): value is () => unknown {
+    return typeof value === 'function';
+}
+
+function getUnionMembers(type: unknown): readonly unknown[] | undefined {
+    if (!isRecord(type) || !isArgumentlessMethod(type.isUnion) || type.isUnion() !== true) {
+        return undefined;
+    }
+
+    const { types }: { readonly types?: unknown; } = type;
+
+    return Array.isArray(types) ? Array.from<unknown>(types) : [];
+}
+
 function readAwaitedTypeAsPromised(
     typeChecker: Readonly<Record<string, unknown>>
 ): TypeCheckerLike['getPromisedTypeOfPromise'] | undefined {
     const { getAwaitedType } = typeChecker;
 
-    if (typeof getAwaitedType !== 'function') {
+    if (!isAwaitedTypeReader(getAwaitedType)) {
         return undefined;
     }
+    const awaitedTypeReader: (type: unknown) => unknown = getAwaitedType;
 
     // The native TypeScript backends have no `getPromisedTypeOfPromise`. `getAwaitedType` returns the type itself for
     // anything that is not promise-like, so a different answer means the type was unwrapped as a promise.
-    return function getPromisedType(type: unknown): unknown {
-        const awaitedType: unknown = getAwaitedType.call(typeChecker, type);
+    function readAwaitedType(type: unknown): unknown {
+        const awaitedType: unknown = awaitedTypeReader.call(typeChecker, type);
 
         return awaitedType === type ? undefined : awaitedType;
+    }
+
+    function isPromiseLikeMember(member: unknown): boolean {
+        return readAwaitedType(member) !== undefined;
+    }
+
+    // `getAwaitedType` also unwraps the promise member of a union such as `Promise<void> | undefined`, which may still
+    // be a plain value at runtime. Like `getPromisedTypeOfPromise`, a union is promise-like only when every member is.
+    return function getPromisedType(type: unknown): unknown {
+        const unionMembers = getUnionMembers(type);
+
+        if (unionMembers !== undefined && (unionMembers.length === 0 || !unionMembers.every(isPromiseLikeMember))) {
+            return undefined;
+        }
+
+        return readAwaitedType(type);
     };
 }
 
