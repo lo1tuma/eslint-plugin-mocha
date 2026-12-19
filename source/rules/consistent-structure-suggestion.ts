@@ -135,12 +135,7 @@ function suggestCombiningHooks(
 ): Suggestions {
     if (
         earlier?.name !== later.name || source.getCommentsBefore(later.statement).length > 0 ||
-        source.getCommentsAfter(later.statement).length > 0
-    ) {
-        return [];
-    }
-    if (
-        [ earlier, later ].some(function (entity) {
+        source.getCommentsAfter(later.statement).length > 0 || [ earlier, later ].some(function (entity) {
             return entity.argumentCount !== 1 || !canCombineHookBody(source, entity.callback);
         })
     ) {
@@ -169,7 +164,7 @@ ${source.getText(laterBody)}
 function orderHooks(group: readonly Entity[]): readonly Entity[] {
     const phases = group.flatMap(function (entity) {
         const rank = hookRanks[entity.name];
-        return rank === undefined ? [] : [ { entity, rank } ];
+        return rank === undefined ? [] : { entity, rank };
     });
     const ordered = phases.toSorted(function (left, right) {
         return left.rank - right.rank;

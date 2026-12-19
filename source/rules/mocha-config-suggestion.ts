@@ -15,11 +15,10 @@ export function suggestConfiguredBound(
     bound: number
 ): NonNullable<Rule.ReportDescriptor['suggest']> {
     const [ argument ] = call.arguments;
-    if (argument === undefined || !Number.isSafeInteger(bound) || bound < 0) {
-        return [];
-    }
-
-    if (!isNumericLiteral(argument) || context.sourceCode.getCommentsInside(asRuleNode(argument)).length > 0) {
+    if (
+        argument === undefined || !Number.isSafeInteger(bound) || bound < 0 || !isNumericLiteral(argument) ||
+        context.sourceCode.getCommentsInside(asRuleNode(argument)).length > 0
+    ) {
         return [];
     }
 

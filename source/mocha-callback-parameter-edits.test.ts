@@ -1,6 +1,8 @@
-import * as parser from '@typescript-eslint/parser';
+import { meta, parseForESLint } from '@typescript-eslint/parser';
 import { suite, test } from 'mocha';
 import { checkRuleEdits } from './mocha-suggestion.test-support.ts';
+
+const languageOptions = { parser: { meta, parseForESLint } };
 
 suite('Mocha callback parameter edits', function () {
     suite('no-async-and-done', function () {
@@ -11,7 +13,7 @@ suite('Mocha callback parameter edits', function () {
                 [
                     { messageId: 'unexpectedAsyncAndDone', line: 1, column: 12, fix: null, suggestions: [] }
                 ],
-                { languageOptions: { parser } }
+                { languageOptions }
             );
         });
 
@@ -42,7 +44,7 @@ suite('Mocha callback parameter edits', function () {
                 [
                     { messageId: 'unexpectedAsyncAndDone', line: 1, column: 12, fix: null, suggestions: [] }
                 ],
-                { languageOptions: { parser } }
+                { languageOptions }
             );
         });
     });

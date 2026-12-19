@@ -41,10 +41,10 @@ suite('Mocha edits', function () {
             const linter = new Linter();
             const code = 'describe("suite", async/* comment */()=>{});';
             const result = linter.verifyAndFix(code, lint('no-async-suite'));
-            assert.deepStrictEqual({ output: result.output, messages: result.messages }, {
-                output: 'describe("suite", /* comment */()=>{});',
-                messages: []
-            });
+            assert.deepStrictEqual(
+                { output: result.output, messages: result.messages },
+                { output: 'describe("suite", /* comment */()=>{});', messages: [] }
+            );
         });
 
         test('retains the async keyword for asynchronous iteration and disposal', function () {
@@ -63,20 +63,20 @@ suite('Mocha edits', function () {
             const linter = new Linter();
             const code = 'import { describe, alpha, beta } from "mocha"; describe("suite", fn); alpha(); beta();';
             const result = linter.verifyAndFix(code, lint('consistent-interface'));
-            assert.deepStrictEqual({ output: result.output, messages: result.messages }, {
-                output: 'import { alpha, beta } from "mocha"; describe("suite", fn); alpha(); beta();',
-                messages: []
-            });
+            assert.deepStrictEqual(
+                { output: result.output, messages: result.messages },
+                { output: 'import { alpha, beta } from "mocha"; describe("suite", fn); alpha(); beta();', messages: [] }
+            );
         });
 
         test('retains a trailing comment in CRLF source', function () {
             const linter = new Linter();
             const code = 'it("one", fn); // first test\r\nit("two", fn);';
             const result = linter.verifyAndFix(code, lint('consistent-spacing-between-blocks'));
-            assert.deepStrictEqual({ output: result.output, messages: result.messages }, {
-                output: 'it("one", fn); // first test\r\n\r\nit("two", fn);',
-                messages: []
-            });
+            assert.deepStrictEqual(
+                { output: result.output, messages: result.messages },
+                { output: 'it("one", fn); // first test\r\n\r\nit("two", fn);', messages: [] }
+            );
         });
 
         test('retains lexical bindings in arrows', function () {
