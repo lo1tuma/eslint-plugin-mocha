@@ -130,7 +130,7 @@ function groupRegistrations(
     });
     const hooks = calls.flatMap(function (call) {
         const phase = hookPhase[call.name];
-        return phase === undefined ? [] : [ { call, phase } ];
+        return phase === undefined ? [] : { call, phase };
     });
     if (tests.length === 0 || tests.length + hooks.length !== calls.length) {
         return null;

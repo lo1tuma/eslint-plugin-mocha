@@ -1,8 +1,8 @@
-import * as parser from '@typescript-eslint/parser';
+import { meta, parseForESLint } from '@typescript-eslint/parser';
 import { suite, test } from 'mocha';
 import { checkSuggestionBoundary } from './mocha-suggestion.test-support.ts';
 
-const languageOptions = { parser };
+const languageOptions = { parser: { meta, parseForESLint } };
 
 suite('Typed Mocha edit boundaries', function () {
     test('preserves the this parameter when dropping an unused callback', function () {

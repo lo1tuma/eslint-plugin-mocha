@@ -301,7 +301,7 @@ function findImportReports(
         if (binding === null || variable.references.length === 0 || !isInterfaceMethodImport(binding.specifier)) {
             return [];
         }
-        return [ { binding, removable: settings === expected && canRemoveBinding(binding, variable, settings) } ];
+        return { binding, removable: settings === expected && canRemoveBinding(binding, variable, settings) };
     });
 }
 
