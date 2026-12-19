@@ -34,7 +34,7 @@
         "eslint": "10.16.0",
         "eslint-doc-generator": "3.7.1",
         "jscpd": "5.4.3",
-        "knip": "6.55.0",
+        "knip": "6.56.2",
         "mocha": "11.8.0",
         "pr-log": "6.5.0",
         "rust-just": "1.59.0",
