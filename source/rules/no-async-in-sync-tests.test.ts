@@ -76,6 +76,10 @@ suite('no-async-in-sync-tests', function () {
             'it("test", () => { if (flag) { setTimeout(work); return load().then(check); } });',
             'it("test", () => { if (flag) return first().then(check); return second().then(check); });',
             'it("test", () => { if (flag) return Promise.resolve(); return Promise.reject(error); });',
+            'it("test", () => { return flag && load().then(check); });',
+            'it("test", () => { return value = load().then(check); });',
+            'it("test", () => { try { setTimeout(work); return load().then(check); } finally { cleanup(); } });',
+            'it("test", () => { try { setTimeout(work); return; } finally { return load().then(check); } });',
             'it("", function () {});',
             'it("", function (done) { load(function (error) { done(error); }); });',
             'it("", function () { load(function () {}); });',
@@ -103,6 +107,50 @@ suite('no-async-in-sync-tests', function () {
         ],
 
         invalid: [
+            {
+                code: 'it("test", () => { try { return load().then(check); } finally { return; } });',
+                errors: [ {
+                    messageId: 'unexpectedPromiseAsyncOperation',
+                    line: 1,
+                    column: 33,
+                    endLine: 1,
+                    endColumn: 51
+                } ],
+                name: 'reports a promise when finally overrides the return'
+            },
+            {
+                code: 'it("test", () => { return setTimeout(work) ? load().then(check) : 0; });',
+                errors: [ {
+                    messageId: 'unexpectedScheduledAsyncOperation',
+                    line: 1,
+                    column: 27,
+                    endLine: 1,
+                    endColumn: 43
+                } ],
+                name: 'reports scheduled work in the condition of a mixed return'
+            },
+            {
+                code: 'it("test", () => { return (load().then(check), 0); });',
+                errors: [ {
+                    messageId: 'unexpectedPromiseAsyncOperation',
+                    line: 1,
+                    column: 28,
+                    endLine: 1,
+                    endColumn: 46
+                } ],
+                name: 'reports a promise discarded by a sequence expression'
+            },
+            {
+                code: 'it("test", () => { return value += load().then(check); });',
+                errors: [ {
+                    messageId: 'unexpectedPromiseAsyncOperation',
+                    line: 1,
+                    column: 36,
+                    endLine: 1,
+                    endColumn: 54
+                } ],
+                name: 'reports a promise consumed by a compound assignment'
+            },
             {
                 code: 'it("test", () => { return void load().then(check); });',
                 errors: [ {
