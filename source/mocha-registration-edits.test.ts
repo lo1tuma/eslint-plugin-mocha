@@ -2,7 +2,20 @@ import { suite, test } from 'mocha';
 import { checkRuleEdits, checkSuggestionBoundary } from './mocha-suggestion.test-support.ts';
 
 suite('Mocha registration edits', function () {
-    suite('no-hooks', function () {
+    suite('no-hooks directive prologues', function () {
+        test('preserves test directives when inlining setup', function () {
+            checkSuggestionBoundary(
+                'no-hooks',
+                'describe("suite", () => { beforeEach(() => { prepare(); }); it("test", function () { "use strict"; work(); }); });',
+                {
+                    description: 'Inline setup and teardown in each test.',
+                    output:
+                        'describe("suite", () => {  it("test", function () { "use strict";\n prepare(); \n work(); \n}); });'
+                },
+                { languageOptions: { sourceType: 'script' } }
+            );
+        });
+
         test('preserves test directives when inlining teardown', function () {
             checkSuggestionBoundary(
                 'no-hooks',
@@ -15,7 +28,9 @@ suite('Mocha registration edits', function () {
                 { languageOptions: { sourceType: 'script' } }
             );
         });
+    });
 
+    suite('no-hooks', function () {
         test('preserves setup phase order while localizing fixtures', function () {
             checkRuleEdits(
                 'no-hooks',
