@@ -73,6 +73,9 @@ suite('no-async-in-sync-tests', function () {
 
     ruleTester.run('no-async-in-sync-tests', noAsyncInSyncTestsRule, {
         valid: [
+            'it("test", () => { if (flag) { setTimeout(work); return load().then(check); } });',
+            'it("test", () => { if (flag) return first().then(check); return second().then(check); });',
+            'it("test", () => { if (flag) return Promise.resolve(); return Promise.reject(error); });',
             'it("", function () {});',
             'it("", function (done) { load(function (error) { done(error); }); });',
             'it("", function () { load(function () {}); });',
@@ -100,6 +103,36 @@ suite('no-async-in-sync-tests', function () {
         ],
 
         invalid: [
+            {
+                code: 'it("test", () => { return void load().then(check); });',
+                errors: [ {
+                    messageId: 'unexpectedPromiseAsyncOperation',
+                    line: 1,
+                    column: 32,
+                    endLine: 1,
+                    endColumn: 50
+                } ]
+            },
+            {
+                code: 'it("test", () => { if (flag) return load().then(check); setTimeout(work); });',
+                errors: [ {
+                    messageId: 'unexpectedScheduledAsyncOperation',
+                    line: 1,
+                    column: 57,
+                    endLine: 1,
+                    endColumn: 73
+                } ]
+            },
+            {
+                code: 'it("test", () => { setTimeout(work); if (flag) return load().then(check); });',
+                errors: [ {
+                    messageId: 'unexpectedScheduledAsyncOperation',
+                    line: 1,
+                    column: 20,
+                    endLine: 1,
+                    endColumn: 36
+                } ]
+            },
             {
                 code: 'it("", function () { load(function (error) {}); });',
                 errors: [ {

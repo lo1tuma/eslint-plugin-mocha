@@ -10,7 +10,7 @@
 
 Mocha only waits for asynchronous work when a test or hook uses one of Mocha's async entry points: a `done` callback, an `async` function, or a returned promise.
 
-This rule catches suspicious async work inside callbacks that Mocha still treats as synchronous.
+This rule catches suspicious async work on paths that complete without using a `done` callback or returning a promise. Returning a promise on one branch still allows the rule to report work on a branch that can complete synchronously.
 
 ## Options
 
