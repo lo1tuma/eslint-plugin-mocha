@@ -160,6 +160,26 @@ suite('no-async-in-sync-tests', function () {
                     endColumn: 46
                 } ]
             },
+            {
+                code: 'it("test", (done = undefined) => { setTimeout(work); });',
+                errors: [ {
+                    messageId: 'unexpectedScheduledAsyncOperation',
+                    line: 1,
+                    column: 36,
+                    endLine: 1,
+                    endColumn: 52
+                } ]
+            },
+            {
+                code: 'it("test", (...args) => { setTimeout(work); });',
+                errors: [ {
+                    messageId: 'unexpectedScheduledAsyncOperation',
+                    line: 1,
+                    column: 27,
+                    endLine: 1,
+                    endColumn: 43
+                } ]
+            },
             ...defaultAllowedAsyncMethods.map(function (methodCall) {
                 const expression = methodCall === 'setInterval' || methodCall.endsWith('.setInterval')
                     ? `${methodCall}(work, 0);`
