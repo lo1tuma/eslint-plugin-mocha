@@ -1,5 +1,5 @@
-import type { AST } from 'eslint';
-import type { SourceLocation } from 'estree';
+import type { AST, SourceCode } from 'eslint';
+import type { BlockStatement, SourceLocation } from 'estree';
 
 type RangedNode = {
     readonly range?: Readonly<readonly [number, number]> | null | undefined;
@@ -37,4 +37,34 @@ export function expectNodeLocation(node: Readonly<LocatedNode>): AST.SourceLocat
     }
 
     return location;
+}
+
+type BodyInsertionPoint = {
+    readonly offset: number;
+    readonly terminator: string;
+};
+
+function isDirective(statement: Readonly<BlockStatement['body'][number]>): boolean {
+    return statement.type === 'ExpressionStatement' &&
+        statement.expression.type === 'Literal' &&
+        typeof statement.expression.value === 'string' &&
+        expectNodeRange(statement)[0] === expectNodeRange(statement.expression)[0];
+}
+
+export function getBodyInsertionPoint(
+    sourceCode: Readonly<SourceCode>,
+    body: Readonly<BlockStatement>
+): BodyInsertionPoint {
+    const [ start ] = expectNodeRange(body);
+    let insertion = { offset: start + 1, terminator: '' };
+    for (const statement of body.body) {
+        if (!isDirective(statement)) {
+            break;
+        }
+        insertion = {
+            offset: expectNodeRange(statement)[1],
+            terminator: sourceCode.getLastToken(statement)?.value === ';' ? '' : ';'
+        };
+    }
+    return insertion;
 }

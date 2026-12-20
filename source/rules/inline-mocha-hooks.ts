@@ -1,6 +1,6 @@
 import { findVariable } from '@eslint-community/eslint-utils';
 import type { Rule, Scope, SourceCode } from 'eslint';
-import { expectNodeRange } from '../ast/node-location.ts';
+import { expectNodeRange, getBodyInsertionPoint } from '../ast/node-location.ts';
 import {
     type AnyFunction,
     type BlockStatement,
@@ -373,9 +373,12 @@ function editTests(
         .join('\n');
     return calls.tests.map(function (test) {
         const [ start, end ] = expectNodeRange(test.body);
-        const body = sourceCode.text.slice(start + 1, end - 1);
+        const { offset, terminator } = getBodyInsertionPoint(sourceCode, test.body);
+        const prologue = sourceCode.text.slice(start, offset);
+        const separator = setup !== '' && offset > start + 1 ? '\n' : '';
+        const body = sourceCode.text.slice(offset, end - 1);
         const testCode = calls.teardown.length === 0 ? body : `\ntry {${body}\n} finally {${cleanup}\n}`;
-        return fixer.replaceTextRange([ start, end ], `{${setup}\n${testCode}\n}`);
+        return fixer.replaceTextRange([ start, end ], `${prologue}${terminator}${separator}${setup}\n${testCode}\n}`);
     });
 }
 

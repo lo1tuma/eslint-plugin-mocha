@@ -4,10 +4,22 @@ import { expectNodeRange } from '../ast/node-location.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 import { getReferencesInRange, isWithinRange, retainsReferenceBinding } from '../ast/scoped-references.ts';
 import type { TraversableNode } from '../ast/visit-child-nodes.ts';
-import { type AnyFunction, expectCallExpression, getParentNode, isFunction, type Program } from '../ast/node-types.ts';
+import {
+    type AnyFunction,
+    type BlockStatement,
+    expectCallExpression,
+    getParentNode,
+    isBlockStatement,
+    isFunction,
+    type Program
+} from '../ast/node-types.ts';
 import { getLastOrThrow } from '../list.ts';
 import { builtinNames } from '../mocha/descriptors.ts';
-import { getMochaStatement, getStatementWithComments } from './mocha-structure-suggestion.ts';
+import {
+    getMochaStatement,
+    getStatementWithComments,
+    insertSetupAfterDirectives
+} from './mocha-structure-suggestion.ts';
 
 type RootHook = {
     readonly node: Rule.Node;
@@ -24,16 +36,14 @@ function isParameterlessFunction(node: Readonly<TraversableNode> | undefined): n
     return node !== undefined && isFunction(node) && node.params.length === 0;
 }
 
-function getSuiteBody(suite: Readonly<Rule.Node>): Rule.Node | null {
+function getSuiteBody(suite: Readonly<Rule.Node>): BlockStatement | null {
     const callback = expectCallExpression(suite).arguments.at(-1);
-    if (
-        !isParameterlessFunction(callback) ||
-        callback.body.type !== 'BlockStatement'
-    ) {
+    if (!isParameterlessFunction(callback)) {
         return null;
     }
 
-    return hasOnlyExpressions(callback.body.body) ? asRuleNode(callback.body) : null;
+    const body = asRuleNode(callback.body);
+    return isBlockStatement(body) && hasOnlyExpressions(body.body) ? body : null;
 }
 
 function isBuiltinRootHook(hook: Readonly<RootHook>): boolean {
@@ -92,7 +102,6 @@ function suggestScopingRootHooks(
         return [];
     }
 
-    const opening = getLastOrThrow(sourceCode.getFirstTokens(body, 1));
     const ranges = statements.map(function (statement) {
         return getStatementWithComments(sourceCode, statement);
     });
@@ -108,7 +117,7 @@ function suggestScopingRootHooks(
                 ...ranges.map(function (range) {
                     return fixer.removeRange(range);
                 }),
-                fixer.insertTextAfter(opening, `\n${text}\n`)
+                insertSetupAfterDirectives(sourceCode, fixer, body, text)
             ];
         }
     } ];
