@@ -7,7 +7,7 @@ import { asRuleNode } from '../ast/rule-node.ts';
 import type { TraversableNode } from '../ast/visit-child-nodes.ts';
 import { getLastOrThrow } from '../list.ts';
 import { getReferencesInRange, isWithinRange, retainsReferenceBinding } from '../ast/scoped-references.ts';
-import { getMochaStatement } from './mocha-structure-suggestion.ts';
+import { getMochaStatement, insertSetupAfterDirectives } from './mocha-structure-suggestion.ts';
 
 const testNames = new Set([ 'it', 'specify', 'test' ]);
 type Suggestion = Readonly<NonNullable<Rule.ReportDescriptor['suggest']>[number]>;
@@ -135,8 +135,7 @@ function moveSetup(
             return [
                 fixer.remove(statement),
                 ...tests.map(function (body) {
-                    const [ start ] = expectNodeRange(body);
-                    return fixer.insertTextAfterRange([ start, start + 1 ], `\n${setup}\n`);
+                    return insertSetupAfterDirectives(source, fixer, body, setup);
                 })
             ];
         }

@@ -1,7 +1,7 @@
 import { findVariable } from '@eslint-community/eslint-utils';
 import type { Rule, Scope, SourceCode } from 'eslint';
-import type { ImportDeclaration, Program } from 'estree';
-import { expectNodeLocation, expectNodeRange } from '../ast/node-location.ts';
+import type { BlockStatement, ImportDeclaration, Program } from 'estree';
+import { expectNodeLocation, expectNodeRange, getBodyInsertionPoint } from '../ast/node-location.ts';
 import { getParentNode, isCallExpression, isIdentifier, isLiteral } from '../ast/node-types.ts';
 import type { TraversableNode } from '../ast/visit-child-nodes.ts';
 import { getLastOrThrow } from '../list.ts';
@@ -19,6 +19,16 @@ const hookNames: ReadonlySet<string> = new Set([
 ]);
 
 const titledCallArity = 2;
+
+export function insertSetupAfterDirectives(
+    sourceCode: Readonly<SourceCode>,
+    fixer: Readonly<Rule.RuleFixer>,
+    body: Readonly<BlockStatement>,
+    setup: string
+): Rule.Fix {
+    const { offset, terminator } = getBodyInsertionPoint(sourceCode, body);
+    return fixer.insertTextAfterRange([ offset, offset ], `${terminator}\n${setup}\n`);
+}
 
 function isUntitledHook(node: Extract<Rule.Node, { readonly type: 'CallExpression'; }>): boolean {
     return isIdentifier(node.callee) && hookNames.has(node.callee.name);

@@ -3,6 +3,19 @@ import { checkRuleEdits, checkSuggestionBoundary } from './mocha-suggestion.test
 
 suite('Mocha registration edits', function () {
     suite('no-hooks', function () {
+        test('preserves test directives when inlining teardown', function () {
+            checkSuggestionBoundary(
+                'no-hooks',
+                'describe("suite", () => { afterEach(() => { clean(); }); it("test", function () { "use strict"; work(); }); });',
+                {
+                    description: 'Inline setup and teardown in each test.',
+                    output:
+                        'describe("suite", () => {  it("test", function () { "use strict";\n\ntry { work(); \n} finally { clean(); \n}\n}); });'
+                },
+                { languageOptions: { sourceType: 'script' } }
+            );
+        });
+
         test('preserves setup phase order while localizing fixtures', function () {
             checkRuleEdits(
                 'no-hooks',
@@ -250,6 +263,19 @@ suite('Mocha registration edits', function () {
             );
         });
 
+        test('inserts setup after the test directive prologue', function () {
+            checkSuggestionBoundary(
+                'no-setup-in-suite',
+                'describe("suite", () => { setup(); it("test", function () { "custom"; "use strict"; work(); }); });',
+                {
+                    description: 'Move setup into each test.',
+                    output:
+                        'describe("suite", () => {  it("test", function () { "custom"; "use strict";\nsetup();\n work(); }); });'
+                },
+                { languageOptions: { sourceType: 'script' } }
+            );
+        });
+
         test('localizes a fixture used by both tests', function () {
             checkRuleEdits(
                 'no-setup-in-suite',
@@ -315,6 +341,19 @@ suite('Mocha registration edits', function () {
     });
 
     suite('no-root-hooks', function () {
+        test('inserts root hooks after a semicolonless suite directive', function () {
+            checkSuggestionBoundary(
+                'no-root-hooks',
+                'before(() => {}); describe("suite", function () { "use strict"\nit("test", () => {}); });',
+                {
+                    description: 'Scope these hooks to this file’s suite.',
+                    output:
+                        ' describe("suite", function () { "use strict";\nbefore(() => {});\n\nit("test", () => {}); });'
+                },
+                { languageOptions: { sourceType: 'script' } }
+            );
+        });
+
         test('leaves a root hook when the suite has no callback', function () {
             checkRuleEdits(
                 'no-root-hooks',
