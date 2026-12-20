@@ -6,14 +6,14 @@ import {
     type ParserServicesWithTypeInformation,
     promiseMethodNames
 } from '../ast/known-promise.ts';
-import { extractMemberExpressionPath, isConstantPath } from '../ast/member-expression.ts';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
 import { type AnyFunction, isFunction } from '../ast/node-types.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 import { type TraversableNode, visitWithoutNestedFunctions } from '../ast/visit-child-nodes.ts';
 import { getFirstMeaningfulParameter, hasCallbackParameter } from '../mocha/callback-parameter.ts';
-import { stripCallExpressions } from '../mocha/name-details.ts';
 import { getRuleOption, type InferSchemaOption } from '../rule-options.ts';
+import { trackMochaCompletionPaths } from './mocha-completion-paths.ts';
+import { isScheduledAsyncCall } from './mocha-scheduled-async-call.ts';
 
 type CallExpression = Extract<TraversableNode, { readonly type: 'CallExpression'; }>;
 type UnexpectedAsyncOperation = {
@@ -25,24 +25,6 @@ type UnexpectedAsyncOperation = {
 };
 
 const errorCallbackNames = new Set([ 'err', 'error' ]);
-const knownScheduledAsyncMethods = new Set([
-    'setImmediate',
-    'setInterval',
-    'setTimeout',
-    'queueMicrotask',
-    'process.nextTick',
-    'global.setImmediate',
-    'global.setInterval',
-    'global.setTimeout',
-    'global.queueMicrotask',
-    'globalThis.setImmediate',
-    'globalThis.setInterval',
-    'globalThis.setTimeout',
-    'globalThis.queueMicrotask',
-    'window.setInterval',
-    'window.setTimeout',
-    'window.queueMicrotask'
-]);
 const optionSchema = {
     type: 'object',
     properties: {
@@ -58,60 +40,6 @@ const optionSchema = {
 type Option = InferSchemaOption<typeof optionSchema>;
 type ResolvedOption = Option & { readonly allowedAsyncMethods: readonly string[]; };
 const defaultOption: ResolvedOption = { allowedAsyncMethods: [] };
-
-type ExtractedExpression = Readonly<TraversableNode> | undefined;
-
-function collectExpressions(
-    sourceCode: Readonly<SourceCode>,
-    body: Readonly<AnyFunction['body']>,
-    selectExpression: (node: Readonly<TraversableNode>) => ExtractedExpression
-): TraversableNode[] {
-    if (body.type !== 'BlockStatement') {
-        return [ body ];
-    }
-
-    const expressions = new Set<TraversableNode>();
-
-    for (const statement of body.body) {
-        visitWithoutNestedFunctions(sourceCode, statement, function (node) {
-            const expression = selectExpression(node);
-
-            if (expression !== undefined) {
-                expressions.add(expression);
-            }
-        });
-    }
-
-    return Array.from(expressions);
-}
-
-function getReturnedExpression(node: Readonly<TraversableNode>): ExtractedExpression {
-    if (node.type !== 'ReturnStatement') {
-        return undefined;
-    }
-
-    return node.argument ?? undefined;
-}
-
-function collectCandidateExpressions(
-    sourceCode: Readonly<SourceCode>,
-    body: Readonly<AnyFunction['body']>
-): TraversableNode[] {
-    return collectExpressions(sourceCode, body, function (node) {
-        if (node.type === 'ExpressionStatement') {
-            return node.expression;
-        }
-
-        return getReturnedExpression(node);
-    });
-}
-
-function collectReturnedExpressions(
-    sourceCode: Readonly<SourceCode>,
-    body: Readonly<AnyFunction['body']>
-): readonly TraversableNode[] {
-    return collectExpressions(sourceCode, body, getReturnedExpression);
-}
 
 function unwrapChainExpression(node: Readonly<TraversableNode>): Readonly<TraversableNode> {
     return node.type === 'ChainExpression' ? node.expression : node;
@@ -183,26 +111,6 @@ function findCallbackBasedAsyncCall(
     return collectCallExpressions(sourceCode, expression).find(hasInlineErrorFirstCallback);
 }
 
-function normalizeCalledMethodPath(nodePath: readonly string[]): string {
-    return stripCallExpressions(nodePath).join('.');
-}
-
-function isScheduledAsyncCall(
-    sourceCode: Readonly<SourceCode>,
-    node: Readonly<CallExpression>,
-    allowedAsyncMethods: ReadonlySet<string>
-): boolean {
-    const path = extractMemberExpressionPath(sourceCode, asRuleNode(node.callee));
-
-    if (!isConstantPath(path)) {
-        return false;
-    }
-
-    const calledMethod = normalizeCalledMethodPath(path);
-
-    return knownScheduledAsyncMethods.has(calledMethod) && !allowedAsyncMethods.has(calledMethod);
-}
-
 function findScheduledAsyncCall(
     sourceCode: Readonly<SourceCode>,
     expression: Readonly<TraversableNode>,
@@ -213,26 +121,16 @@ function findScheduledAsyncCall(
     });
 }
 
-function returnsPromiseToMocha(
+function isReturnedPromise(
     sourceCode: Readonly<SourceCode>,
     parserServices: Readonly<ParserServicesWithTypeInformation> | undefined,
-    node: Readonly<AnyFunction>
+    expression: Readonly<TraversableNode>
 ): boolean {
-    return collectReturnedExpressions(sourceCode, node.body).some(function (expression) {
-        return parserServices === undefined
-            ? findPromiseMethodCall(sourceCode, expression) !== undefined
-            : hasPromiseLikeType(parserServices, expression);
-    });
-}
-
-function isSynchronousMochaCallback(
-    sourceCode: Readonly<SourceCode>,
-    parserServices: Readonly<ParserServicesWithTypeInformation> | undefined,
-    node: Readonly<AnyFunction>
-): boolean {
-    return node.async !== true &&
-        !hasCallbackParameter(node) &&
-        !returnsPromiseToMocha(sourceCode, parserServices, node);
+    if (parserServices !== undefined) {
+        return hasPromiseLikeType(parserServices, expression);
+    }
+    const value = unwrapChainExpression(expression);
+    return isKnownPromiseChain(sourceCode, value) || value.type === 'CallExpression' && isPromiseMethodCall(value);
 }
 
 function createUnexpectedAsyncOperation(
@@ -253,7 +151,9 @@ function findUnexpectedPromiseAsyncOperation(
 
     const promiseMethodCall = parserServices === undefined
         ? findPromiseMethodCall(sourceCode, expression)
-        : undefined;
+        : collectCallExpressions(sourceCode, expression).find(function (call) {
+            return call !== expression && hasPromiseLikeType(parserServices, call);
+        });
 
     return promiseMethodCall === undefined
         ? undefined
@@ -376,14 +276,14 @@ export const noAsyncInSyncTestsRule: Readonly<Rule.RuleModule> = {
         const { allowedAsyncMethods } = getRuleOption<ResolvedOption>(context);
         const allowedAsyncMethodSet = new Set(allowedAsyncMethods);
         const parserServices = getParserServicesWithTypeInformation(sourceCode);
+        const callbacks = new WeakSet<Rule.Node>();
 
-        function reportUnexpectedAsyncOperations(node: Readonly<Rule.Node>): void {
-            if (!isFunction(node) || !isSynchronousMochaCallback(sourceCode, parserServices, node)) {
-                return;
-            }
-
+        function reportUnexpectedAsyncOperations(
+            node: Readonly<AnyFunction>,
+            expressions: readonly TraversableNode[]
+        ): void {
             const operations: Readonly<UnexpectedAsyncOperation>[] = [];
-            for (const expression of collectCandidateExpressions(sourceCode, node.body)) {
+            for (const expression of expressions) {
                 const unexpectedAsyncOperation = findUnexpectedAsyncOperation(
                     sourceCode,
                     parserServices,
@@ -399,12 +299,13 @@ export const noAsyncInSyncTestsRule: Readonly<Rule.RuleModule> = {
         }
 
         return createMochaVisitors(context, {
-            anyTestEntityCallback(visitorContext) {
-                if (visitorContext.type !== 'testCase' && visitorContext.type !== 'hook') {
-                    return;
+            ...trackMochaCompletionPaths(callbacks, function (expression) {
+                return isReturnedPromise(sourceCode, parserServices, expression);
+            }, reportUnexpectedAsyncOperations),
+            anyTestEntityCallback({ node, type }) {
+                if (type !== 'suite' && node.async !== true && !hasCallbackParameter(node)) {
+                    callbacks.add(node);
                 }
-
-                reportUnexpectedAsyncOperations(visitorContext.node);
             }
         });
     }
