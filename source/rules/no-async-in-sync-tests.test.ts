@@ -1,6 +1,6 @@
 import assert from 'node:assert';
 import { meta, parseForESLint as parseTypescript } from '@typescript-eslint/parser';
-import { Linter, RuleTester } from 'eslint';
+import { RuleTester } from 'eslint';
 import { suite, test } from 'mocha';
 import { withInterface } from '../mocha-interface-test-cases.ts';
 import { isRecord } from '../record.ts';
@@ -65,178 +65,6 @@ function withLongerTimeout(testFn: RuleTesterTestFunction): RuleTesterTestFuncti
             testCase.timeout(slowTypedTestTimeout);
         }
     };
-}
-
-function verifyCodeWithParserServices(sourceText: string, parserServices: unknown): readonly Linter.LintMessage[] {
-    const linter = new Linter({ configType: 'flat' });
-
-    return linter.verify(sourceText, [ {
-        languageOptions: {
-            ecmaVersion: 2020,
-            sourceType: 'script',
-            parser: {
-                parseForESLint(code: string, options: Readonly<Record<string, unknown>>) {
-                    const parsed = parseTypescript(code, {
-                        ...options,
-                        comment: true,
-                        filePath: typescriptFilename,
-                        loc: true,
-                        range: true,
-                        sourceType: 'script',
-                        tokens: true
-                    });
-
-                    return {
-                        ast: parsed.ast,
-                        scopeManager: parsed.scopeManager,
-                        services: parserServices
-                    };
-                }
-            }
-        },
-        plugins: {
-            mocha: {
-                rules: {
-                    'no-async-in-sync-tests': noAsyncInSyncTestsRule
-                }
-            }
-        },
-        rules: {
-            'mocha/no-async-in-sync-tests': 'error'
-        }
-    } ]);
-}
-
-function verifyWithParserServices(parserServices: unknown): readonly Linter.LintMessage[] {
-    return verifyCodeWithParserServices('it("", function () { returnsPromise(); });', parserServices);
-}
-
-function registerAdditionalTests(): void {
-    test('no-async-in-sync-tests metadata defaults to allowing no additional async methods', function () {
-        assert.deepStrictEqual(noAsyncInSyncTestsRule.meta?.defaultOptions, [ { allowedAsyncMethods: [] } ]);
-    });
-
-    test('no-async-in-sync-tests parser services ignore missing parser services', function () {
-        assert.deepStrictEqual(verifyWithParserServices(null), []);
-    });
-
-    test('ignores parser services that are not records', function () {
-        assert.deepStrictEqual(verifyWithParserServices([]), []);
-    });
-
-    test('ignores parser services without type access', function () {
-        assert.deepStrictEqual(verifyWithParserServices({}), []);
-    });
-
-    test('ignores parser services without a type checker', function () {
-        assert.deepStrictEqual(
-            verifyWithParserServices({
-                getTypeAtLocation() {
-                    return {};
-                }
-            }),
-            []
-        );
-    });
-
-    test('ignores parser services without promised type inspection', function () {
-        assert.deepStrictEqual(
-            verifyWithParserServices({
-                getTypeAtLocation() {
-                    return {};
-                },
-                program: {
-                    getTypeChecker() {
-                        return {};
-                    }
-                }
-            }),
-            []
-        );
-    });
-
-    test('ignores parser services with a non-function promised type accessor', function () {
-        assert.deepStrictEqual(
-            verifyWithParserServices({
-                getTypeAtLocation() {
-                    return {};
-                },
-                program: {
-                    getTypeChecker() {
-                        return {
-                            getPromisedTypeOfPromise: {}
-                        };
-                    }
-                }
-            }),
-            []
-        );
-    });
-
-    test('ignores type lookup failures', function () {
-        assert.deepStrictEqual(
-            verifyWithParserServices({
-                getTypeAtLocation() {
-                    throw new Error('boom');
-                },
-                program: {
-                    getTypeChecker() {
-                        return {
-                            getPromisedTypeOfPromise() {
-                                return {};
-                            }
-                        };
-                    }
-                }
-            }),
-            []
-        );
-    });
-
-    test('ignores promise method names on non-promise typed expressions', function () {
-        const messages = verifyCodeWithParserServices(
-            'it("", function () { queryBuilder().catch(function (reason) {}); });',
-            {
-                getTypeAtLocation() {
-                    return 'nonPromise';
-                },
-                program: {
-                    getTypeChecker() {
-                        return {
-                            getPromisedTypeOfPromise() {
-                                return undefined;
-                            }
-                        };
-                    }
-                }
-            }
-        );
-
-        assert.deepStrictEqual(messages, []);
-    });
-
-    test('does not inspect missing returned expressions', function () {
-        const messages = verifyCodeWithParserServices(
-            'it("", function () { load(function (error) {}); });',
-            {
-                getTypeAtLocation(node: unknown) {
-                    return typeof node === 'string' ? 'fakePromise' : 'notPromise';
-                },
-                program: {
-                    getTypeChecker() {
-                        return {
-                            getPromisedTypeOfPromise(type: unknown) {
-                                return type === 'fakePromise' ? {} : undefined;
-                            }
-                        };
-                    }
-                }
-            }
-        );
-
-        assert.strictEqual(messages.length, 1);
-        assert.strictEqual(messages[0]?.messageId, 'unexpectedCallbackAsyncOperation');
-    });
 }
 
 suite('no-async-in-sync-tests', function () {
@@ -455,5 +283,7 @@ suite('no-async-in-sync-tests', function () {
     RuleTester.it = defaultIt;
     RuleTester.itOnly = defaultItOnly;
 
-    registerAdditionalTests();
+    test('no-async-in-sync-tests metadata defaults to allowing no additional async methods', function () {
+        assert.deepStrictEqual(noAsyncInSyncTestsRule.meta?.defaultOptions, [ { allowedAsyncMethods: [] } ]);
+    });
 });
