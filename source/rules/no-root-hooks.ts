@@ -1,6 +1,8 @@
 import type { Rule, SourceCode } from 'eslint';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
+import { expectNodeRange } from '../ast/node-location.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
+import { getReferencesInRange, isWithinRange, retainsReferenceBinding } from '../ast/scoped-references.ts';
 import type { TraversableNode } from '../ast/visit-child-nodes.ts';
 import { type AnyFunction, expectCallExpression, getParentNode, isFunction, type Program } from '../ast/node-types.ts';
 import { getLastOrThrow } from '../list.ts';
@@ -65,6 +67,15 @@ function collectRootStatements(
     return contiguous ? statements : [];
 }
 
+function retainsHookBindings(sourceCode: Readonly<SourceCode>, statement: Rule.Node, body: Rule.Node): boolean {
+    const range = expectNodeRange(statement);
+    return getReferencesInRange(sourceCode, range).every(function (reference) {
+        return reference.resolved?.identifiers.some(function (identifier) {
+            return isWithinRange(identifier, range);
+        }) === true || retainsReferenceBinding(sourceCode, reference, body);
+    });
+}
+
 function suggestScopingRootHooks(
     sourceCode: Readonly<SourceCode>,
     program: Readonly<Program>,
@@ -73,7 +84,11 @@ function suggestScopingRootHooks(
 ): NonNullable<Rule.ReportDescriptor['suggest']> {
     const body = getSuiteBody(suite);
     const statements = collectRootStatements(program, hooks, suite);
-    if (body === null || statements.length === 0) {
+    if (
+        body === null || statements.length === 0 || statements.some(function (statement) {
+            return !retainsHookBindings(sourceCode, statement, body);
+        })
+    ) {
         return [];
     }
 
