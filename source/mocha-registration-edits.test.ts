@@ -239,6 +239,19 @@ suite('Mocha registration edits', function () {
     });
 
     suite('no-setup-in-suite', function () {
+        test('terminates moved setup before a parenthesized test expression', function () {
+            checkSuggestionBoundary(
+                'no-setup-in-suite',
+                'describe("suite", () => {\nsetup()\nit("test", () => {\n(function () { work(); })();\n});\n});',
+                {
+                    description: 'Move setup into each test.',
+                    output:
+                        'describe("suite", () => {\n\nit("test", () => {\nsetup();\n\n(function () { work(); })();\n});\n});'
+                },
+                {}
+            );
+        });
+
         test('leaves a var fixture declaration in the suite', function () {
             checkRuleEdits(
                 'no-setup-in-suite',
