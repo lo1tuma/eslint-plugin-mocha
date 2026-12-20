@@ -128,7 +128,8 @@ function moveSetup(
     statement: Rule.Node,
     tests: readonly BlockStatement[]
 ): Suggestion {
-    const setup = source.getText(statement);
+    const terminator = source.getLastToken(statement)?.value === ';' ? '' : ';';
+    const setup = source.getText(statement) + terminator;
     return {
         desc: 'Move setup into each test.',
         fix(fixer) {
