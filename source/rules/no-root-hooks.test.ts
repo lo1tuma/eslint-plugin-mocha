@@ -82,6 +82,42 @@ ruleTester.run('no-root-hooks', noRootHooksRule, {
     ],
     invalid: [
         {
+            code: 'before(() => {}); describe("suite", function before() { it("test", () => {}); });',
+            errors: [ {
+                messageId: 'unexpectedRootHook',
+                line: 1,
+                column: 1,
+                endLine: 1,
+                endColumn: 17,
+                suggestions: []
+            } ]
+        },
+        {
+            code: 'const prepare = () => {}; before(prepare); describe("suite", function prepare() {});',
+            errors: [ {
+                messageId: 'unexpectedRootHook',
+                line: 1,
+                column: 27,
+                endLine: 1,
+                endColumn: 42,
+                suggestions: []
+            } ]
+        },
+        {
+            code: 'before(function prepare() { prepare; }); describe("suite", function prepare() {});',
+            errors: [ {
+                messageId: 'unexpectedRootHook',
+                line: 1,
+                column: 1,
+                endLine: 1,
+                endColumn: 40,
+                suggestions: [ {
+                    messageId: 'scopeRootHooks',
+                    output: ' describe("suite", function prepare() {\nbefore(function prepare() { prepare; });\n});'
+                } ]
+            } ]
+        },
+        {
             code: 'before(function() {});',
             errors: [ {
                 message: 'Unexpected use of Mocha `before()` hook outside of a test suite',
