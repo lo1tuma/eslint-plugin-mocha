@@ -26,6 +26,32 @@ ruleTester.run('no-mocha-arrows', noMochaArrowsRule, {
 
     invalid: [
         {
+            code: 'it(() => eval("this"));',
+            output: null,
+            errors
+        },
+        {
+            code: 'it(() => () => eval("arguments"));',
+            output: null,
+            errors
+        },
+        {
+            code: 'it(() => (0, eval)("this"));',
+            output: 'it(function() { return (0, eval)("this"); });',
+            errors
+        },
+        {
+            code: 'it(() => eval?.("this"));',
+            output: 'it(function() { return eval?.("this"); });',
+            languageOptions: { ecmaVersion: 2020 },
+            errors
+        },
+        {
+            code: 'it(() => function () { return eval("this"); });',
+            output: 'it(function() { return function () { return eval("this"); }; });',
+            errors
+        },
+        {
             code: 'it("x", () => // keep\n {});',
             output: 'it("x", function() // keep\n {});',
             errors

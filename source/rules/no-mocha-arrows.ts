@@ -110,6 +110,11 @@ export const noMochaArrowsRule: Readonly<Rule.RuleModule> = {
         }
 
         return createMochaVisitors(context, {
+            CallExpression(node) {
+                if (!node.optional && node.callee.type === 'Identifier' && node.callee.name === 'eval') {
+                    recordLexicalBinding(node);
+                }
+            },
             Super: recordLexicalBinding,
             ThisExpression: recordLexicalBinding,
             MetaProperty(node) {
