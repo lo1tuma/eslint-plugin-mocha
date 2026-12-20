@@ -21,5 +21,6 @@ export function getIdentifierCallbackParameter(
 }
 
 export function hasCallbackParameter(node: Readonly<AnyFunction>): boolean {
-    return getFirstMeaningfulParameter(node) !== undefined;
+    const parameter = getFirstMeaningfulParameter(node);
+    return parameter !== undefined && parameter.type !== 'AssignmentPattern' && parameter.type !== 'RestElement';
 }

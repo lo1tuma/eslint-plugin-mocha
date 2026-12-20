@@ -16,6 +16,8 @@ Mocha supports asynchronous tests and hooks in three distinct ways:
 
 Mixing an `async` function with a callback parameter does both at once and triggers Mocha's "overspecified resolution method" error.
 
+Mocha uses the function's runtime arity to select callback mode. A defaulted or rest first parameter has arity zero.
+
 ## Rule Details
 
 Examples of **incorrect** code for this rule:
