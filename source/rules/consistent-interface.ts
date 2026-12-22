@@ -27,17 +27,7 @@ type ResolvedOption = Option & { readonly interface: InterfaceName; };
 type ImportSpecifierNode = Readonly<ImportSpecifier>;
 type ImportDeclarationNode = Readonly<ImportDeclaration>;
 type ImportDeclarationSpecifier = Readonly<ImportDeclarationNode['specifiers'][number]>;
-type MochaImportBinding = {
-    readonly importDeclaration: Readonly<ImportDeclarationNode>;
-    readonly specifier: Readonly<ImportSpecifierNode>;
-};
-type ImmutableImportDefinition<T> = { readonly [Key in keyof T]: T[Key]; };
-type MochaImportDefinition = ImmutableImportDefinition<
-    Extract<Scope.Definition, { readonly type: 'ImportBinding'; }> & {
-        readonly node: ImportSpecifier;
-        readonly parent: ImportDeclaration;
-    }
->;
+type ProgramStatement = Readonly<SourceCode['ast']['body'][number]>;
 type UnexpectedImportDescriptor = {
     readonly loc: AST.SourceLocation;
     readonly messageId: 'unexpectedInterface';
@@ -65,10 +55,6 @@ const interfaceMethodNames = new Set([
     'teardown'
 ]);
 
-function getFirstChildScope(scope: Readonly<Scope.Scope> | null | undefined): Scope.Scope | undefined {
-    return scope?.childScopes[0];
-}
-
 function reportUnexpectedInterface(
     context: Readonly<Rule.RuleContext>,
     node: Readonly<Rule.Node>,
@@ -85,32 +71,8 @@ function reportUnexpectedInterface(
     });
 }
 
-function getMochaModuleScope(sourceCode: Readonly<SourceCode>): Readonly<Scope.Scope> | null {
-    const { globalScope } = sourceCode.scopeManager;
-    const maybeModuleScope = getFirstChildScope(globalScope);
-
-    return maybeModuleScope?.type === 'module' ? maybeModuleScope : null;
-}
-
-function isMochaImportDefinition(
-    importDef: Readonly<Scope.Definition> | undefined
-): importDef is Readonly<MochaImportDefinition> {
-    return importDef?.type === 'ImportBinding' &&
-        importDef.parent.source.value === 'mocha' &&
-        importDef.node.type === 'ImportSpecifier';
-}
-
-function getMochaImportBinding(variable: Readonly<Scope.Variable>): Readonly<MochaImportBinding> | null {
-    const importDef = variable.defs[0];
-
-    if (!isMochaImportDefinition(importDef)) {
-        return null;
-    }
-
-    return {
-        importDeclaration: importDef.parent,
-        specifier: importDef.node
-    };
+function isMochaImportDeclaration(statement: ProgramStatement): statement is ImportDeclarationNode {
+    return statement.type === 'ImportDeclaration' && statement.source.value === 'mocha';
 }
 
 function getImportedName(specifier: Readonly<ImportSpecifierNode>): string {
@@ -135,10 +97,6 @@ function isImportSpecifier(
     return specifier.type === 'ImportSpecifier';
 }
 
-function isFixableImportSpecifier(specifier: Readonly<ImportSpecifierNode>): boolean {
-    return isCanonicalNamedImportSpecifier(specifier) && isInterfaceMethodImport(specifier);
-}
-
 function removeFullImportDeclaration(
     fixer: Rule.RuleFixer,
     sourceCode: Readonly<SourceCode>,
@@ -159,71 +117,36 @@ function hasTrailingComment(source: Readonly<SourceCode>, declaration: Readonly<
     });
 }
 
-type RemovalRun = {
-    readonly first: ImportDeclarationSpecifier;
-    readonly last: ImportDeclarationSpecifier;
-    readonly before: ImportDeclarationSpecifier | null;
-    readonly after: ImportDeclarationSpecifier | null;
+type SpecifierRemoval = {
+    readonly specifiers: readonly ImportDeclarationSpecifier[];
+    readonly removed: ReadonlySet<ImportDeclarationSpecifier>;
 };
 
-function isRemovedSpecifier(
-    specifier: Readonly<ImportDeclarationSpecifier> | undefined,
-    removed: ReadonlySet<ImportSpecifierNode>
-): boolean {
-    return specifier !== undefined && isImportSpecifier(specifier) && removed.has(specifier);
+function getSpecifierRange(specifiers: readonly ImportDeclarationSpecifier[], index: number): AST.Range {
+    return expectNodeRange(getLastOrThrow(specifiers.slice(0, index + 1)));
 }
 
-function endOfRemovalRun(
-    specifiers: readonly ImportDeclarationSpecifier[],
-    removed: ReadonlySet<ImportSpecifierNode>,
-    index: number
-): number {
-    return specifiers.findIndex(function (specifier, position) {
-        return position > index && !isRemovedSpecifier(specifier, removed);
+function isFollowedByRetainedSpecifier(removal: SpecifierRemoval, index: number): boolean {
+    return removal.specifiers.slice(index).some(function (specifier) {
+        return !removal.removed.has(specifier);
     });
 }
 
-function describeRemovalRun(
-    specifiers: readonly ImportDeclarationSpecifier[],
-    first: ImportDeclarationSpecifier,
-    before: ImportDeclarationSpecifier | undefined,
-    next: number
-): RemovalRun {
-    const after = specifiers[next] ?? null;
-    const runEnd = next === -1 ? specifiers.length : next;
-    const last = getLastOrThrow(specifiers.slice(0, runEnd));
-    return { first, last, before: before ?? null, after };
-}
-
-function findRemovalRun(
-    specifiers: readonly ImportDeclarationSpecifier[],
-    removed: ReadonlySet<ImportSpecifierNode>,
-    index: number
-): RemovalRun | null {
-    const first = specifiers[index];
-    const before = specifiers[index - 1];
-    if (first === undefined || !isRemovedSpecifier(first, removed) || isRemovedSpecifier(before, removed)) {
-        return null;
+function getRemovalRange(removal: SpecifierRemoval, index: number): AST.Range {
+    const [ start, end ] = getSpecifierRange(removal.specifiers, index);
+    if (isFollowedByRetainedSpecifier(removal, index)) {
+        const [ nextStart ] = getSpecifierRange(removal.specifiers, index + 1);
+        return [ start, nextStart ];
     }
-    const next = endOfRemovalRun(specifiers, removed, index);
-    return describeRemovalRun(specifiers, first, before, next);
-}
-
-function removeSpecifierRun(fixer: Rule.RuleFixer, run: Readonly<RemovalRun>): Rule.Fix[] {
-    if (run.after !== null) {
-        return [ fixer.removeRange([ expectNodeRange(run.first)[0], expectNodeRange(run.after)[0] ]) ];
-    }
-    const previous = getLastOrThrow([ run.before ].filter(function (specifier) {
-        return specifier !== null;
-    }));
-    return [ fixer.removeRange([ expectNodeRange(previous)[1], expectNodeRange(run.last)[1] ]) ];
+    const [ , previousEnd ] = getSpecifierRange(removal.specifiers, index - 1);
+    return [ previousEnd, end ];
 }
 
 function removeImportSpecifiers(
     fixer: Rule.RuleFixer,
     sourceCode: Readonly<SourceCode>,
     declaration: Readonly<ImportDeclarationNode>,
-    removed: ReadonlySet<ImportSpecifierNode>
+    removed: ReadonlySet<ImportDeclarationSpecifier>
 ): Rule.Fix | Rule.Fix[] | null {
     if (sourceCode.getCommentsInside(asRuleNode(declaration)).length > 0) {
         return null;
@@ -234,17 +157,16 @@ function removeImportSpecifiers(
             : removeFullImportDeclaration(fixer, sourceCode, declaration);
     }
 
-    return declaration.specifiers.flatMap(function (_specifier, index) {
-        const run = findRemovalRun(declaration.specifiers, removed, index);
-        return run === null ? [] : removeSpecifierRun(fixer, run);
+    return declaration.specifiers.flatMap(function (specifier, index) {
+        const removal = { specifiers: declaration.specifiers, removed };
+        return removed.has(specifier) ? [ fixer.removeRange(getRemovalRange(removal, index)) ] : [];
     });
 }
 
 function createUnexpectedImportDescriptor(
-    binding: Readonly<MochaImportBinding>,
+    specifier: Readonly<ImportSpecifierNode>,
     configuredMochaInterface: InterfaceName
 ): UnexpectedImportDescriptor {
-    const { specifier } = binding;
     const loc = expectNodeLocation(specifier.local);
 
     return {
@@ -269,94 +191,69 @@ function usesImportAsValue(reference: Readonly<Scope.Reference>): boolean {
         parent.type !== 'ExportSpecifier' && !reference.isWrite();
 }
 
-function isValueImport(binding: Readonly<MochaImportBinding>): boolean {
-    const { importDeclaration, specifier } = binding;
-    return Reflect.get(importDeclaration, 'importKind') !== 'type' &&
-        Reflect.get(specifier, 'importKind') !== 'type';
+function isValueImport(node: Readonly<ImportDeclarationNode | ImportSpecifierNode>): boolean {
+    return Reflect.get(node, 'importKind') !== 'type';
 }
 
-function canRemoveBinding(
-    binding: MochaImportBinding,
-    variable: Readonly<Scope.Variable>,
+function getReferences(
+    sourceCode: Readonly<SourceCode>,
+    specifier: Readonly<ImportSpecifierNode>
+): readonly Scope.Reference[] {
+    return sourceCode.getDeclaredVariables(specifier).flatMap(function (variable) {
+        return variable.references;
+    });
+}
+
+function findUsedInterfaceImports(
+    sourceCode: Readonly<SourceCode>,
+    declaration: Readonly<ImportDeclarationNode>
+): readonly ImportSpecifierNode[] {
+    return declaration.specifiers.filter(isImportSpecifier).filter(function (specifier) {
+        return isInterfaceMethodImport(specifier) && getReferences(sourceCode, specifier).length > 0;
+    });
+}
+
+function canUseGlobalInstead(
+    sourceCode: Readonly<SourceCode>,
+    specifier: Readonly<ImportSpecifierNode>,
     interfaceName: InterfaceName
 ): boolean {
-    const { importDeclaration, specifier } = binding;
-    return hasGlobalInterface(specifier, interfaceName) && isFixableImportSpecifier(specifier) &&
-        importDeclaration.specifiers.every(isImportSpecifier) &&
-        isValueImport(binding) && variable.references.every(usesImportAsValue);
+    return hasGlobalInterface(specifier, interfaceName) && isCanonicalNamedImportSpecifier(specifier) &&
+        isValueImport(specifier) && getReferences(sourceCode, specifier).every(usesImportAsValue);
 }
 
-type ImportReport = {
-    readonly binding: MochaImportBinding;
-    readonly removable: boolean;
+function canRemoveSpecifiers(declaration: Readonly<ImportDeclarationNode>): boolean {
+    return declaration.specifiers.every(isImportSpecifier) && isValueImport(declaration);
+}
+
+type InterfaceNames = {
+    readonly configured: InterfaceName;
+    readonly expected: InterfaceName;
 };
 
-function findImportReports(
-    scope: Readonly<Scope.Scope>,
-    settings: InterfaceName,
-    expected: InterfaceName
-): ImportReport[] {
-    return scope.variables.flatMap(function (variable) {
-        const binding = getMochaImportBinding(variable);
-        if (binding === null || variable.references.length === 0 || !isInterfaceMethodImport(binding.specifier)) {
-            return [];
-        }
-        return { binding, removable: settings === expected && canRemoveBinding(binding, variable, settings) };
-    });
-}
-
-function collectRemovable(
-    reports: readonly ImportReport[]
-): ReadonlyMap<Readonly<ImportDeclarationNode>, Set<ImportSpecifierNode>> {
-    const removable = new Map<Readonly<ImportDeclarationNode>, Set<ImportSpecifierNode>>();
-    const candidates = reports.filter(function (report) {
-        return report.removable;
-    });
-    for (const { binding } of candidates) {
-        const specifiers = removable.get(binding.importDeclaration) ?? new Set();
-        specifiers.add(binding.specifier);
-        removable.set(binding.importDeclaration, specifiers);
-    }
-    return removable;
-}
-
-function reportImportBindings(
+function reportImportDeclaration(
     context: Readonly<Rule.RuleContext>,
-    reports: readonly ImportReport[],
-    interfaceName: InterfaceName
+    declaration: Readonly<ImportDeclarationNode>,
+    interfaceNames: InterfaceNames
 ): void {
-    const removable = collectRemovable(reports);
-    const attached = new Set<Readonly<ImportDeclarationNode>>();
-    for (const { binding, removable: canRemove } of reports) {
-        const descriptor = createUnexpectedImportDescriptor(binding, interfaceName);
-        const { importDeclaration } = binding;
-        const specifiers = removable.get(importDeclaration);
-        if (canRemove && specifiers !== undefined && !attached.has(importDeclaration)) {
-            attached.add(importDeclaration);
-            context.report({
-                ...descriptor,
-                fix(fixer) {
-                    return removeImportSpecifiers(fixer, context.sourceCode, importDeclaration, specifiers);
-                }
-            });
-        } else {
-            context.report(descriptor);
-        }
-    }
-}
+    const { sourceCode } = context;
+    const { configured, expected } = interfaceNames;
+    const unexpectedImports = findUsedInterfaceImports(sourceCode, declaration);
+    const removable = new Set(unexpectedImports.filter(function (specifier) {
+        return configured === expected && canRemoveSpecifiers(declaration) &&
+            canUseGlobalInstead(sourceCode, specifier, configured);
+    }));
+    const [ firstRemovable ] = removable;
 
-function reportUnexpectedImportBindingsInModule(
-    context: Readonly<Rule.RuleContext>,
-    configuredMochaInterface: InterfaceName,
-    ruleInterface: InterfaceName
-): void {
-    const moduleScope = getMochaModuleScope(context.sourceCode);
-    if (moduleScope !== null) {
-        reportImportBindings(
-            context,
-            findImportReports(moduleScope, configuredMochaInterface, ruleInterface),
-            configuredMochaInterface
-        );
+    function removeUnexpectedImports(fixer: Rule.RuleFixer): ReturnType<typeof removeImportSpecifiers> {
+        return removeImportSpecifiers(fixer, sourceCode, declaration, removable);
+    }
+
+    for (const specifier of unexpectedImports) {
+        context.report({
+            ...createUnexpectedImportDescriptor(specifier, configured),
+            fix: specifier === firstRemovable ? removeUnexpectedImports : null
+        });
     }
 }
 
@@ -386,7 +283,14 @@ export const consistentInterfaceRule: Readonly<Rule.RuleModule> = {
                     return;
                 }
 
-                reportUnexpectedImportBindingsInModule(context, configuredMochaInterface, interfaceToUse);
+                for (const statement of context.sourceCode.ast.body) {
+                    if (isMochaImportDeclaration(statement)) {
+                        reportImportDeclaration(context, statement, {
+                            configured: configuredMochaInterface,
+                            expected: interfaceToUse
+                        });
+                    }
+                }
             },
             ...createMochaVisitors(context, {
                 anyTestEntity(visitorContext) {
