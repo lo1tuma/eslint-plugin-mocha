@@ -1,7 +1,9 @@
 import assert from 'node:assert';
 import { meta, parseForESLint as parseTypescript } from '@typescript-eslint/parser';
-import { RuleTester } from 'eslint';
 import { suite, test } from 'mocha';
+import {
+    RuleTesterWithoutDuplicateDetection as RuleTester
+} from '../rule-tester-without-duplicate-detection.test-support.ts';
 import { withInterface } from '../mocha-interface-test-cases.ts';
 import { isRecord } from '../record.ts';
 import { noAsyncInSyncTestsRule } from './no-async-in-sync-tests.ts';

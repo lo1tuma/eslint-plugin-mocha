@@ -1,5 +1,8 @@
-import { type Rule, RuleTester } from 'eslint';
+import type { Rule } from 'eslint';
 import { suite, test } from 'mocha';
+import {
+    RuleTesterWithoutDuplicateDetection as RuleTester
+} from '../rule-tester-without-duplicate-detection.test-support.ts';
 import { noHooksForSingleChildRule } from './no-hooks-for-single-child.ts';
 
 const ruleTester = new RuleTester({ languageOptions: { sourceType: 'script' } });

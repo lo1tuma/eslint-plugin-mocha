@@ -9,8 +9,11 @@
 // ------------------------------------------------------------------------------
 
 import assert from 'node:assert';
-import { type Rule, RuleTester } from 'eslint';
+import type { Rule, RuleTester as EslintRuleTester } from 'eslint';
 import { suite, test } from 'mocha';
+import {
+    RuleTesterWithoutDuplicateDetection as RuleTester
+} from '../rule-tester-without-duplicate-detection.test-support.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 import { withInterface } from '../mocha-interface-test-cases.ts';
 import { preferArrowCallbackRule } from './prefer-arrow-callback.ts';
@@ -24,7 +27,7 @@ const ruleTester = new RuleTester({
 // Tests
 // ------------------------------------------------------------------------------
 
-const errors: [RuleTester.TestCaseError] = [ {
+const errors: [EslintRuleTester.TestCaseError] = [ {
     message: 'Unexpected function expression.'
 } ];
 

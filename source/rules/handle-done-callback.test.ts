@@ -1,7 +1,9 @@
 import assert from 'node:assert';
 import { meta, parseForESLint } from '@typescript-eslint/parser';
-import { RuleTester } from 'eslint';
 import { suite, test } from 'mocha';
+import {
+    RuleTesterWithoutDuplicateDetection as RuleTester
+} from '../rule-tester-without-duplicate-detection.test-support.ts';
 import { withInterface } from '../mocha-interface-test-cases.ts';
 import { handleDoneCallbackRule } from './handle-done-callback.ts';
 

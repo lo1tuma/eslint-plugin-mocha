@@ -1,4 +1,6 @@
-import { RuleTester } from 'eslint';
+import {
+    RuleTesterWithoutDuplicateDetection as RuleTester
+} from '../rule-tester-without-duplicate-detection.test-support.ts';
 import { noSynchronousTestsRule } from './no-synchronous-tests.ts';
 
 const ruleTester = new RuleTester({ languageOptions: { sourceType: 'script' } });

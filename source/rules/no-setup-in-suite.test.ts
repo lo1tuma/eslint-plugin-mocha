@@ -1,5 +1,8 @@
-import { type Rule, RuleTester } from 'eslint';
+import type { Rule } from 'eslint';
 import { suite, test } from 'mocha';
+import {
+    RuleTesterWithoutDuplicateDetection as RuleTester
+} from '../rule-tester-without-duplicate-detection.test-support.ts';
 import { withInterface } from '../mocha-interface-test-cases.ts';
 import { noSetupInSuiteRule } from './no-setup-in-suite.ts';
 

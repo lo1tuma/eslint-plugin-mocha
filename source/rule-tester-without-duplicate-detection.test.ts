@@ -1,7 +1,10 @@
 import assert from 'node:assert';
-import { type Rule, RuleTester } from 'eslint';
+import type { Rule } from 'eslint';
 import { suite, test } from 'mocha';
-import { type RuleTests, withoutDuplicateDetection } from './rule-tester-duplicate-detection.test-support.ts';
+import { RuleTesterWithoutDuplicateDetection } from './rule-tester-without-duplicate-detection.test-support.ts';
+
+type RuleTests = Parameters<RuleTesterWithoutDuplicateDetection['run']>[2];
+type TestCallback = () => void;
 
 const reportDebugger: Rule.RuleModule = {
     create(context) {
@@ -13,23 +16,21 @@ const reportDebugger: Rule.RuleModule = {
     }
 };
 
-type TestCallback = () => void;
-
 function collectTestCallbacks(tests: RuleTests): readonly TestCallback[] {
     const callbacks: TestCallback[] = [];
-    const { describe: originalDescribe, it: originalIt } = RuleTester;
-    const ruleTester = new RuleTester();
-    RuleTester.describe = function (_title: string, registerTests: TestCallback) {
+    const { describe: originalDescribe, it: originalIt } = RuleTesterWithoutDuplicateDetection;
+    const ruleTester = new RuleTesterWithoutDuplicateDetection();
+    RuleTesterWithoutDuplicateDetection.describe = function (_title: string, registerTests: TestCallback) {
         registerTests();
     };
-    RuleTester.it = function (_title: string, runTest: TestCallback) {
+    RuleTesterWithoutDuplicateDetection.it = function (_title: string, runTest: TestCallback) {
         callbacks.push(runTest);
     };
     try {
         ruleTester.run('report-debugger', reportDebugger, tests);
     } finally {
-        RuleTester.describe = originalDescribe;
-        RuleTester.it = originalIt;
+        RuleTesterWithoutDuplicateDetection.describe = originalDescribe;
+        RuleTesterWithoutDuplicateDetection.it = originalIt;
     }
     return callbacks;
 }
@@ -44,33 +45,24 @@ function countPassingRuns(tests: RuleTests): number {
     return passingRuns;
 }
 
-suite('withoutDuplicateDetection()', function () {
+suite('RuleTesterWithoutDuplicateDetection', function () {
     test('allows running a valid case given as string repeatedly', function () {
-        const tests = withoutDuplicateDetection({ valid: [ 'foo;' ], invalid: [] });
-
-        assert.strictEqual(countPassingRuns(tests), 2);
+        assert.strictEqual(countPassingRuns({ valid: [ 'foo;' ], invalid: [] }), 2);
     });
 
     test('allows running a valid case given as object repeatedly', function () {
-        const tests = withoutDuplicateDetection({ valid: [ { code: 'foo;' } ], invalid: [] });
-
-        assert.strictEqual(countPassingRuns(tests), 2);
+        assert.strictEqual(countPassingRuns({ valid: [ { code: 'foo;' } ], invalid: [] }), 2);
     });
 
     test('allows running an invalid case repeatedly', function () {
-        const tests = withoutDuplicateDetection({
-            valid: [],
-            invalid: [ { code: 'debugger;', errors: [ { message: 'unexpected debugger' } ] } ]
-        });
+        const invalidCase = { code: 'debugger;', errors: [ { message: 'unexpected debugger' } ] };
 
-        assert.strictEqual(countPassingRuns(tests), 2);
+        assert.strictEqual(countPassingRuns({ valid: [], invalid: [ invalidCase ] }), 2);
     });
 
     test('still fails when a valid case reports a problem', function () {
-        const tests = withoutDuplicateDetection({ valid: [ 'debugger;' ], invalid: [] });
-
         assert.throws(function () {
-            countPassingRuns(tests);
+            countPassingRuns({ valid: [ 'debugger;' ], invalid: [] });
         }, /Should have no errors but had 1/u);
     });
 });

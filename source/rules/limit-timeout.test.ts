@@ -1,6 +1,9 @@
 import assert from 'node:assert';
-import { Linter, RuleTester } from 'eslint';
+import { Linter } from 'eslint';
 import { suite, test } from 'mocha';
+import {
+    RuleTesterWithoutDuplicateDetection as RuleTester
+} from '../rule-tester-without-duplicate-detection.test-support.ts';
 import { withInterface } from '../mocha-interface-test-cases.ts';
 import { limitTimeoutRule } from './limit-timeout.ts';
 

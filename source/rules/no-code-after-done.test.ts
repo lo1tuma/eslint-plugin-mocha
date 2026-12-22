@@ -1,5 +1,7 @@
 import { meta, parseForESLint } from '@typescript-eslint/parser';
-import { RuleTester } from 'eslint';
+import {
+    RuleTesterWithoutDuplicateDetection as RuleTester
+} from '../rule-tester-without-duplicate-detection.test-support.ts';
 import { noCodeAfterDoneRule } from './no-code-after-done.ts';
 
 const ruleTester = new RuleTester({ languageOptions: { sourceType: 'script' } });

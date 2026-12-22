@@ -1,4 +1,6 @@
-import { RuleTester } from 'eslint';
+import {
+    RuleTesterWithoutDuplicateDetection as RuleTester
+} from '../rule-tester-without-duplicate-detection.test-support.ts';
 import { noMochaArrowsRule } from './no-mocha-arrows.ts';
 
 const ruleTester = new RuleTester({

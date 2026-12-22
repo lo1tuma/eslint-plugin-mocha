@@ -1,6 +1,8 @@
 import assert from 'node:assert';
-import { RuleTester } from 'eslint';
 import { suite, test } from 'mocha';
+import {
+    RuleTesterWithoutDuplicateDetection as RuleTester
+} from '../rule-tester-without-duplicate-detection.test-support.ts';
 import { withInterface } from '../mocha-interface-test-cases.ts';
 import { validSuiteTitleRule } from './valid-suite-title.ts';
 
