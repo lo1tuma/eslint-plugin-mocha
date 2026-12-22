@@ -14,6 +14,7 @@ const config = {
         'no-package': true,
         'no-opts': true,
         'no-config': true,
+        require: [ './mutation-testing/allow-rule-tester-reruns.js' ],
         spec: [ 'target/build/source/**/*.test.js' ]
     },
     mutate: [
