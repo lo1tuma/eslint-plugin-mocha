@@ -49,7 +49,7 @@ type RegistrationCall = {
 };
 
 function readCall(node: Rule.Node): RegistrationCall | null {
-    if (!isCallExpression(node) || node.optional || !isIdentifier(node.callee)) {
+    if (!isCallExpression(node) || !isIdentifier(node.callee)) {
         return null;
     }
     const callback = node.arguments.at(-1);
@@ -113,19 +113,26 @@ function canCombineHookBody(sourceCode: Readonly<SourceCode>, callback: Readonly
     });
 }
 
-function collectGroup(entities: readonly (Entity | null)[], index: number): readonly Entity[] {
-    let start = index;
-    let end = index + 1;
-    while (start > 0 && entities[start - 1] !== null) {
-        start -= 1;
-    }
-    while (end < entities.length && entities[end] !== null) {
-        end += 1;
-    }
+type SiblingRegistrations = {
+    readonly preceding: readonly (Entity | null)[];
+    readonly current: Entity;
+    readonly following: readonly (Entity | null)[];
+};
 
-    return entities.slice(start, end).filter(function (entity) {
-        return entity !== null;
-    });
+function takeUntilGap(entities: readonly (Entity | null)[]): readonly Entity[] {
+    const contiguous: Entity[] = [];
+    for (const entity of entities) {
+        if (entity === null) {
+            break;
+        }
+        contiguous.push(entity);
+    }
+    return contiguous;
+}
+
+function collectGroup(siblings: Readonly<SiblingRegistrations>): readonly Entity[] {
+    const { preceding, current, following } = siblings;
+    return [ ...takeUntilGap(preceding.toReversed()).toReversed(), current, ...takeUntilGap(following) ];
 }
 
 function suggestCombiningHooks(
@@ -182,6 +189,12 @@ function orderHooks(group: readonly Entity[]): readonly Entity[] {
 
 const entityRanks = { hook: 0, testCase: 1, suite: 2, config: 3 };
 
+function orderEntities(group: readonly Entity[]): readonly Entity[] {
+    return group.toSorted(function (left, right) {
+        return entityRanks[left.kind] - entityRanks[right.kind];
+    });
+}
+
 function getReorderedText(source: Readonly<SourceCode>, ordered: readonly Entity[]): string {
     const last = getLastOrThrow(ordered).statement;
     const [ , end ] = getStatementWithComments(source, last);
@@ -196,11 +209,8 @@ function getReorderedText(source: Readonly<SourceCode>, ordered: readonly Entity
 function suggestReordering(
     source: Readonly<SourceCode>,
     group: readonly Entity[],
-    hookOrder: boolean
+    ordered: readonly Entity[]
 ): Suggestions {
-    const ordered = hookOrder ? orderHooks(group) : group.toSorted(function (left, right) {
-        return entityRanks[left.kind] - entityRanks[right.kind];
-    });
     if (
         ordered.every(function (entity, index) {
             return entity === group[index];
@@ -239,24 +249,27 @@ function suggestGrouping(
     );
 }
 
-function suggestForGroup(
+type SuggestForSiblings = (
     context: Readonly<Rule.RuleContext>,
-    entities: readonly (Entity | null)[],
-    index: number,
-    kind: SuggestionKind
-): Suggestions {
-    const current = entities[index];
-    if (current === undefined || current === null) {
-        return [];
+    siblings: Readonly<SiblingRegistrations>
+) => Suggestions;
+
+const suggestByKind: Readonly<Record<SuggestionKind, SuggestForSiblings>> = {
+    duplicate(context, { preceding, current }) {
+        return suggestCombiningHooks(context.sourceCode, preceding.at(-1), current);
+    },
+    hookOrder(context, siblings) {
+        const group = collectGroup(siblings);
+        return suggestReordering(context.sourceCode, group, orderHooks(group));
+    },
+    mixed(context, siblings) {
+        return suggestGrouping(context, collectGroup(siblings));
+    },
+    order(context, siblings) {
+        const group = collectGroup(siblings);
+        return suggestReordering(context.sourceCode, group, orderEntities(group));
     }
-    if (kind === 'duplicate') {
-        return suggestCombiningHooks(context.sourceCode, entities[index - 1], current);
-    }
-    const group = collectGroup(entities, index);
-    return kind === 'mixed' ?
-        suggestGrouping(context, group) :
-        suggestReordering(context.sourceCode, group, kind === 'hookOrder');
-}
+};
 
 function rememberSuggestion(handled: WeakMap<Rule.Node, Set<string>>, scope: Rule.Node, kind: SuggestionKind): void {
     const applied = handled.get(scope) ?? new Set<string>();
@@ -264,11 +277,28 @@ function rememberSuggestion(handled: WeakMap<Rule.Node, Set<string>>, scope: Rul
     handled.set(scope, applied);
 }
 
-function getStructureBody(
-    statement: Rule.Node
-): Extract<Rule.Node, { readonly type: 'BlockStatement' | 'Program'; }> | null {
+type StructureBody = Extract<Rule.Node, { readonly type: 'BlockStatement' | 'Program'; }>;
+
+function getStructureBody(statement: Rule.Node): StructureBody | null {
     const scope = getParentNode(statement);
     return scope.type === 'BlockStatement' || scope.type === 'Program' ? scope : null;
+}
+
+function readSiblingRegistrations(
+    source: Readonly<SourceCode>,
+    scope: Readonly<StructureBody>,
+    statement: Rule.Node
+): SiblingRegistrations | null {
+    const entities = scope.body.map(function (member) {
+        return readRegistration(asRuleNode(member), source);
+    });
+    const index = scope.body.findIndex(function (member) {
+        return Object.is(member, statement);
+    });
+    const current = readRegistration(statement, source);
+    return current === null
+        ? null
+        : { preceding: entities.slice(0, index), current, following: entities.slice(index + 1) };
 }
 
 export function suggestStructure(
@@ -283,13 +313,8 @@ export function suggestStructure(
         return [];
     }
 
-    const entities = scope.body.map(function (member) {
-        return readRegistration(asRuleNode(member), context.sourceCode);
-    });
-    const index = scope.body.findIndex(function (member) {
-        return Object.is(member, statement);
-    });
-    const suggestions = suggestForGroup(context, entities, index, kind);
+    const siblings = readSiblingRegistrations(context.sourceCode, scope, statement);
+    const suggestions = siblings === null ? [] : suggestByKind[kind](context, siblings);
     if (suggestions.length > 0) {
         rememberSuggestion(handled, scope, kind);
     }
