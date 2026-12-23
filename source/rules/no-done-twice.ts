@@ -1,10 +1,14 @@
 import type { Rule } from 'eslint';
 import { collectRepeatedCallbackHandlingNodes } from '../repeated-callback-handling-paths.ts';
-import { createTrackedCallbackVisitors, type TrackedCallbackFunction } from './callback-tracking.ts';
+import {
+    createTrackedCallbackVisitors,
+    type DirectTrackedCallbackFunction,
+    isDirectTrackedCallbackFunction
+} from './callback-tracking.ts';
 
 function reportDoneTwice(
     context: Readonly<Rule.RuleContext>,
-    trackedFunction: Readonly<TrackedCallbackFunction>
+    trackedFunction: Readonly<DirectTrackedCallbackFunction>
 ): void {
     const reportedNodes = collectRepeatedCallbackHandlingNodes({
         callbackBinding: trackedFunction.callbackBinding,
@@ -38,9 +42,10 @@ export const noDoneTwiceRule: Readonly<Rule.RuleModule> = {
     create(context) {
         return createTrackedCallbackVisitors(context, {
             ignorePending: false,
-            includeInheritedCallbackBinding: false,
             onTrackedFunctionEnd(trackedFunction) {
-                reportDoneTwice(context, trackedFunction);
+                if (isDirectTrackedCallbackFunction(trackedFunction)) {
+                    reportDoneTwice(context, trackedFunction);
+                }
             },
             trackHandledCallbackArguments: false
         });

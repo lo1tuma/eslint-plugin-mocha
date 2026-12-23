@@ -4,7 +4,7 @@ import { getRuleOption, type InferSchemaOption } from '../rule-options.ts';
 import {
     createTrackedCallbackVisitors,
     type DirectTrackedCallbackFunction,
-    type TrackedCallbackFunction
+    isDirectTrackedCallbackFunction
 } from './callback-tracking.ts';
 
 const optionSchema = {
@@ -45,12 +45,6 @@ function reportUnhandledDoneCallback(
     });
 }
 
-function isDirectTrackedCallbackFunction(
-    trackedFunction: Readonly<TrackedCallbackFunction>
-): trackedFunction is Readonly<DirectTrackedCallbackFunction> {
-    return trackedFunction.callbackName !== undefined;
-}
-
 export const handleDoneCallbackRule: Readonly<Rule.RuleModule> = {
     meta: {
         type: 'problem',
@@ -70,7 +64,6 @@ export const handleDoneCallbackRule: Readonly<Rule.RuleModule> = {
         const { ignorePending } = getRuleOption<ResolvedOption>(context);
         return createTrackedCallbackVisitors(context, {
             ignorePending,
-            includeInheritedCallbackBinding: true,
             onTrackedFunctionEnd(trackedFunction) {
                 if (isDirectTrackedCallbackFunction(trackedFunction)) {
                     reportUnhandledDoneCallback(context, trackedFunction);

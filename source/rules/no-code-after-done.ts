@@ -24,7 +24,11 @@ function findPrecedingStatement(node: Rule.Node, body: Pick<BlockStatement, 'bod
 
 type CompletionCall = Extract<TraversableNode, { readonly type: 'CallExpression'; }>;
 
-function passesErrorToCallback(call: Readonly<CompletionCall>, callbackName: string, errorName: string): boolean {
+function passesErrorToCallback(
+    call: Readonly<CompletionCall>,
+    callbackName: string | undefined,
+    errorName: string
+): boolean {
     const { callee, arguments: args } = call;
     if (!isIdentifier(callee) || callee.name !== callbackName || args.length !== 1) {
         return false;
@@ -35,7 +39,7 @@ function passesErrorToCallback(call: Readonly<CompletionCall>, callbackName: str
 
 function readCompletionStatement(
     branch: Readonly<TraversableNode>,
-    callbackName: string,
+    callbackName: string | undefined,
     errorName: string
 ): Rule.Node | null {
     if (!isBlockStatement(branch) || branch.body.length !== 1) {
@@ -48,7 +52,11 @@ function readCompletionStatement(
     return passesErrorToCallback(statement.expression, callbackName, errorName) ? asRuleNode(statement) : null;
 }
 
-function findErrorCompletion(callback: Readonly<AnyFunction>, name: string, later: Rule.Node): Rule.Node | null {
+function findErrorCompletion(
+    callback: Readonly<AnyFunction>,
+    callbackName: string | undefined,
+    later: Rule.Node
+): Rule.Node | null {
     if (!isBlockStatement(callback.body)) {
         return null;
     }
@@ -56,7 +64,7 @@ function findErrorCompletion(callback: Readonly<AnyFunction>, name: string, late
     if (branch?.type !== 'IfStatement' || branch.alternate !== null || !isIdentifier(branch.test)) {
         return null;
     }
-    return readCompletionStatement(branch.consequent, name, branch.test.name);
+    return readCompletionStatement(branch.consequent, callbackName, branch.test.name);
 }
 
 function suggestReturningAfterError(
@@ -64,7 +72,7 @@ function suggestReturningAfterError(
     node: Rule.Node
 ): NonNullable<Rule.ReportDescriptor['suggest']> {
     const { callbackName, functionNode } = tracked;
-    const completion = callbackName === undefined ? null : findErrorCompletion(functionNode, callbackName, node);
+    const completion = findErrorCompletion(functionNode, callbackName, node);
     if (completion === null) {
         return [];
     }
@@ -116,7 +124,6 @@ export const noCodeAfterDoneRule: Readonly<Rule.RuleModule> = {
     create(context) {
         return createTrackedCallbackVisitors(context, {
             ignorePending: false,
-            includeInheritedCallbackBinding: true,
             onTrackedFunctionEnd(trackedFunction) {
                 reportCodeAfterDone(context, trackedFunction);
             },
