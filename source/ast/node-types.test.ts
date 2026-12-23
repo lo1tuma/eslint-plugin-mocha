@@ -5,7 +5,8 @@ import {
     expectCallExpression,
     expectMemberExpression,
     getParentNode,
-    isLiteral
+    isLiteral,
+    isVariableDeclarator
 } from './node-types.ts';
 
 function asNode(node: Readonly<Record<string, unknown>>): Rule.Node {
@@ -30,6 +31,10 @@ suite('node type helpers', function () {
 
     test('isLiteral() rejects non-literal nodes', function () {
         assert.strictEqual(isLiteral(asNode({ type: 'Identifier' })), false);
+    });
+
+    test('isVariableDeclarator() rejects other nodes', function () {
+        assert.strictEqual(isVariableDeclarator(asNode({ type: 'Identifier' })), false);
     });
 
     test('expectCallExpression() returns call expression nodes', function () {
