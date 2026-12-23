@@ -17,8 +17,6 @@ function nameConfigToNameDetails(nameConfig: Readonly<CustomNameConfig>): Readon
     return { path: convertNameToPathArray(name), modifier: null, config: null, ...rest };
 }
 
-const builtinNameDetailsList = buildAllNameDetailsWithVariants(builtinNames);
-
 function hasMatchingInterface(
     nameDetails: Readonly<NameDetailsConfig>,
     interfaceToUse: MochaInterface
@@ -51,18 +49,13 @@ function filterCustomNamesByInterface(
     });
 }
 
-function buildNameDetailsForInterface(
-    nameDetailsList: readonly NameDetailsConfig[],
-    interfaceToUse: MochaInterface
-): readonly NameDetails[] {
-    return buildAllNameDetailsWithVariants(filterByInterface(nameDetailsList, interfaceToUse));
-}
+const allBuiltinNameDetails = buildAllNameDetailsWithVariants(builtinNames);
 
-function getBuiltinNameDetailsForInterface(interfaceToUse: MochaInterface): readonly NameDetails[] {
-    return interfaceToUse === 'require'
-        ? builtinNameDetailsList
-        : buildNameDetailsForInterface(builtinNames, interfaceToUse);
-}
+const builtinNameDetailsByInterface: Readonly<Record<MochaInterface, readonly NameDetails[]>> = {
+    BDD: buildAllNameDetailsWithVariants(filterByInterface(builtinNames, 'BDD')),
+    TDD: buildAllNameDetailsWithVariants(filterByInterface(builtinNames, 'TDD')),
+    require: allBuiltinNameDetails
+};
 
 function buildAdditionalNameDetails(additionalNames: readonly CustomNameConfig[]): readonly NameDetails[] {
     const additionalNameDetails = additionalNames.map(nameConfigToNameDetails);
@@ -88,18 +81,12 @@ export function getAllNames(
     interfaceToUse: MochaInterface,
     includeAllInterfaces = false
 ): readonly NameDetails[] {
-    const builtinNameDetails = includeAllInterfaces
-        ? builtinNameDetailsList
-        : getBuiltinNameDetailsForInterface(interfaceToUse);
-
-    if (additionalNames.length === 0) {
-        return builtinNameDetails;
+    if (includeAllInterfaces) {
+        return [ ...allBuiltinNameDetails, ...getAllCustomNameDetails(additionalNames) ];
     }
 
     return [
-        ...builtinNameDetails,
-        ...includeAllInterfaces
-            ? getAllCustomNameDetails(additionalNames)
-            : getCustomNameDetailsForInterface(additionalNames, interfaceToUse)
+        ...builtinNameDetailsByInterface[interfaceToUse],
+        ...getCustomNameDetailsForInterface(additionalNames, interfaceToUse)
     ];
 }
