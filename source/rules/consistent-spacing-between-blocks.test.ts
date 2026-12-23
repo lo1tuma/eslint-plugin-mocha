@@ -3,7 +3,7 @@ import {
 } from '../rule-tester-without-duplicate-detection.test-support.ts';
 import { consistentSpacingBetweenBlocksRule } from './consistent-spacing-between-blocks.ts';
 
-const ruleTester = new RuleTester({ languageOptions: { ecmaVersion: 2020, sourceType: 'script' } });
+const ruleTester = new RuleTester({ languageOptions: { ecmaVersion: 2022, sourceType: 'script' } });
 
 type StatementWrapper = (statement: string) => string;
 
@@ -107,6 +107,23 @@ while (condition);`;
         return `const registerCase = () => {
     ${statement}
 };`;
+    },
+    function (statement) {
+        return `const registered = ${statement}`;
+    },
+    function (statement) {
+        return `register(class {
+    static {
+        ${statement}
+    }
+});`;
+    },
+    function (statement) {
+        return `register(class {
+    static {
+        const registered = ${statement}
+    }
+});`;
     }
 ];
 
