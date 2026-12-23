@@ -1,5 +1,4 @@
 import type { Rule } from 'eslint';
-import type { Except } from 'type-fest';
 import { createMochaVisitors, type VisitorContext } from '../ast/mocha-visitors.ts';
 import { getLastOrThrow } from '../list.ts';
 import { getRuleOption } from '../rule-options.ts';
@@ -12,18 +11,11 @@ import {
 } from './mocha-call-allowance.ts';
 
 type Layer = {
-    readonly suiteNode: Except<Rule.Node, 'parent'>;
-    readonly hookNodes: readonly VisitorContext[];
+    readonly hooks: readonly VisitorContext[];
     readonly testCount: number;
 };
 
-function newSuiteLayer(suiteNode: Except<Rule.Node, 'parent'>): Readonly<Layer> {
-    return {
-        suiteNode,
-        hookNodes: [],
-        testCount: 0
-    };
-}
+const emptyLayer: Layer = { hooks: [], testCount: 0 };
 
 export const noHooksForSingleChildRule: Readonly<Rule.RuleModule> = {
     meta: {
@@ -45,69 +37,57 @@ export const noHooksForSingleChildRule: Readonly<Rule.RuleModule> = {
         const { allow } = getRuleOption<ResolvedAllowMochaCallOption>(context);
         const allowedHooks = new Set(allow.map(normalizeMochaCallName));
         const inlining = createHookInlining(context, allowedHooks);
-        let layers: Layer[] = [];
+        let layers: readonly Layer[] = [ emptyLayer ];
 
         function increaseTestCount(): void {
             layers = layers.map(function (layer) {
-                return {
-                    suiteNode: layer.suiteNode,
-                    hookNodes: layer.hookNodes,
-                    testCount: layer.testCount + 1
-                };
+                return { ...layer, testCount: layer.testCount + 1 };
             });
         }
 
-        function popLayer(node: Except<Rule.Node, 'parent'>): void {
-            const layer = layers.at(-1);
-            if (layer?.suiteNode === node) {
-                if (layer.testCount <= 1) {
-                    layer
-                        .hookNodes
-                        .filter(function (hookNode) {
-                            return !allowedHooks.has(hookNode.name);
-                        })
-                        .forEach(function (hookNode) {
-                            context.report({
-                                node: hookNode.node,
-                                messageId: 'unexpectedHookForSingleChild',
-                                data: { name: hookNode.name },
-                                suggest: inlining.suggest(hookNode.node)
-                            });
-                        });
-                }
-                layers.pop();
+        function reportHooksForSingleChild(layer: Readonly<Layer>): void {
+            if (layer.testCount > 1) {
+                return;
             }
+            const disallowedHooks = layer.hooks.filter(function (hook) {
+                return !allowedHooks.has(hook.name);
+            });
+            for (const hook of disallowedHooks) {
+                context.report({
+                    node: hook.node,
+                    messageId: 'unexpectedHookForSingleChild',
+                    data: { name: hook.name },
+                    suggest: inlining.suggest(hook.node)
+                });
+            }
+        }
+
+        function leaveLayer(): void {
+            reportHooksForSingleChild(getLastOrThrow(layers));
+            layers = layers.slice(0, -1);
         }
 
         return createMochaVisitors(context, {
             suiteCallback: inlining.trackSuite,
-            suite(visitorContext) {
+            suite() {
                 increaseTestCount();
-                layers.push(newSuiteLayer(visitorContext.node));
+                layers = [ ...layers, emptyLayer ];
             },
+            'suite:exit': leaveLayer,
 
             testCase() {
                 increaseTestCount();
             },
 
-            'anyTestEntity:exit'(visitorContext) {
-                popLayer(visitorContext.node);
-            },
-
-            Program(node) {
-                layers.push(newSuiteLayer(node));
-            },
-
-            'Program:exit': popLayer,
-
             hook(visitorContext) {
                 const currentLayer = getLastOrThrow(layers);
+                layers = [
+                    ...layers.slice(0, -1),
+                    { ...currentLayer, hooks: [ ...currentLayer.hooks, visitorContext ] }
+                ];
+            },
 
-                layers[layers.length - 1] = {
-                    ...currentLayer,
-                    hookNodes: [ ...currentLayer.hookNodes, visitorContext ]
-                };
-            }
+            'Program:exit': leaveLayer
         });
     }
 };
