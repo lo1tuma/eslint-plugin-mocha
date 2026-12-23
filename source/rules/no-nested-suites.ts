@@ -1,66 +1,50 @@
-import type { Rule } from 'eslint';
-import { expectCallExpression, getParentNode, isFunction } from '../ast/node-types.ts';
+import type { Rule, SourceCode } from 'eslint';
+import { expectCallExpression, getParentNode } from '../ast/node-types.ts';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
+import { getLastOrThrow } from '../list.ts';
+import { getTitleDescription } from '../title-description.ts';
 import { getMochaStatement, suggestMovingStatement } from './mocha-structure-suggestion.ts';
 
-type SuiteRegistration = {
-    readonly statement: Rule.Node | null;
-    readonly title: string | null;
+type HoistableSuite = {
+    readonly statement: Rule.Node;
+    readonly title: string;
     readonly call: Rule.Node;
 };
 
-function readSuite(call: Rule.Node): SuiteRegistration {
-    const [ title ] = expectCallExpression(call).arguments;
-    return {
-        statement: getMochaStatement(call),
-        title: title?.type === 'Literal' && typeof title.value === 'string' ? title.value : null,
-        call
-    };
+function readHoistableSuite(sourceCode: Readonly<SourceCode>, call: Rule.Node): HoistableSuite | null {
+    const statement = getMochaStatement(call);
+    const title = getTitleDescription(sourceCode, expectCallExpression(call));
+    return statement === null || title.kind !== 'static' ? null : { statement, title: title.value, call };
 }
 
-function isDirectChild(statement: Rule.Node, parentCall: Readonly<Rule.Node> | undefined): boolean {
-    const block = getParentNode(statement);
-    const callback = block.type === 'BlockStatement' ? getParentNode(block) : null;
-    return callback !== null && isFunction(callback) && getParentNode(callback) === parentCall;
+function isHoistable(suite: Readonly<HoistableSuite> | null): suite is HoistableSuite {
+    return suite !== null;
 }
 
-function getFullTitle(path: readonly SuiteRegistration[]): string | null {
-    if (
-        path.some(function (suite) {
-            return suite.statement === null || suite.title === null;
-        })
-    ) {
-        return null;
-    }
-    return path
-        .map(function (suite) {
-            return suite.title;
-        })
-        .join(' ');
-}
-
-function isDirectlyWithinSuite(statement: Rule.Node, suites: readonly SuiteRegistration[]): boolean {
-    return isDirectChild(statement, suites.at(-1)?.call);
+function isDirectChild(statement: Rule.Node, parentCall: Readonly<Rule.Node>): boolean {
+    const callback = getParentNode(getParentNode(statement));
+    return getParentNode(callback) === parentCall;
 }
 
 function suggestHoistingSuite(
     context: Readonly<Rule.RuleContext>,
-    current: Readonly<SuiteRegistration>,
-    suites: readonly SuiteRegistration[]
+    current: Readonly<HoistableSuite> | null,
+    parents: readonly (HoistableSuite | null)[]
 ): NonNullable<Rule.ReportDescriptor['suggest']> {
-    const [ outer ] = suites;
-    const { statement } = current;
-    if (outer === undefined || statement === null || outer.statement === null) {
+    if (current === null || !parents.every(isHoistable)) {
         return [];
     }
 
-    const title = getFullTitle([ ...suites, current ]);
-    if (title === null || !isDirectlyWithinSuite(statement, suites)) {
+    const outermost = getLastOrThrow(parents.slice(0, 1));
+    if (!isDirectChild(current.statement, getLastOrThrow(parents).call)) {
         return [];
     }
-    return suggestMovingStatement(context.sourceCode, statement, outer.statement, {
+    const titles = [ ...parents, current ].map(function (suite) {
+        return suite.title;
+    });
+    return suggestMovingStatement(context.sourceCode, current.statement, outermost.statement, {
         desc: 'Move suite to the top level and keep its full title.',
-        title
+        title: titles.join(' ')
     });
 }
 
@@ -80,11 +64,11 @@ export const noNestedSuitesRule: Readonly<Rule.RuleModule> = {
         languages: [ 'js/js' ]
     },
     create(context) {
-        const suites: SuiteRegistration[] = [];
+        const suites: (HoistableSuite | null)[] = [];
 
         return createMochaVisitors(context, {
             suite(visitorContext) {
-                const suite = readSuite(visitorContext.node);
+                const suite = readHoistableSuite(context.sourceCode, visitorContext.node);
                 if (suites.length > 0) {
                     context.report({
                         messageId: 'nestedSuite',
