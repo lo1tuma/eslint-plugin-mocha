@@ -67,6 +67,21 @@ ruleTester.run('limit-slow', limitSlowRule, {
                 }
             }
         },
+        {
+            code: 'it("works", function () {}).slow(50);',
+            options: [ { mode: 'range', min: 50, max: 200 } ],
+            name: 'allows slow values at the minimum'
+        },
+        {
+            code: 'it("works", function () {}).slow(50);',
+            options: [ { mode: 'range', min: 50, max: 50 } ],
+            name: 'accepts ranges where min and max are equal'
+        },
+        {
+            code: 'it("works", function () {}).slow(slowThreshold);',
+            options: [ { mode: 'range', min: 50, max: 200 } ],
+            name: 'ignores dynamic slow values'
+        },
         withInterface('TDD', {
             code: 'test("works", function () {}).slow(200);',
             options: [ { mode: 'range', min: 50, max: 200 } ]
