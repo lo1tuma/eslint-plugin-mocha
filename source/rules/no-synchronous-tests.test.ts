@@ -134,6 +134,17 @@ ruleTester.run('no-synchronous-tests', noSynchronousTestsRule, {
             options: [ { allowedAsyncMethods: [ 'callback', 'async' ] } ],
             errors: [ { message: 'Unexpected synchronous test.', column: 8, line: 1, endLine: 1, endColumn: 41 } ],
             name: 'reports returned promises when only callbacks and async are allowed'
+        },
+        {
+            code: 'it("", function () { throw error; });',
+            errors: [ {
+                message: 'Unexpected synchronous test.',
+                line: 1,
+                column: 8,
+                endLine: 1,
+                endColumn: 36
+            } ],
+            name: 'reports a test that only throws'
         }
     ]
 });

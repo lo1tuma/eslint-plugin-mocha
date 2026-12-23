@@ -204,6 +204,28 @@ ruleTester.run('no-return-and-done', noReturnAndDoneRule, {
         {
             code: 'afterEach("title", function(end) { return done(); });',
             errors: [ { message, column: 36, line: 1, endLine: 1, endColumn: 50 } ]
+        },
+        {
+            code: 'it("title", function(done) { return load(other); });',
+            errors: [ {
+                message,
+                line: 1,
+                column: 30,
+                endLine: 1,
+                endColumn: 49
+            } ],
+            name: 'leaves a returned call without the callback unchanged'
+        },
+        {
+            code: 'it("title", async function(done) { return load(done); });',
+            errors: [ {
+                message,
+                line: 1,
+                column: 36,
+                endLine: 1,
+                endColumn: 54
+            } ],
+            name: 'leaves an async function with a callback unchanged'
         }
     ]
 });
