@@ -59,6 +59,36 @@ suite('createMochaVisitors()', function () {
         });
     });
 
+    suite('single visitors', function () {
+        test('skips Mocha calls when only non-Mocha calls are visited', function () {
+            const visited: string[] = [];
+
+            lintWith('it("works"); other();', function (context) {
+                return createMochaVisitors(context, {
+                    nonMochaCallExpression({ callee }) {
+                        visited.push(context.sourceCode.getText(callee));
+                    }
+                });
+            });
+
+            assert.deepStrictEqual(visited, [ 'other' ]);
+        });
+
+        test('skips other functions when only Mocha callbacks are visited', function () {
+            const visited: string[] = [];
+
+            lintWith('it("works", function () { return 1; }); run(function () { return 2; });', function (context) {
+                return createMochaVisitors(context, {
+                    mochaFunctionExpression({ body }) {
+                        visited.push(context.sourceCode.getText(body));
+                    }
+                });
+            });
+
+            assert.deepStrictEqual(visited, [ '{ return 1; }' ]);
+        });
+    });
+
     suite('combination with generic listeners', function () {
         test('visits Mocha suites before every exited call', function () {
             const visited: string[] = [];
