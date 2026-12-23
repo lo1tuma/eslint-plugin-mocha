@@ -90,6 +90,63 @@ ruleTester.run('no-nested-suites', noNestedSuitesRule, {
                     additionalCustomNames: [ { name: 'foo', type: 'suite', interface: 'BDD' } ]
                 }
             }
+        },
+        {
+            code: 'describe("outer", () => { describe("middle", () => { describe("inner", () => {}); }); });',
+            errors: [
+                {
+                    message: 'Unexpected suite nested within another suite.',
+                    line: 1,
+                    column: 27,
+                    endLine: 1,
+                    endColumn: 85,
+                    suggestions: [ {
+                        desc: 'Move suite to the top level and keep its full title.',
+                        output:
+                            'describe("outer", () => {  });\ndescribe("outer middle", () => { describe("inner", () => {}); });'
+                    } ]
+                },
+                {
+                    message: 'Unexpected suite nested within another suite.',
+                    line: 1,
+                    column: 54,
+                    endLine: 1,
+                    endColumn: 81,
+                    suggestions: [ {
+                        desc: 'Move suite to the top level and keep its full title.',
+                        output:
+                            'describe("outer", () => { describe("middle", () => {  }); });\ndescribe("outer middle inner", () => {});'
+                    } ]
+                }
+            ],
+            name: 'moves nested suites after the outermost suite and joins all titles'
+        },
+        {
+            code: 'describe("outer", () => { register(() => { describe("inner", () => {}); }); });',
+            errors: [ {
+                message: 'Unexpected suite nested within another suite.',
+                line: 1,
+                column: 44,
+                endLine: 1,
+                endColumn: 71,
+                suggestions: []
+            } ],
+            name: 'keeps a suite registered by a callback within the outer suite'
+        },
+        {
+            code: 'setup(() => { describe("inner", () => {}); });',
+            errors: [ {
+                message: 'Unexpected suite nested within another suite.',
+                line: 1,
+                column: 15,
+                endLine: 1,
+                endColumn: 42,
+                suggestions: []
+            } ],
+            name: 'keeps a suite nested in an untitled custom suite',
+            settings: {
+                mocha: { additionalCustomNames: [ { name: 'setup', type: 'suite', interface: 'BDD' } ] }
+            }
         }
     ]
 });
