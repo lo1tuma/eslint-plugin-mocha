@@ -6,7 +6,10 @@ import {
     expectMemberExpression,
     expectVariableDeclaration,
     getParentNode,
+    isAssignmentExpression,
+    isForOfStatement,
     isLiteral,
+    isVariableDeclaration,
     isVariableDeclarator
 } from './node-types.ts';
 
@@ -36,6 +39,18 @@ suite('node type helpers', function () {
 
     test('isVariableDeclarator() rejects other nodes', function () {
         assert.strictEqual(isVariableDeclarator(asNode({ type: 'Identifier' })), false);
+    });
+
+    test('isAssignmentExpression() rejects other nodes', function () {
+        assert.strictEqual(isAssignmentExpression(asNode({ type: 'Identifier' })), false);
+    });
+
+    test('isForOfStatement() rejects other nodes', function () {
+        assert.strictEqual(isForOfStatement(asNode({ type: 'ForInStatement' })), false);
+    });
+
+    test('isVariableDeclaration() rejects other nodes', function () {
+        assert.strictEqual(isVariableDeclaration(asNode({ type: 'VariableDeclarator' })), false);
     });
 
     test('expectCallExpression() returns call expression nodes', function () {

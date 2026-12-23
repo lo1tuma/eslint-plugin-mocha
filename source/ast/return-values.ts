@@ -1,4 +1,5 @@
 import { getLastOrThrow } from '../list.ts';
+import { isAssignmentExpression } from './node-types.ts';
 import type { TraversableNode } from './visit-child-nodes.ts';
 
 type ReturnValues = {
@@ -37,7 +38,7 @@ export function splitReturnValues(expression: Readonly<TraversableNode>): Return
             splitReturnValues(getLastOrThrow(expression.expressions))
         );
     }
-    if (expression.type === 'AssignmentExpression' && expression.operator === '=') {
+    if (isAssignmentExpression(expression) && expression.operator === '=') {
         return splitReturnValues(expression.right);
     }
     return { returned: [ expression ], discarded: [] };

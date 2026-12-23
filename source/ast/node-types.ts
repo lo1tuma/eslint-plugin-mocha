@@ -43,6 +43,24 @@ export function isReturnStatement(node: Except<Rule.Node, 'parent'>): node is Re
     return node.type === 'ReturnStatement';
 }
 
+type AssignmentExpression = NodeType<'AssignmentExpression'>;
+
+export function isAssignmentExpression(node: Except<Rule.Node, 'parent'>): node is AssignmentExpression {
+    return node.type === 'AssignmentExpression';
+}
+
+type ForOfStatement = NodeType<'ForOfStatement'>;
+
+export function isForOfStatement(node: Except<Rule.Node, 'parent'>): node is ForOfStatement {
+    return node.type === 'ForOfStatement';
+}
+
+type VariableDeclaration = NodeType<'VariableDeclaration'>;
+
+export function isVariableDeclaration(node: Except<Rule.Node, 'parent'>): node is VariableDeclaration {
+    return node.type === 'VariableDeclaration';
+}
+
 export type Identifier = NodeType<'Identifier'>;
 
 export function isIdentifier(node: Except<Rule.Node, 'parent'>): node is Identifier {
@@ -55,10 +73,8 @@ export function isVariableDeclarator(node: Rule.Node): node is VariableDeclarato
     return node.type === 'VariableDeclarator';
 }
 
-type VariableDeclaration = NodeType<'VariableDeclaration'>;
-
 export function expectVariableDeclaration(node: Readonly<Rule.Node>): VariableDeclaration {
-    if (node.type === 'VariableDeclaration') {
+    if (isVariableDeclaration(node)) {
         return node;
     }
 
@@ -91,7 +107,7 @@ export function isArrowFunctionExpression(node: Except<Rule.Node, 'parent'>): no
     return node.type === 'ArrowFunctionExpression';
 }
 
-function isFunctionExpression(node: Except<Rule.Node, 'parent'>): node is FunctionExpression {
+export function isFunctionExpression(node: Except<Rule.Node, 'parent'>): node is FunctionExpression {
     return node.type === 'FunctionExpression';
 }
 
