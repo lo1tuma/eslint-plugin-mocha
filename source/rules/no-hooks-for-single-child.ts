@@ -44,7 +44,7 @@ export const noHooksForSingleChildRule: Readonly<Rule.RuleModule> = {
     create(context) {
         const { allow } = getRuleOption<ResolvedAllowMochaCallOption>(context);
         const allowedHooks = new Set(allow.map(normalizeMochaCallName));
-        const inlining = createHookInlining(context, allowedHooks, true);
+        const inlining = createHookInlining(context, allowedHooks);
         let layers: Layer[] = [];
 
         function increaseTestCount(): void {
