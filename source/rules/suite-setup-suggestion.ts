@@ -82,7 +82,6 @@ function collectTestBodies(
 }
 
 function canMoveFixtureReferences(
-    source: Readonly<SourceCode>,
     variable: Readonly<Scope.Variable>,
     tests: readonly BlockStatement[]
 ): boolean {
@@ -91,8 +90,6 @@ function canMoveFixtureReferences(
         return reference.init === true || ranges.some(function (range) {
             return isWithinRange(reference.identifier, range);
         });
-    }) && tests.every(function (body) {
-        return findVariable(source.getScope(body), variable.name) === variable;
     });
 }
 
@@ -102,7 +99,7 @@ function canLocalizeFixture(
     tests: readonly BlockStatement[]
 ): boolean {
     return source.getDeclaredVariables(statement).every(function (variable) {
-        return canMoveFixtureReferences(source, variable, tests);
+        return canMoveFixtureReferences(variable, tests);
     });
 }
 
