@@ -32,6 +32,10 @@ ruleTester.run('no-done-twice', noDoneTwiceRule, {
         {
             code: 'it("title", function(this: Mocha.Context, finish) { finish(); });',
             languageOptions: typescriptLanguageOptions
+        },
+        {
+            code: 'it("title", function(done) { load(function () { done(); }); done(); });',
+            name: 'ignores completions inside nested callbacks'
         }
     ],
 
@@ -100,6 +104,17 @@ ruleTester.run('no-done-twice', noDoneTwiceRule, {
             code: 'it("title", function(this: Mocha.Context, finish) { finish(); finish(); });',
             languageOptions: typescriptLanguageOptions,
             errors: [ { message, line: 1, column: 63, endLine: 1, endColumn: 71 } ]
+        },
+        {
+            code: 'it.skip("title", function(done) { done(); done(true); });',
+            errors: [ {
+                message,
+                line: 1,
+                column: 43,
+                endLine: 1,
+                endColumn: 53
+            } ],
+            name: 'reports repeated completion in a pending test'
         }
     ]
 });
