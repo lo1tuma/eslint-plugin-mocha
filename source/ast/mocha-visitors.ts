@@ -1,4 +1,4 @@
-import type { Rule, SourceCode } from 'eslint';
+import type { Rule } from 'eslint';
 import type { Except } from 'type-fest';
 import { getAllCustomNameDetails, getCustomNameDetailsForInterface } from '../mocha/all-name-details.ts';
 import type { MochaConfigCall, MochaEntityType, MochaInterface, MochaModifier } from '../mocha/descriptors.ts';
@@ -9,6 +9,7 @@ import {
     getFunctionExpressionLastArgument
 } from './function-expression-arguments.ts';
 import { createListenerRecord } from './listener-record.ts';
+import { cachePerSourceAndSettings } from './per-source-cache.ts';
 import { expectCallExpression } from './node-types.ts';
 
 type MochaVisitor = (context: Readonly<VisitorContext>) => void;
@@ -87,6 +88,8 @@ type CachedMochaCall = {
     readonly kind: MochaEntityKind;
     readonly reference: Readonly<ResolvedReferenceWithNameDetails>;
 };
+
+type MochaCallsByNode = Readonly<WeakMap<Rule.Node, Readonly<CachedMochaCall>>>;
 
 type CallExpressionDispatchers = {
     readonly config?: MochaVisitor | undefined;
@@ -168,7 +171,7 @@ function createCachedMochaCall(
 
 function createMochaCallCache(
     references: readonly ResolvedReferenceWithNameDetails[]
-): Readonly<WeakMap<Rule.Node, Readonly<CachedMochaCall>>> {
+): MochaCallsByNode {
     const cache = new WeakMap<Rule.Node, Readonly<CachedMochaCall>>();
 
     for (const reference of references) {
@@ -285,7 +288,7 @@ function createCallExpressionDispatcher(
 }
 
 function callExpressionVisitor(
-    cachedMochaCallsByNode: Readonly<WeakMap<Rule.Node, Readonly<CachedMochaCall>>>,
+    cachedMochaCallsByNode: MochaCallsByNode,
     node: CallExpressionNode,
     listenerSet: Readonly<CallExpressionListenerSet>
 ): void {
@@ -300,7 +303,7 @@ function callExpressionVisitor(
 }
 
 function expressionVisitor<Node extends FunctionExpressionNode | MemberExpressionNode>(
-    cachedMochaCallsByNode: Readonly<WeakMap<Rule.Node, Readonly<CachedMochaCall>>>,
+    cachedMochaCallsByNode: MochaCallsByNode,
     node: Node,
     listenerSet: Readonly<ExpressionListenerSet<Node>>
 ): void {
@@ -313,52 +316,19 @@ function expressionVisitor<Node extends FunctionExpressionNode | MemberExpressio
     generic?.(node);
 }
 
-const cachedCalls = new Map<
-    string,
-    WeakMap<SourceCode, Readonly<WeakMap<Rule.Node, Readonly<CachedMochaCall>>>>
->();
+const findCallsOfConfiguredInterface = cachePerSourceAndSettings(function (context): MochaCallsByNode {
+    const additionalNames = getAdditionalNames(context.settings);
+    const interfaceToUse = getInterface(context.settings);
+    const customNames = getCustomNameDetailsForInterface(additionalNames, interfaceToUse);
 
-type CreateMochaVisitorOptions = {
-    readonly includeAllInterfaces?: boolean;
-};
+    return createMochaCallCache(findMochaVariableCalls(context, customNames, interfaceToUse, false));
+});
 
-// eslint-disable-next-line max-statements -- caching with two cache keys, requires weird dance of statements
-function findCallsCached(
-    context: Readonly<Rule.RuleContext>,
-    options: Readonly<CreateMochaVisitorOptions>
-): Readonly<WeakMap<Rule.Node, Readonly<CachedMochaCall>>> {
-    const settingsCacheKey = JSON.stringify({
-        settings: context.settings,
-        includeAllInterfaces: options.includeAllInterfaces === true
-    });
-    let callsPerSettings = cachedCalls.get(settingsCacheKey);
-    if (callsPerSettings === undefined) {
-        callsPerSettings = new WeakMap();
-        cachedCalls.set(settingsCacheKey, callsPerSettings);
-    }
+const findCallsOfAllInterfaces = cachePerSourceAndSettings(function (context): MochaCallsByNode {
+    const customNames = getAllCustomNameDetails(getAdditionalNames(context.settings));
 
-    const callCacheKey = context.sourceCode;
-    let cachedMochaCallsByNode = callsPerSettings.get(callCacheKey);
-    if (cachedMochaCallsByNode === undefined) {
-        const additionalCustomNames = getAdditionalNames(context.settings);
-        const interfaceToUse = getInterface(context.settings);
-        const includeAllInterfaces = options.includeAllInterfaces === true;
-        const customNames = includeAllInterfaces
-            ? getAllCustomNameDetails(additionalCustomNames)
-            : getCustomNameDetailsForInterface(additionalCustomNames, interfaceToUse);
-        const calls = findMochaVariableCalls(
-            context,
-            customNames,
-            interfaceToUse,
-            includeAllInterfaces
-        );
-
-        cachedMochaCallsByNode = createMochaCallCache(calls);
-        callsPerSettings.set(callCacheKey, cachedMochaCallsByNode);
-    }
-
-    return cachedMochaCallsByNode;
-}
+    return createMochaCallCache(findMochaVariableCalls(context, customNames, getInterface(context.settings), true));
+});
 
 function splitMochaVisitors(visitors: Readonly<MochaVisitors>): Readonly<SplitMochaVisitors> {
     const {
@@ -459,7 +429,7 @@ function splitMochaVisitors(visitors: Readonly<MochaVisitors>): Readonly<SplitMo
 }
 
 function createCallExpressionRuleListener(
-    cachedMochaCallsByNode: Readonly<WeakMap<Rule.Node, Readonly<CachedMochaCall>>>,
+    cachedMochaCallsByNode: MochaCallsByNode,
     listenerSet: Readonly<CallExpressionListenerSet>
 ): CallExpressionNodeVisitor | undefined {
     if (listenerSet.mocha === undefined && listenerSet.nonMocha === undefined && listenerSet.generic === undefined) {
@@ -472,7 +442,7 @@ function createCallExpressionRuleListener(
 }
 
 function createExpressionRuleListener<Node extends FunctionExpressionNode | MemberExpressionNode>(
-    cachedMochaCallsByNode: Readonly<WeakMap<Rule.Node, Readonly<CachedMochaCall>>>,
+    cachedMochaCallsByNode: MochaCallsByNode,
     listenerSet: Readonly<ExpressionListenerSet<Node>>
 ): ((node: Node) => void) | undefined {
     if (listenerSet.mocha === undefined && listenerSet.nonMocha === undefined && listenerSet.generic === undefined) {
@@ -485,7 +455,7 @@ function createExpressionRuleListener<Node extends FunctionExpressionNode | Memb
 }
 
 function createSpecificVisitors(
-    cachedMochaCallsByNode: Readonly<WeakMap<Rule.Node, Readonly<CachedMochaCall>>>,
+    cachedMochaCallsByNode: MochaCallsByNode,
     visitors: Readonly<SplitMochaVisitors>
 ): Readonly<Rule.RuleListener> {
     const callExpressionEnterListener = createCallExpressionRuleListener(cachedMochaCallsByNode, {
@@ -523,16 +493,28 @@ function createSpecificVisitors(
     };
 }
 
-export function createMochaVisitors(
-    context: Readonly<Rule.RuleContext>,
-    visitors: Readonly<MochaVisitors>,
-    options: Readonly<CreateMochaVisitorOptions> = {}
+function combineVisitors(
+    cachedMochaCallsByNode: MochaCallsByNode,
+    visitors: Readonly<MochaVisitors>
 ): Readonly<Rule.RuleListener> {
     const splitVisitors = splitMochaVisitors(visitors);
-    const cachedMochaCallsByNode = findCallsCached(context, options);
 
     return {
         ...splitVisitors.genericVisitors,
         ...createSpecificVisitors(cachedMochaCallsByNode, splitVisitors)
     };
+}
+
+export function createMochaVisitors(
+    context: Readonly<Rule.RuleContext>,
+    visitors: Readonly<MochaVisitors>
+): Readonly<Rule.RuleListener> {
+    return combineVisitors(findCallsOfConfiguredInterface(context), visitors);
+}
+
+export function createMochaVisitorsForAllInterfaces(
+    context: Readonly<Rule.RuleContext>,
+    visitors: Readonly<MochaVisitors>
+): Readonly<Rule.RuleListener> {
+    return combineVisitors(findCallsOfAllInterfaces(context), visitors);
 }

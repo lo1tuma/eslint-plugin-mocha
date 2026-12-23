@@ -1,6 +1,6 @@
 import type { AST, Rule, Scope, SourceCode } from 'eslint';
 import type { ImportDeclaration, ImportSpecifier } from 'estree';
-import { createMochaVisitors } from '../ast/mocha-visitors.ts';
+import { createMochaVisitorsForAllInterfaces } from '../ast/mocha-visitors.ts';
 import { expectNodeLocation, expectNodeRange } from '../ast/node-location.ts';
 import { getParentNode } from '../ast/node-types.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
@@ -292,7 +292,7 @@ export const consistentInterfaceRule: Readonly<Rule.RuleModule> = {
                     }
                 }
             },
-            ...createMochaVisitors(context, {
+            ...createMochaVisitorsForAllInterfaces(context, {
                 anyTestEntity(visitorContext) {
                     if (visitorContext.interface !== interfaceToUse) {
                         reportUnexpectedInterface(
@@ -303,8 +303,6 @@ export const consistentInterfaceRule: Readonly<Rule.RuleModule> = {
                         );
                     }
                 }
-            }, {
-                includeAllInterfaces: true
             })
         };
     }
