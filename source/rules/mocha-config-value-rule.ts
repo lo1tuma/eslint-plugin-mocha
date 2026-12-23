@@ -7,6 +7,7 @@ import {
 } from '../mocha/config-call.ts';
 import { getRuleOption } from '../rule-options.ts';
 import { suggestConfiguredBound, useConfiguredBound } from './mocha-config-suggestion.ts';
+import { createLimitCheck, type NumericLimit } from './numeric-limit.ts';
 import {
     disallowModeOptionSchema,
     maximumNumericMochaConfigOptionSchema,
@@ -21,17 +22,7 @@ type MochaConfigName = Parameters<typeof visitMochaContextConfigCalls> extends [
 ] ? ConfigName
     : never;
 
-type NumericMochaConfigLimitOption =
-    { readonly mode: 'disallow'; } |
-    {
-        readonly mode: 'max';
-        readonly max: number;
-    } |
-    {
-        readonly mode: 'range';
-        readonly min: number;
-        readonly max: number;
-    };
+type NumericMochaConfigLimitOption = NumericLimit | { readonly mode: 'disallow'; };
 
 const numericMochaConfigLimitOptionSchema = {
     oneOf: [
@@ -55,73 +46,34 @@ type RuleDefinition<MessageId extends string> = {
     readonly name: string;
 };
 
-type ConfigReport = {
-    readonly data: Readonly<Record<string, string>> | undefined;
-    readonly bound: number | undefined;
-};
+type ConfigCallCheck = (node: Readonly<CallExpression>) => void;
 
-function reportMochaConfigCall(
+function createConfigCallCheck<MessageId extends string>(
     context: Readonly<Rule.RuleContext>,
-    node: Readonly<CallExpression>,
-    messageId: string,
-    options: Readonly<ConfigReport>
-): void {
-    const { data, bound } = options;
-    context.report({
-        data,
-        suggest: bound === undefined ? [] : suggestConfiguredBound(context, node, bound),
-        messageId,
-        node
-    });
-}
-
-function validateNumericMochaConfigLimitOption(option: Readonly<NumericMochaConfigLimitOption>): void {
-    if (option.mode !== 'range') {
-        return;
+    messageIds: Readonly<RuleDefinition<MessageId>['messageIds']>,
+    option: Readonly<NumericMochaConfigLimitOption>
+): ConfigCallCheck {
+    if (option.mode === 'disallow') {
+        return function (node) {
+            context.report({ messageId: messageIds.disallow, node });
+        };
     }
 
-    if (option.min > option.max) {
-        throw new TypeError('`min` must be less than or equal to `max`.');
-    }
-}
+    const checkLimit = createLimitCheck(option);
 
-type ConfiguredValueContext<MessageId extends string> = {
-    readonly context: Readonly<Rule.RuleContext>;
-    readonly messageIds: Readonly<RuleDefinition<MessageId>['messageIds']>;
-    readonly node: Readonly<CallExpression>;
-    readonly option: Exclude<NumericMochaConfigLimitOption, { readonly mode: 'disallow'; }>;
-    readonly value: number;
-};
+    return function (node) {
+        const value = getStaticNumericConfigValue(node, context.sourceCode);
+        const violation = value === null ? null : checkLimit(value);
 
-function reportConfiguredValue<MessageId extends string>(
-    configuredValueContext: Readonly<ConfiguredValueContext<MessageId>>
-): void {
-    const { context, messageIds, node, option, value } = configuredValueContext;
-
-    if (option.mode === 'max') {
-        if (value > option.max) {
-            reportMochaConfigCall(context, node, messageIds.aboveMax, {
-                data: { max: String(option.max), value: String(value) },
-                bound: option.max
+        if (violation !== null) {
+            context.report({
+                messageId: messageIds[violation.kind],
+                data: violation.data,
+                suggest: suggestConfiguredBound(context, node, violation.bound),
+                node
             });
         }
-
-        return;
-    }
-
-    if (value < option.min || value > option.max) {
-        reportMochaConfigCall(context, node, messageIds.outsideRange, {
-            data: { max: String(option.max), min: String(option.min), value: String(value) },
-            bound: value < option.min ? option.min : option.max
-        });
-    }
-}
-
-function readConfiguredValue(
-    context: Readonly<Rule.RuleContext>,
-    node: Readonly<CallExpression>
-): number | undefined {
-    return getStaticNumericConfigValue(node, context.sourceCode) ?? undefined;
+    };
 }
 
 export function createSimpleNumericMochaConfigLimitRule<MessageId extends string>(
@@ -143,31 +95,7 @@ export function createSimpleNumericMochaConfigLimitRule<MessageId extends string
         },
         create(context) {
             const option = getRuleOption<NumericMochaConfigLimitOption>(context);
-            validateNumericMochaConfigLimitOption(option);
-
-            function checkConfigCall(node: Readonly<CallExpression>): void {
-                if (option.mode === 'disallow') {
-                    reportMochaConfigCall(context, node, ruleDefinition.messageIds.disallow, {
-                        data: undefined,
-                        bound: undefined
-                    });
-                    return;
-                }
-
-                const value = readConfiguredValue(context, node);
-
-                if (value === undefined) {
-                    return;
-                }
-
-                reportConfiguredValue({
-                    context,
-                    node,
-                    messageIds: ruleDefinition.messageIds,
-                    option,
-                    value
-                });
-            }
+            const checkConfigCall = createConfigCallCheck(context, ruleDefinition.messageIds, option);
 
             return createMochaVisitors(context, {
                 config(visitorContext) {

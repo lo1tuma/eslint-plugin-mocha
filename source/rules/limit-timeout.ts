@@ -8,6 +8,7 @@ import {
 } from '../mocha/config-call.ts';
 import { getRuleOption, type InferSchemaOption } from '../rule-options.ts';
 import { suggestConfiguredBound, useConfiguredBound } from './mocha-config-suggestion.ts';
+import { createLimitCheck, type LimitViolation } from './numeric-limit.ts';
 import {
     disallowDisabledModeOptionSchema,
     disallowModeOptionSchema,
@@ -26,137 +27,70 @@ const optionSchema = {
 
 type Option = InferSchemaOption<typeof optionSchema>;
 const defaultOption: Option = { mode: 'disallow' };
-type TimeoutMessageId =
-    'unexpectedDisabledTimeout' |
-    'unexpectedTimeout' |
-    'unexpectedTimeoutAboveMax' |
-    'unexpectedTimeoutOutsideRange';
-type ReportMessageDetails = {
-    readonly messageId: TimeoutMessageId;
-    readonly bound?: number;
-    readonly data?: Readonly<Record<string, string>>;
+
+const violationMessageIds: Readonly<Record<LimitViolation['kind'], string>> = {
+    aboveMax: 'unexpectedTimeoutAboveMax',
+    outsideRange: 'unexpectedTimeoutOutsideRange'
 };
 
-function validateOption(option: Readonly<Option>): void {
-    if (option.mode !== 'range') {
-        return;
-    }
-
-    if (option.min > option.max) {
-        throw new TypeError('`min` must be less than or equal to `max`.');
-    }
-}
-
-function reportUnexpectedTimeout(
+function reportTimeoutViolation(
     context: Readonly<Rule.RuleContext>,
     node: Readonly<CallExpression>,
-    descriptor: Readonly<ReportMessageDetails>
+    violation: LimitViolation
 ): void {
     context.report({
-        messageId: descriptor.messageId,
-        data: descriptor.data,
-        suggest: descriptor.bound === undefined || isDisabledTimeoutValue(descriptor.bound)
+        messageId: violationMessageIds[violation.kind],
+        data: violation.data,
+        suggest: isDisabledTimeoutValue(violation.bound)
             ? []
-            : suggestConfiguredBound(context, node, descriptor.bound),
+            : suggestConfiguredBound(context, node, violation.bound),
         node
     });
 }
 
-function reportDisabledTimeout(context: Readonly<Rule.RuleContext>, node: Readonly<CallExpression>): void {
-    reportUnexpectedTimeout(context, node, {
-        messageId: 'unexpectedDisabledTimeout'
-    });
-}
+type TimeoutValueCheck = (node: Readonly<CallExpression>, value: number) => void;
 
-function reportTimeoutAboveMax(
+function createTimeoutValueCheck(
     context: Readonly<Rule.RuleContext>,
-    node: Readonly<CallExpression>,
-    maximumValue: number,
-    timeoutValue: number
-): void {
-    reportUnexpectedTimeout(context, node, {
-        messageId: 'unexpectedTimeoutAboveMax',
-        bound: maximumValue,
-        data: {
-            max: String(maximumValue),
-            value: String(timeoutValue)
-        }
-    });
-}
-
-function reportTimeoutOutsideRange(
-    context: Readonly<Rule.RuleContext>,
-    node: Readonly<CallExpression>,
-    option: Readonly<Extract<Option, { readonly mode: 'range'; }>>,
-    timeoutValue: number
-): void {
-    reportUnexpectedTimeout(context, node, {
-        messageId: 'unexpectedTimeoutOutsideRange',
-        bound: timeoutValue < option.min ? option.min : option.max,
-        data: {
-            max: String(option.max),
-            min: String(option.min),
-            value: String(timeoutValue)
-        }
-    });
-}
-
-function readStaticTimeoutValue(
-    context: Readonly<Rule.RuleContext>,
-    node: Readonly<CallExpression>
-): number | null {
-    return getStaticNumericConfigValue(node, context.sourceCode);
-}
-
-function checkDisabledTimeoutCall(
-    context: Readonly<Rule.RuleContext>,
-    node: Readonly<CallExpression>,
-    timeoutValue: number
-): void {
-    if (isDisabledTimeoutValue(timeoutValue)) {
-        reportDisabledTimeout(context, node);
-    }
-}
-
-function checkMaximumTimeoutCall(
-    context: Readonly<Rule.RuleContext>,
-    node: Readonly<CallExpression>,
-    maximumValue: number,
-    timeoutValue: number
-): void {
-    if (timeoutValue > maximumValue) {
-        reportTimeoutAboveMax(context, node, maximumValue, timeoutValue);
-    }
-}
-
-function checkTimeoutRangeCall(
-    context: Readonly<Rule.RuleContext>,
-    node: Readonly<CallExpression>,
-    option: Readonly<Extract<Option, { readonly mode: 'range'; }>>,
-    timeoutValue: number
-): void {
-    if (timeoutValue < option.min || timeoutValue > option.max) {
-        reportTimeoutOutsideRange(context, node, option, timeoutValue);
-    }
-}
-
-function checkConfiguredTimeoutCall(
-    context: Readonly<Rule.RuleContext>,
-    node: Readonly<CallExpression>,
-    option: Exclude<Option, { readonly mode: 'disallow'; }>,
-    timeoutValue: number
-): void {
+    option: Readonly<Exclude<Option, { readonly mode: 'disallow'; }>>
+): TimeoutValueCheck {
     if (option.mode === 'disallowDisabled') {
-        checkDisabledTimeoutCall(context, node, timeoutValue);
-        return;
+        return function (node, value) {
+            if (isDisabledTimeoutValue(value)) {
+                context.report({ messageId: 'unexpectedDisabledTimeout', node });
+            }
+        };
     }
 
-    if (option.mode === 'max') {
-        checkMaximumTimeoutCall(context, node, option.max, timeoutValue);
-        return;
+    const checkLimit = createLimitCheck(option);
+
+    return function (node, value) {
+        const violation = checkLimit(value);
+
+        if (violation !== null) {
+            reportTimeoutViolation(context, node, violation);
+        }
+    };
+}
+
+type TimeoutCallCheck = (node: Readonly<CallExpression>) => void;
+
+function createTimeoutCallCheck(context: Readonly<Rule.RuleContext>, option: Readonly<Option>): TimeoutCallCheck {
+    if (option.mode === 'disallow') {
+        return function (node) {
+            context.report({ messageId: 'unexpectedTimeout', node });
+        };
     }
 
-    checkTimeoutRangeCall(context, node, option, timeoutValue);
+    const checkTimeoutValue = createTimeoutValueCheck(context, option);
+
+    return function (node) {
+        const value = getStaticNumericConfigValue(node, context.sourceCode);
+
+        if (value !== null) {
+            checkTimeoutValue(node, value);
+        }
+    };
 }
 
 export const limitTimeoutRule: Readonly<Rule.RuleModule> = {
@@ -181,25 +115,7 @@ export const limitTimeoutRule: Readonly<Rule.RuleModule> = {
         languages: [ 'js/js' ]
     },
     create(context) {
-        const option = getRuleOption<Option>(context);
-        validateOption(option);
-
-        function checkTimeoutCall(node: Readonly<CallExpression>): void {
-            if (option.mode === 'disallow') {
-                reportUnexpectedTimeout(context, node, {
-                    messageId: 'unexpectedTimeout'
-                });
-                return;
-            }
-
-            const timeoutValue = readStaticTimeoutValue(context, node);
-
-            if (timeoutValue === null) {
-                return;
-            }
-
-            checkConfiguredTimeoutCall(context, node, option, timeoutValue);
-        }
+        const checkTimeoutCall = createTimeoutCallCheck(context, getRuleOption<Option>(context));
 
         return createMochaVisitors(context, {
             config(visitorContext) {
