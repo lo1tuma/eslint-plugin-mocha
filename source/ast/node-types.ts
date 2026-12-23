@@ -55,6 +55,16 @@ export function isVariableDeclarator(node: Rule.Node): node is VariableDeclarato
     return node.type === 'VariableDeclarator';
 }
 
+type VariableDeclaration = NodeType<'VariableDeclaration'>;
+
+export function expectVariableDeclaration(node: Readonly<Rule.Node>): VariableDeclaration {
+    if (node.type === 'VariableDeclaration') {
+        return node;
+    }
+
+    throw new TypeError(`Expected VariableDeclaration node, got ${node.type}.`);
+}
+
 export type Pattern = Readonly<VariableDeclarator['id']>;
 export type ObjectPattern = Extract<Pattern, { readonly type: 'ObjectPattern'; }>;
 export type IdentifierPattern = Extract<Pattern, { readonly type: 'Identifier'; }>;

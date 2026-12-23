@@ -4,6 +4,7 @@ import { suite, test } from 'mocha';
 import {
     expectCallExpression,
     expectMemberExpression,
+    expectVariableDeclaration,
     getParentNode,
     isLiteral,
     isVariableDeclarator
@@ -64,5 +65,17 @@ suite('node type helpers', function () {
         assert.throws(function () {
             expectMemberExpression(asNode({ type: 'Identifier' }));
         }, { name: 'TypeError', message: 'Expected MemberExpression node, got Identifier.' });
+    });
+
+    test('expectVariableDeclaration() returns variable declaration nodes', function () {
+        const node = asNode({ type: 'VariableDeclaration', kind: 'const', declarations: [] });
+
+        assert.strictEqual(expectVariableDeclaration(node), node);
+    });
+
+    test('expectVariableDeclaration() throws for other node types', function () {
+        assert.throws(function () {
+            expectVariableDeclaration(asNode({ type: 'Identifier' }));
+        }, { name: 'TypeError', message: 'Expected VariableDeclaration node, got Identifier.' });
     });
 });
