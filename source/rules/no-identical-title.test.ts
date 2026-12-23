@@ -147,7 +147,11 @@ ruleTester.run('no-identical-title', noIdenticalTitleRule, {
             '   it("it", function() {});',
             '});'
         ]
-            .join('\n')
+            .join('\n'),
+        {
+            code: 'describe(name, function() {}); describe(name, function() {});',
+            name: 'ignores suites whose title is not statically known'
+        }
     ],
 
     invalid: [
@@ -312,6 +316,17 @@ ruleTester.run('no-identical-title', noIdenticalTitleRule, {
                     additionalCustomNames: [ { name: 'foo', type: 'suite', interface: 'BDD' } ]
                 }
             }
+        },
+        {
+            code: 'it(1, function() {}); it(1, function() {});',
+            errors: [ {
+                message: 'Test title is used multiple times in the same test suite.',
+                line: 1,
+                column: 23,
+                endLine: 1,
+                endColumn: 43
+            } ],
+            name: 'reports duplicate numeric titles'
         }
     ]
 });
