@@ -17,14 +17,11 @@ export function isDirectStatementInScope(scopeNode: DirectStatementScope, node: 
     let current = node;
 
     while (!Object.is(getParentNode(current), scopeNode)) {
-        current = getParentNode(current);
-
-        if (
-            isNestedStatementBoundary(current) &&
-            !(current.type === 'ExpressionStatement' && Object.is(getParentNode(current), scopeNode))
-        ) {
+        if (isNestedStatementBoundary(current)) {
             return false;
         }
+
+        current = getParentNode(current);
     }
 
     return current.type === 'ExpressionStatement';
