@@ -1,8 +1,8 @@
 import type { Rule } from 'eslint';
+import { expectNodeRange } from '../ast/node-location.ts';
 import {
     type AnyFunction,
     type BlockStatement,
-    getParentNode,
     isBlockStatement,
     isCallExpression,
     isIdentifier
@@ -13,17 +13,13 @@ import { collectCodeAfterCallbackHandlingNodes } from '../callback-handling-path
 import { getLastOrThrow } from '../list.ts';
 import { createTrackedCallbackVisitors, type TrackedCallbackFunction } from './callback-tracking.ts';
 
-function getPrecedingStatement(node: Rule.Node, body: Pick<BlockStatement, 'body'>): Rule.Node | null {
-    const parent = getParentNode(node);
-    if (Object.is(parent, body)) {
-        const index = body.body.findIndex(function (member) {
-            return Object.is(member, node);
-        });
-        const preceding = body.body[index - 1];
-        return preceding === undefined ? null : asRuleNode(preceding);
-    }
+type Statement = Readonly<BlockStatement['body'][number]>;
 
-    return getPrecedingStatement(parent, body);
+function findPrecedingStatement(node: Rule.Node, body: Pick<BlockStatement, 'body'>): Statement | undefined {
+    const [ nodeStart ] = expectNodeRange(node);
+    return body.body.findLast(function (statement) {
+        return expectNodeRange(statement)[1] <= nodeStart;
+    });
 }
 
 type CompletionCall = Extract<TraversableNode, { readonly type: 'CallExpression'; }>;
@@ -56,7 +52,7 @@ function findErrorCompletion(callback: Readonly<AnyFunction>, name: string, late
     if (!isBlockStatement(callback.body)) {
         return null;
     }
-    const branch = getPrecedingStatement(later, callback.body);
+    const branch = findPrecedingStatement(later, callback.body);
     if (branch?.type !== 'IfStatement' || branch.alternate !== null || !isIdentifier(branch.test)) {
         return null;
     }
