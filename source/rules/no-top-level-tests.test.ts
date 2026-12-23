@@ -109,6 +109,25 @@ ruleTester.run('no-top-level-tests', noTopLevelTestsRule, {
                 ecmaVersion: 2015
             },
             errors: [ { message: expectedErrorMessage, column: 24, line: 1, endLine: 1, endColumn: 30 } ]
+        },
+        {
+            code: 'if (enabled) it("first", () => {}); it("second", () => {});',
+            errors: [
+                { message: expectedErrorMessage, line: 1, column: 14, endLine: 1, endColumn: 35, suggestions: [] },
+                {
+                    message: expectedErrorMessage,
+                    line: 1,
+                    column: 37,
+                    endLine: 1,
+                    endColumn: 59,
+                    suggestions: [ {
+                        desc: 'Wrap these tests in a suite.',
+                        output:
+                            'if (enabled) it("first", () => {}); describe("tests", function () {\nit("second", () => {});\n});'
+                    } ]
+                }
+            ],
+            name: 'wraps only the direct top-level test after a conditional test'
         }
     ]
 });
