@@ -6,82 +6,43 @@ import { expectNodeRange } from '../ast/node-location.ts';
 type ExportNamedDeclarationNode = Readonly<Parameters<NonNullable<Rule.RuleListener['ExportNamedDeclaration']>>[0]>;
 type ExportDefaultDeclarationNode = Readonly<Parameters<NonNullable<Rule.RuleListener['ExportDefaultDeclaration']>>[0]>;
 type ExportAllDeclarationNode = Readonly<Parameters<NonNullable<Rule.RuleListener['ExportAllDeclaration']>>[0]>;
-type ImmutableExportNode<T> = { readonly [Key in keyof T]: T[Key]; };
-type ExportNode = ImmutableExportNode<
-    ExportAllDeclarationNode | ExportDefaultDeclarationNode | ExportNamedDeclarationNode
->;
-type NamedExportWithDeclaration = ImmutableExportNode<
-    ExportNamedDeclarationNode & {
-        readonly declaration: Exclude<ExportNamedDeclarationNode['declaration'], null | undefined>;
-    }
->;
-type DefaultExportWithNamedDeclaration = ImmutableExportNode<
-    ExportDefaultDeclarationNode & {
-        readonly declaration: {
-            readonly id: Readonly<Record<string, unknown>>;
-            readonly range?: Readonly<Rule.Node['range']>;
-            readonly type: 'ClassDeclaration' | 'FunctionDeclaration';
-        };
-    }
->;
-type ExportSuggestion = Readonly<NonNullable<Rule.ReportDescriptor['suggest']>[number]>;
+type ExportNode = ExportAllDeclarationNode | ExportDefaultDeclarationNode | ExportNamedDeclarationNode;
+type ExportSuggestions = NonNullable<Rule.ReportDescriptor['suggest']>;
+type DetectedExport = {
+    readonly node: ExportNode;
+    readonly suggest: ExportSuggestions;
+};
 
-function isNamedExportWithDeclaration(node: Readonly<ExportNode>): node is Readonly<NamedExportWithDeclaration> {
-    return node.type === 'ExportNamedDeclaration' && node.declaration !== null;
-}
+const namedExportKeywordCount = 1;
+const defaultExportKeywordCount = 2;
 
-function isNamedDefaultExportDeclaration(
-    node: Readonly<ExportNode>
-): node is Readonly<DefaultExportWithNamedDeclaration> {
-    return node.type === 'ExportDefaultDeclaration' &&
-        (node.declaration.type === 'ClassDeclaration' || node.declaration.type === 'FunctionDeclaration') &&
-        node.declaration.id !== null;
-}
-
-function isLocalNamedExportList(node: Readonly<ExportNode>): node is Readonly<ExportNamedDeclarationNode> {
-    return node.type === 'ExportNamedDeclaration' &&
-        node.source === null;
-}
-
-function removeExportKeywords(
+function suggestRemovingExportKeywords(
     sourceCode: Readonly<Rule.RuleContext['sourceCode']>,
-    fixer: Rule.RuleFixer,
-    node: Readonly<ExportNode>
-): readonly Rule.Fix[] {
-    const defaultExportKeywords = 2;
-    const numberOfExportKeywords = node.type === 'ExportDefaultDeclaration' ? defaultExportKeywords : 1;
-    const tokens = sourceCode.getFirstTokens(asRuleNode(node), numberOfExportKeywords);
-    return tokens.map(function (token) {
-        const [ start, end ] = token.range;
-        const suffix = sourceCode.text.slice(end);
-        const spaces = suffix.length - suffix.replace(/^[ \t]*/u, '').length;
-        return fixer.removeRange([ start, end + spaces ]);
-    });
+    node: ExportNode,
+    keywordCount: number
+): ExportSuggestions {
+    return [ {
+        messageId: 'removeExportKeyword',
+        fix(fixer) {
+            return sourceCode.getFirstTokens(asRuleNode(node), keywordCount).map(function (token) {
+                const [ start, end ] = token.range;
+                const suffix = sourceCode.text.slice(end);
+                const spaces = suffix.length - suffix.replace(/^[ \t]+/u, '').length;
+                return fixer.removeRange([ start, end + spaces ]);
+            });
+        }
+    } ];
 }
 
-function createExportSuggestions(
+function suggestForNamedExport(
     sourceCode: Readonly<Rule.RuleContext['sourceCode']>,
-    node: Readonly<ExportNode>
-): ExportSuggestion[] {
-    if (isNamedExportWithDeclaration(node)) {
-        return [ {
-            messageId: 'removeExportKeyword',
-            fix(fixer) {
-                return removeExportKeywords(sourceCode, fixer, node);
-            }
-        } ];
+    node: ExportNamedDeclarationNode
+): ExportSuggestions {
+    if (node.declaration !== null) {
+        return suggestRemovingExportKeywords(sourceCode, node, namedExportKeywordCount);
     }
 
-    if (isNamedDefaultExportDeclaration(node)) {
-        return [ {
-            messageId: 'removeExportKeyword',
-            fix(fixer) {
-                return removeExportKeywords(sourceCode, fixer, node);
-            }
-        } ];
-    }
-
-    if (isLocalNamedExportList(node) && sourceCode.getCommentsInside(asRuleNode(node)).length === 0) {
+    if (node.source === null && sourceCode.getCommentsInside(asRuleNode(node)).length === 0) {
         return [ {
             messageId: 'removeExportStatement',
             fix(fixer) {
@@ -91,6 +52,20 @@ function createExportSuggestions(
     }
 
     return [];
+}
+
+function isNamedDeclaration(declaration: Readonly<ExportDefaultDeclarationNode['declaration']>): boolean {
+    return (declaration.type === 'ClassDeclaration' || declaration.type === 'FunctionDeclaration') &&
+        declaration.id !== null;
+}
+
+function suggestForDefaultExport(
+    sourceCode: Readonly<Rule.RuleContext['sourceCode']>,
+    node: ExportDefaultDeclarationNode
+): ExportSuggestions {
+    return isNamedDeclaration(node.declaration)
+        ? suggestRemovingExportKeywords(sourceCode, node, defaultExportKeywordCount)
+        : [];
 }
 
 export const noExportsRule: Readonly<Rule.RuleModule> = {
@@ -111,49 +86,35 @@ export const noExportsRule: Readonly<Rule.RuleModule> = {
         languages: [ 'js/js' ]
     },
     create(context) {
-        const exportNodes: ExportNode[] = [];
-        let hasTestCase = false;
+        const { sourceCode } = context;
+        const detectedExports: DetectedExport[] = [];
+        let hasTestEntity = false;
 
         return createMochaVisitors(context, {
             'Program:exit'() {
-                if (!hasTestCase || exportNodes.length === 0) {
+                if (!hasTestEntity) {
                     return;
                 }
 
-                for (const node of exportNodes) {
-                    const suggestions = createExportSuggestions(context.sourceCode, node);
-
-                    context.report(
-                        suggestions.length === 0
-                            ? {
-                                node,
-                                messageId: 'unexpectedExport'
-                            }
-                            : {
-                                node,
-                                messageId: 'unexpectedExport',
-                                suggest: suggestions
-                            }
-                    );
+                for (const { node, suggest } of detectedExports) {
+                    context.report({ node, messageId: 'unexpectedExport', suggest });
                 }
             },
 
             anyTestEntity() {
-                if (!hasTestCase) {
-                    hasTestCase = true;
-                }
+                hasTestEntity = true;
             },
 
             ExportNamedDeclaration(node) {
-                exportNodes.push(node);
+                detectedExports.push({ node, suggest: suggestForNamedExport(sourceCode, node) });
             },
 
             ExportDefaultDeclaration(node) {
-                exportNodes.push(node);
+                detectedExports.push({ node, suggest: suggestForDefaultExport(sourceCode, node) });
             },
 
             ExportAllDeclaration(node) {
-                exportNodes.push(node);
+                detectedExports.push({ node, suggest: [] });
             }
         });
     }
