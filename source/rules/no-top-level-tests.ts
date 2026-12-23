@@ -1,5 +1,6 @@
 import type { Rule, Scope } from 'eslint';
 import type { Program } from 'estree';
+import { asRuleNode } from '../ast/rule-node.ts';
 import { getInterface } from '../settings.ts';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
 import { getMochaStatement, suggestWrappingStatements } from './mocha-structure-suggestion.ts';
@@ -10,31 +11,33 @@ function isTopLevelScope(scope: Readonly<Scope.Scope>): boolean {
 
 type TopLevelTest = { readonly node: Rule.Node; readonly statement: Rule.Node | null; };
 
-function takeAdjacentTests(program: Readonly<Program>, tests: readonly TopLevelTest[], position: number): Rule.Node[] {
+function takeLeadingTests(
+    statements: readonly Rule.Node[],
+    testStatements: ReadonlySet<unknown>
+): Rule.Node[] {
     const group: Rule.Node[] = [];
-    for (const candidate of tests) {
-        if (candidate.statement === null || !Object.is(candidate.statement, program.body[position + group.length])) {
+    for (const statement of statements) {
+        if (!testStatements.has(statement)) {
             break;
         }
-        group.push(candidate.statement);
+        group.push(statement);
     }
     return group;
 }
 
 function collectAdjacentTests(
     program: Readonly<Program>,
-    tests: readonly TopLevelTest[],
-    index: number
+    testStatements: ReadonlySet<unknown>,
+    first: Readonly<Rule.Node> | null
 ): Rule.Node[] {
     const position = program.body.findIndex(function (member) {
-        return Object.is(member, tests[index]?.statement);
+        return Object.is(member, first);
     });
-    const previous = tests[index - 1];
-    if (position === -1 || previous !== undefined && Object.is(previous.statement, program.body[position - 1])) {
+    if (position === -1 || testStatements.has(program.body[position - 1])) {
         return [];
     }
 
-    return takeAdjacentTests(program, tests.slice(index), position);
+    return takeLeadingTests(program.body.slice(position).map(asRuleNode), testStatements);
 }
 
 export const noTopLevelTestsRule: Readonly<Rule.RuleModule> = {
@@ -66,8 +69,11 @@ export const noTopLevelTestsRule: Readonly<Rule.RuleModule> = {
                 }
             },
             'Program:exit'(program) {
-                for (const [ index, test ] of tests.entries()) {
-                    const group = collectAdjacentTests(program, tests, index);
+                const testStatements = new Set(tests.map(function (test) {
+                    return test.statement;
+                }));
+                for (const test of tests) {
+                    const group = collectAdjacentTests(program, testStatements, test.statement);
                     context.report({
                         node: test.node,
                         messageId: 'unexpectedTopLevelTest',
