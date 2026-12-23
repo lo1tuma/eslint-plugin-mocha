@@ -6,7 +6,7 @@ import { getTitleDescription } from '../title-description.ts';
 import { getMochaStatement, suggestMovingStatement } from './mocha-structure-suggestion.ts';
 
 type HoistableSuite = {
-    readonly statement: Rule.Node;
+    readonly statement: NonNullable<ReturnType<typeof getMochaStatement>>;
     readonly title: string;
     readonly call: Rule.Node;
 };
