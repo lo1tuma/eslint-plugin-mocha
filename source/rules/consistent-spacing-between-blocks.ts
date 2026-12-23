@@ -8,20 +8,11 @@ import { getTopLevelMochaExpression, isDirectStatementInScope } from './direct-m
 
 const minimumAmountOfLinesBetweenNeeded = 2;
 
-function containsNode(
-    nodeA: Readonly<Except<Rule.Node, 'parent'>>,
-    nodeB: Readonly<Except<Rule.Node, 'parent'>>
-): boolean {
-    const rangeA = expectNodeRange(nodeA);
-    const rangeB = expectNodeRange(nodeB);
+function isWithinFirstStatement(scopeNode: Layer['scopeNode'], node: Readonly<Rule.Node>): boolean {
+    const [ , firstStatementEnd ] = expectNodeRange(getLastOrThrow(scopeNode.body.slice(0, 1)));
+    const [ , nodeEnd ] = expectNodeRange(node);
 
-    return rangeB[1] <= rangeA[1] && rangeB[0] >= rangeA[0];
-}
-
-function isFirstStatementInScope(scopeNode: Layer['scopeNode'], node: Readonly<Rule.Node>): boolean {
-    const [ firstNode ] = scopeNode.body;
-
-    return firstNode === undefined || containsNode(firstNode, node);
+    return nodeEnd <= firstStatementEnd;
 }
 
 type Layer = {
@@ -92,8 +83,8 @@ export const consistentSpacingBetweenBlocksRule: Readonly<Rule.RuleModule> = {
     },
 
     create(context) {
-        const layers: Layer[] = [];
         const { sourceCode } = context;
+        const layers: Layer[] = [ { entities: [], scopeNode: sourceCode.ast } ];
 
         function addEntityToCurrentLayer(visitorContext: Readonly<VisitorContext>): void {
             const currentLayer = getLastOrThrow(layers);
@@ -106,7 +97,7 @@ export const consistentSpacingBetweenBlocksRule: Readonly<Rule.RuleModule> = {
                         {
                             reportNode: visitorContext.node,
                             statementNode,
-                            beforeToken: sourceCode.getTokenBefore(statementNode, { includeComments: false })
+                            beforeToken: sourceCode.getTokenBefore(statementNode)
                         }
                     ]
                 };
@@ -120,7 +111,7 @@ export const consistentSpacingBetweenBlocksRule: Readonly<Rule.RuleModule> = {
                 const boundary = getSpacingBoundary(sourceCode, entity);
                 if (
                     boundary !== null && boundary.gap < minimumAmountOfLinesBetweenNeeded &&
-                    !isFirstStatementInScope(currentLayer.scopeNode, entity.statementNode)
+                    !isWithinFirstStatement(currentLayer.scopeNode, entity.statementNode)
                 ) {
                     context.report({
                         node: entity.reportNode,
@@ -153,10 +144,6 @@ export const consistentSpacingBetweenBlocksRule: Readonly<Rule.RuleModule> = {
                     checkCurrentLayer();
                     layers.pop();
                 }
-            },
-
-            Program(node) {
-                layers.push({ entities: [], scopeNode: node });
             },
 
             'Program:exit'() {
