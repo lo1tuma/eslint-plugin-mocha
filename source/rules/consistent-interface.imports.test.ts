@@ -63,6 +63,13 @@ ruleTester.run('consistent-interface type imports', consistentInterfaceRule, {
             name: 'keeps an import that is also used as a type'
         },
         {
+            code: 'import {describe} from "mocha"; describe("foo", () => {});',
+            output: 'describe("foo", () => {});',
+            languageOptions: typescriptLanguageOptions,
+            errors: [ { message, line: 1, column: 9, endLine: 1, endColumn: 17 } ],
+            name: 'removes an import that TypeScript code only uses as a value'
+        },
+        {
             code: 'import type {describe} from "mocha"; type Suite = typeof describe;',
             output: null,
             languageOptions: typescriptLanguageOptions,
