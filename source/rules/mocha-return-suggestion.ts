@@ -3,35 +3,40 @@ import type { AST, Rule, SourceCode } from 'eslint';
 import { expectNodeRange } from '../ast/node-location.ts';
 import type { AnyFunction, ReturnStatement } from '../ast/node-types.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
+import { expectReturnedExpression } from '../ast/return-statement.ts';
+import type { TraversableNode } from '../ast/visit-child-nodes.ts';
 import { getLastOrThrow } from '../list.ts';
 
 type ReturnEdit = Readonly<Rule.Fix>;
-type Completion = 'await' | 'callback';
 
 function dropReturnToken(source: Readonly<SourceCode>, keyword: Readonly<AST.Token>): ReturnEdit | null {
-    if (source.getTokenAfter(keyword)?.value === '(') {
+    if (getLastOrThrow(source.getTokensAfter(keyword, 1)).value === '(') {
         return null;
     }
     const [ start, end ] = keyword.range;
-    const suffix = source.text.slice(end);
-    const spaces = suffix.length - suffix.replace(/^[ \t]*/u, '').length;
+    const spaces = source.text.slice(end).search(/[^ \t]/u);
     return { range: [ start, end + spaces ], text: '' };
 }
 
-function shouldAddAwait(
-    completion: Completion,
-    expression: { readonly type: string; } | null | undefined
+function shouldAddAwait(awaitsResult: boolean, expression: Readonly<TraversableNode>): boolean {
+    return awaitsResult && expression.type !== 'AwaitExpression';
+}
+
+function isFinalStatement(
+    sourceCode: Readonly<SourceCode>,
+    callback: Readonly<AnyFunction>,
+    statement: Readonly<ReturnStatement>
 ): boolean {
-    return completion === 'await' && expression?.type !== 'AwaitExpression';
+    return Object.is(sourceCode.getTokenAfter(statement), sourceCode.getLastToken(callback.body));
 }
 
 function replaceFinalReturn(
     sourceCode: Readonly<SourceCode>,
     statement: Readonly<ReturnStatement>,
-    completion: Completion
+    awaitsResult: boolean
 ): ReturnEdit | null {
     const keyword = getLastOrThrow(sourceCode.getFirstTokens(asRuleNode(statement), 1));
-    return shouldAddAwait(completion, statement.argument)
+    return shouldAddAwait(awaitsResult, expectReturnedExpression(statement))
         ? { range: keyword.range, text: 'await' }
         : dropReturnToken(sourceCode, keyword);
 }
@@ -39,7 +44,7 @@ function replaceFinalReturn(
 function expandArrowBody(
     sourceCode: Readonly<SourceCode>,
     callback: Readonly<AnyFunction>,
-    completion: Completion
+    awaitsResult: boolean
 ): ReturnEdit | null {
     const arrow = getLastOrThrow(sourceCode.getTokensBefore(asRuleNode(callback.body), {
         filter: isArrowToken,
@@ -49,7 +54,7 @@ function expandArrowBody(
     const [ , end ] = expectNodeRange(callback);
     const body = sourceCode.text.slice(first.range[0], end);
     const trivia = sourceCode.text.slice(arrow.range[1], first.range[0]);
-    const prefix = shouldAddAwait(completion, callback.body) ? 'await ' : '';
+    const prefix = shouldAddAwait(awaitsResult, callback.body) ? 'await ' : '';
     return {
         range: [ arrow.range[1], end ],
         text: ` {${trivia === '' ? ' ' : trivia}${prefix}${body}; }`
@@ -60,17 +65,17 @@ export function prepareReturnEdit(
     sourceCode: Readonly<SourceCode>,
     callback: Readonly<AnyFunction>,
     statement: Readonly<ReturnStatement> | null,
-    completion: Completion
+    awaitsResult: boolean
 ): ReturnEdit | null {
     if (Object.getOwnPropertyDescriptor(callback, 'returnType')?.value !== undefined) {
         return null;
     }
 
     if (statement === null) {
-        return expandArrowBody(sourceCode, callback, completion);
+        return expandArrowBody(sourceCode, callback, awaitsResult);
     }
 
-    return callback.body.type === 'BlockStatement' && callback.body.body.at(-1) === statement
-        ? replaceFinalReturn(sourceCode, statement, completion)
+    return isFinalStatement(sourceCode, callback, statement)
+        ? replaceFinalReturn(sourceCode, statement, awaitsResult)
         : null;
 }

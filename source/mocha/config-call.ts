@@ -12,85 +12,40 @@ import {
 import { type TraversableNode, visitChildNodes } from '../ast/visit-child-nodes.ts';
 import { configCallNames, type MochaConfigCall } from './descriptors.ts';
 
-const suiteConfig = new Set<string>(configCallNames);
 const maximumTimeout = Number.parseInt('2147483647', 10);
-
-export type MochaConfigCallExpression = Readonly<CallExpression> & { readonly callee: MemberExpression; };
-
-function isMochaConfigCallName(value: string): value is MochaConfigCall {
-    return suiteConfig.has(value);
-}
 
 function isFiniteNumber(value: unknown): value is number {
     return Number.isFinite(value);
 }
 
-function getNamedConfigPropertyName(property: Readonly<CallExpression['callee']>): MochaConfigCall | null {
-    const name = isMemberExpression(property) && !property.computed && isIdentifier(property.property)
-        ? property.property.name
-        : null;
+function getMemberName(member: Readonly<MemberExpression>): string | null {
+    if (isLiteral(member.property)) {
+        return String(member.property.value);
+    }
 
-    return name !== null && isMochaConfigCallName(name) ? name : null;
+    return !member.computed && isIdentifier(member.property) ? member.property.name : null;
 }
 
-function getComputedConfigPropertyName(property: Readonly<CallExpression['callee']>): MochaConfigCall | null {
-    const name = isMemberExpression(property) && property.computed && isLiteral(property.property)
-        ? String(property.property.value)
-        : null;
-
-    return name !== null && isMochaConfigCallName(name) ? name : null;
-}
-
-function getPropertyName(
-    property: Readonly<CallExpression['callee']>
-): MochaConfigCall | null {
-    return getNamedConfigPropertyName(property) ?? getComputedConfigPropertyName(property);
-}
-
-function getMochaContextConfigExpression(
-    callee: Readonly<CallExpression['callee']>
-): Readonly<Extract<CallExpression['callee'], { readonly type: 'MemberExpression'; }>> | null {
+function getContextConfigName(callee: Readonly<CallExpression['callee']>): MochaConfigCall | undefined {
     if (!isMemberExpression(callee) || callee.object.type !== 'ThisExpression') {
-        return null;
+        return undefined;
     }
 
-    return getPropertyName(callee) === null
-        ? null
-        : callee;
-}
-
-function getFirstArgument(
-    node: Readonly<CallExpression>
-): Readonly<CallExpression['arguments'][number]> | undefined {
-    const [ firstArgument ] = node.arguments;
-
-    return firstArgument?.type === 'SpreadElement' ? undefined : firstArgument;
-}
-
-function isMochaContextConfigCall(
-    node: Readonly<TraversableNode>,
-    configName?: MochaConfigCall
-): node is MochaConfigCallExpression {
-    if (!isCallExpression(node)) {
-        return false;
-    }
-
-    const propertyName = getPropertyName(node.callee);
-    const matchingContextExpression = getMochaContextConfigExpression(node.callee);
-
-    return matchingContextExpression !== null &&
-        (configName === undefined || propertyName === configName);
+    const memberName = getMemberName(callee);
+    return configCallNames.find(function (configName) {
+        return configName === memberName;
+    });
 }
 
 export function isSuiteConfigCall(node: Readonly<TraversableNode>): boolean {
-    return isMochaContextConfigCall(node);
+    return isCallExpression(node) && getContextConfigName(node.callee) !== undefined;
 }
 
 export function getStaticNumericConfigValue(
     node: Readonly<CallExpression>,
     sourceCode: Readonly<SourceCode>
 ): number | null {
-    const firstArgument = getFirstArgument(node);
+    const [ firstArgument ] = node.arguments;
 
     if (firstArgument === undefined) {
         return null;
@@ -112,9 +67,9 @@ export function visitMochaContextConfigCalls(
     sourceCode: Readonly<SourceCode>,
     node: Readonly<TraversableNode>,
     configName: MochaConfigCall,
-    visitor: (callExpression: MochaConfigCallExpression) => void
+    visitor: (callExpression: Readonly<CallExpression>) => void
 ): void {
-    if (isMochaContextConfigCall(node, configName)) {
+    if (isCallExpression(node) && getContextConfigName(node.callee) === configName) {
         visitor(node);
     }
 

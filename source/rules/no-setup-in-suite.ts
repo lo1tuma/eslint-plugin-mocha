@@ -1,7 +1,7 @@
 import type { Rule } from 'eslint';
 import { extractMemberExpressionPath, isConstantPath } from '../ast/member-expression.ts';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
-import type { CallExpression, MemberExpression } from '../ast/node-types.ts';
+import { type CallExpression, isFunction, type MemberExpression } from '../ast/node-types.ts';
 import { isSuiteConfigCall } from '../mocha/config-call.ts';
 import { reformatLastPathSegmentWithCallExpressions } from '../mocha/name-details.ts';
 import { convertNameToPathArray, isSamePath } from '../mocha/path.ts';
@@ -14,11 +14,12 @@ import {
     type ResolvedAllowMochaCallOption
 } from './mocha-call-allowance.ts';
 
-const FUNCTION = 1;
-const SUITE = 2;
-
-function isNestedInSuiteBlock(nesting: readonly number[]): boolean {
-    return nesting.at(-1) === SUITE;
+function isNestedInSuiteBlock(node: Readonly<Rule.Node>, suiteCallbacks: Readonly<WeakSet<Rule.Node>>): boolean {
+    const { parent } = node;
+    if (parent === null) {
+        return false;
+    }
+    return isFunction(parent) ? suiteCallbacks.has(parent) : isNestedInSuiteBlock(parent, suiteCallbacks);
 }
 
 function reportCallExpression(
@@ -73,16 +74,7 @@ export const noSetupInSuiteRule: Readonly<Rule.RuleModule> = {
     create(context) {
         const { allow } = getRuleOption<ResolvedAllowMochaCallOption>(context);
         const allowedCalls = allow.map(normalizeAllowedCall);
-        let nesting: readonly number[] = [];
         const state = { suiteCallbacks: new WeakSet<Rule.Node>(), handled: new WeakSet<Rule.Node>() };
-
-        function enterFunction(node: Readonly<Rule.Node>): void {
-            nesting = [ ...nesting, state.suiteCallbacks.has(node) ? SUITE : FUNCTION ];
-        }
-
-        function exitFunction(): void {
-            nesting = nesting.slice(0, -1);
-        }
 
         function isAllowedCall(node: Readonly<CallExpression>): boolean {
             const calleeWithParent = { ...node.callee, parent: node };
@@ -102,7 +94,11 @@ export const noSetupInSuiteRule: Readonly<Rule.RuleModule> = {
         }
 
         function handleCallExpressionInSuite(node: Readonly<CallExpression>): void {
-            if (isNestedInSuiteBlock(nesting) && !isSuiteConfigCall(node) && !isAllowedCall(node)) {
+            if (
+                isNestedInSuiteBlock(node, state.suiteCallbacks) &&
+                !isSuiteConfigCall(node) &&
+                !isAllowedCall(node)
+            ) {
                 reportCallExpression(context, node, state.handled);
             }
         }
@@ -118,20 +114,13 @@ export const noSetupInSuiteRule: Readonly<Rule.RuleModule> = {
 
             nonMochaMemberExpression(node) {
                 if (
-                    isNestedInSuiteBlock(nesting) &&
+                    isNestedInSuiteBlock(node, state.suiteCallbacks) &&
                     !isSuiteConfigCall(node.parent) &&
                     !isAllowedCallMemberExpression(node)
                 ) {
                     reportMemberExpression(context, node, state.handled);
                 }
-            },
-
-            FunctionDeclaration: enterFunction,
-            'FunctionDeclaration:exit': exitFunction,
-            FunctionExpression: enterFunction,
-            'FunctionExpression:exit': exitFunction,
-            ArrowFunctionExpression: enterFunction,
-            'ArrowFunctionExpression:exit': exitFunction
+            }
         });
     }
 };

@@ -2,14 +2,8 @@ import type { Rule } from 'eslint';
 import { isRuleNode } from '../ast/rule-node.ts';
 import { isRecord } from '../record.ts';
 
-function readReportNode(descriptor: unknown): Rule.Node | undefined {
-    if (!isRecord(descriptor)) {
-        return undefined;
-    }
-
-    const node: unknown = Object.getOwnPropertyDescriptor(descriptor, 'node')?.value;
-
-    return isRuleNode(node) ? node : undefined;
+function readReportNode(descriptor: unknown): unknown {
+    return isRecord(descriptor) ? Object.getOwnPropertyDescriptor(descriptor, 'node')?.value : undefined;
 }
 
 export function isMochaCallbackReport(
@@ -18,5 +12,5 @@ export function isMochaCallbackReport(
 ): boolean {
     const node = readReportNode(descriptor);
 
-    return node !== undefined && mochaCallbacks.has(node);
+    return isRuleNode(node) && mochaCallbacks.has(node);
 }

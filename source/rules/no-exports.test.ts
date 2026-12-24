@@ -1,4 +1,6 @@
-import { RuleTester } from 'eslint';
+import {
+    RuleTesterWithoutDuplicateDetection as RuleTester
+} from '../rule-tester-without-duplicate-detection.test-support.ts';
 import { noExportsRule } from './no-exports.ts';
 
 const ruleTester = new RuleTester({ languageOptions: { sourceType: 'script' } });
@@ -27,6 +29,11 @@ ruleTester.run('no-exports', noExportsRule, {
         {
             code: 'beforeEach(function () {})',
             languageOptions: { ecmaVersion: 2019, sourceType: 'module' }
+        },
+        {
+            code: 'export default "foo"; export const bar = "foo";',
+            languageOptions: { ecmaVersion: 2019, sourceType: 'module' },
+            name: 'allows exports in a file without Mocha calls'
         }
     ],
 
@@ -290,6 +297,60 @@ ruleTester.run('no-exports', noExportsRule, {
                 endLine: 1,
                 endColumn: 55
             } ]
+        },
+        {
+            code: 'it("", function() {}); export default class Foo {}',
+            languageOptions: { ecmaVersion: 2019, sourceType: 'module' },
+            errors: [ {
+                message: expectedErrorMessage,
+                column: 24,
+                line: 1,
+                suggestions: [ {
+                    messageId: 'removeExportKeyword',
+                    output: 'it("", function() {}); class Foo {}'
+                } ],
+                endLine: 1,
+                endColumn: 51
+            } ],
+            name: 'suggests keeping a named default class as a declaration'
+        },
+        {
+            code: 'it("", function() {}); export \t const bar = "foo";',
+            languageOptions: { ecmaVersion: 2019, sourceType: 'module' },
+            errors: [ {
+                message: expectedErrorMessage,
+                column: 24,
+                line: 1,
+                endLine: 1,
+                endColumn: 51,
+                suggestions: [ {
+                    messageId: 'removeExportKeyword',
+                    output: 'it("", function() {}); const bar = "foo";'
+                } ]
+            } ],
+            name: 'removes all spaces and tabs after the export keyword'
+        },
+        {
+            code: 'it("", function() {}); export/* kept */ const bar = "foo";',
+            languageOptions: { ecmaVersion: 2019, sourceType: 'module' },
+            errors: [ {
+                message: expectedErrorMessage,
+                column: 24,
+                line: 1,
+                endLine: 1,
+                endColumn: 59,
+                suggestions: [ {
+                    messageId: 'removeExportKeyword',
+                    output: 'it("", function() {}); /* kept */ const bar = "foo";'
+                } ]
+            } ],
+            name: 'keeps a comment directly after the export keyword'
+        },
+        {
+            code: 'it("", function() {}); let foo; export { /* kept */ foo }',
+            languageOptions: { ecmaVersion: 2019, sourceType: 'module' },
+            errors: [ { message: expectedErrorMessage, column: 33, line: 1, endLine: 1, endColumn: 58 } ],
+            name: 'offers no suggestion for an export list that contains a comment'
         }
     ]
 });

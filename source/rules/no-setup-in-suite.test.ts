@@ -1,5 +1,8 @@
-import { type Rule, RuleTester } from 'eslint';
+import type { Rule } from 'eslint';
 import { suite, test } from 'mocha';
+import {
+    RuleTesterWithoutDuplicateDetection as RuleTester
+} from '../rule-tester-without-duplicate-detection.test-support.ts';
 import { withInterface } from '../mocha-interface-test-cases.ts';
 import { noSetupInSuiteRule } from './no-setup-in-suite.ts';
 
@@ -426,6 +429,18 @@ ruleTester.run('no-setup-in-suite', noSetupInSuiteRule, {
                 }
             ],
             name: 'reports configured Object.freeze references without calls'
+        },
+        {
+            code: 'describe("", function () { Symbol(a.b); it(); })',
+            options: [ { allow: [ 'Symbol' ] } ],
+            errors: [ { message: memberExpressionError, line: 1, column: 35, endLine: 1, endColumn: 38 } ],
+            name: 'reports member expressions passed to allowed calls'
+        },
+        {
+            code: 'describe("", function () { new Object.freeze(); it(); })',
+            options: [ { allow: [ 'Object.freeze' ] } ],
+            errors: [ { message: memberExpressionError, line: 1, column: 32, endLine: 1, endColumn: 45 } ],
+            name: 'reports constructors named like an allowed call'
         }
     ]
 });

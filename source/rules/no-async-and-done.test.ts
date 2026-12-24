@@ -1,5 +1,7 @@
 import { meta, parseForESLint } from '@typescript-eslint/parser';
-import { RuleTester } from 'eslint';
+import {
+    RuleTesterWithoutDuplicateDetection as RuleTester
+} from '../rule-tester-without-duplicate-detection.test-support.ts';
 import { noAsyncAndDoneRule } from './no-async-and-done.ts';
 
 const ruleTester = new RuleTester({ languageOptions: { sourceType: 'script' } });
@@ -121,6 +123,21 @@ ruleTester.run('no-async-and-done', noAsyncAndDoneRule, {
                 endColumn: 43,
                 suggestions: [ { messageId: 'keepPromiseMode', output: 'afterEach("title", async function() {});' } ]
             } ]
+        },
+        {
+            code: 'it("title", async function(done) { class Sandbox { #eval = 1; } });',
+            errors: [ {
+                message,
+                line: 1,
+                column: 13,
+                endLine: 1,
+                endColumn: 66,
+                suggestions: [ {
+                    messageId: 'keepPromiseMode',
+                    output: 'it("title", async function() { class Sandbox { #eval = 1; } });'
+                } ]
+            } ],
+            name: 'suggests promise mode next to a private member named eval'
         }
     ]
 });

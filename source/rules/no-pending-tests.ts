@@ -2,6 +2,7 @@ import { findVariable } from '@eslint-community/eslint-utils';
 import type { Rule, Scope, SourceCode } from 'eslint';
 import type { Comment as EstreeComment } from 'estree';
 import { createMochaVisitors, type VisitorContext } from '../ast/mocha-visitors.ts';
+import { expectNodeLocation } from '../ast/node-location.ts';
 import {
     type AnyFunction,
     expectCallExpression,
@@ -36,23 +37,12 @@ type PendingRuleConfiguration = {
 type CallExpression = Readonly<Extract<TraversableNode, { readonly type: 'CallExpression'; }>>;
 type RemovablePendingCallee = Extract<CallExpression['callee'], { readonly type: 'Identifier'; }> | PendingMemberCallee;
 type RemovablePendingCallExpression = CallExpression & { readonly callee: RemovablePendingCallee; };
-type LocationRange = {
-    readonly start: { readonly line: number; };
-    readonly end: { readonly line: number; };
-};
 
 const defaultOption: ResolvedOption = {
     allowSkippedWithComment: false
 };
 
 type PendingMemberCallee = Extract<CallExpression['callee'], { readonly type: 'MemberExpression'; }>;
-type Locatable = {
-    readonly loc?: LocationRange | null | undefined;
-};
-type KnownLocation = Locatable & {
-    readonly loc: NonNullable<Locatable['loc']>;
-};
-type KnownLocationComment = EstreeComment & KnownLocation;
 
 function isCallbackMissing(node: CallExpression): boolean {
     const [ firstArgument ] = node.arguments;
@@ -102,24 +92,15 @@ function fixPendingTest(
     return removeMochaModifier(sourceCode, fixer, expectMemberExpression(asRuleNode(node.callee)));
 }
 
-function hasKnownLocation(
-    value: Locatable
-): value is KnownLocation {
-    return value.loc !== undefined && value.loc !== null;
+function isAdjacentToComment(comment: Readonly<EstreeComment>, node: Readonly<Rule.Node>): boolean {
+    return expectNodeLocation(node).start.line - expectNodeLocation(comment).end.line <= 1;
 }
 
-function isAdjacentToComment(comment: EstreeComment, node: Readonly<Rule.Node>): boolean {
-    return hasKnownLocation(comment) &&
-        hasKnownLocation(node) &&
-        node.loc.start.line - comment.loc.end.line <= 1;
-}
-
-function isStandaloneLeadingComment(sourceCode: Readonly<SourceCode>, comment: KnownLocationComment): boolean {
+function isStandaloneLeadingComment(sourceCode: Readonly<SourceCode>, comment: Readonly<EstreeComment>): boolean {
     const tokenBeforeComment = sourceCode.getTokenBefore(comment, { includeComments: true });
 
     return tokenBeforeComment === null ||
-        !hasKnownLocation(tokenBeforeComment) ||
-        tokenBeforeComment.loc.end.line < comment.loc.start.line;
+        expectNodeLocation(tokenBeforeComment).end.line < expectNodeLocation(comment).start.line;
 }
 
 function hasAdjacentLeadingComment(
@@ -129,7 +110,6 @@ function hasAdjacentLeadingComment(
     const lastComment = sourceCode.getCommentsBefore(node).at(-1);
 
     return lastComment !== undefined &&
-        hasKnownLocation(lastComment) &&
         isAdjacentToComment(lastComment, node) &&
         isStandaloneLeadingComment(sourceCode, lastComment);
 }
@@ -149,19 +129,17 @@ function isGlobalName(scope: Readonly<Scope.Scope>, name: string): boolean {
     return variable === null || variable.defs.length === 0;
 }
 
-function isCanonicalPendingGlobal(scope: Readonly<Scope.Scope>, name: string, resolved: string | null): boolean {
-    return resolved === `${name}()` && name.startsWith('x') &&
-        isGlobalName(scope, name) && isGlobalName(scope, name.slice(1));
+function isPendingGlobalWithActiveCounterpart(scope: Readonly<Scope.Scope>, pendingName: string): boolean {
+    return isGlobalName(scope, pendingName) && isGlobalName(scope, pendingName.slice(1));
 }
 
 function canRemovePendingModifier(
     sourceCode: Readonly<SourceCode>,
-    node: Readonly<CallExpression>,
-    resolvedName: string | null
+    node: Readonly<CallExpression>
 ): node is Readonly<RemovablePendingCallExpression> {
     const { callee } = node;
     if (isIdentifier(callee)) {
-        return isCanonicalPendingGlobal(sourceCode.getScope(node), callee.name, resolvedName);
+        return isPendingGlobalWithActiveCounterpart(sourceCode.getScope(node), callee.name);
     }
 
     return isPendingMemberExpression(callee) && !isThisSkipMemberExpression(callee);
@@ -188,11 +166,10 @@ function visitThisSkipCalls(
 function reportSkipped(
     context: Readonly<Rule.RuleContext>,
     node: CallExpression,
-    resolvedName: string | null,
     messageId: 'unexpectedPendingTest' | 'unexpectedSkippedTestWithoutComment'
 ): void {
     const nodeToReport = node.callee.type === 'MemberExpression' ? node.callee.property : node.callee;
-    const reportDescriptor: Rule.ReportDescriptor = canRemovePendingModifier(context.sourceCode, node, resolvedName)
+    const reportDescriptor: Rule.ReportDescriptor = canRemovePendingModifier(context.sourceCode, node)
         ? {
             node: nodeToReport,
             messageId,
@@ -228,7 +205,6 @@ function checkPendingTestCase(
         reportSkipped(
             context,
             node,
-            visitorContext.name,
             configuration.allowSkippedWithComment ? 'unexpectedSkippedTestWithoutComment' : 'unexpectedPendingTest'
         );
     }
@@ -249,7 +225,6 @@ function checkPendingSuite(
         reportSkipped(
             context,
             node,
-            visitorContext.name,
             configuration.allowSkippedWithComment ? 'unexpectedSkippedTestWithoutComment' : 'unexpectedPendingTest'
         );
     }
@@ -274,7 +249,6 @@ function checkPendingCallback(
         reportSkipped(
             context,
             thisSkipCall,
-            null,
             configuration.allowSkippedWithComment ? 'unexpectedSkippedTestWithoutComment' : 'unexpectedPendingTest'
         );
     });

@@ -1,15 +1,12 @@
 import type { Rule } from 'eslint';
-import { getParentNode, isFunction } from '../ast/node-types.ts';
+import { getParentNode } from '../ast/node-types.ts';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
+import { getLastOrThrow } from '../list.ts';
 import { getMochaStatement, suggestMovingStatement } from './mocha-structure-suggestion.ts';
 
 function isDirectRegistration(statement: Rule.Node, parents: readonly Rule.Node[]): boolean {
-    const block = getParentNode(statement);
-    if (block.type !== 'BlockStatement') {
-        return false;
-    }
-    const callback = getParentNode(block);
-    return isFunction(callback) && parents.includes(getParentNode(callback));
+    const callback = getParentNode(getParentNode(statement));
+    return parents.includes(getParentNode(callback));
 }
 
 export const noNestedTestsRule: Readonly<Rule.RuleModule> = {
@@ -36,11 +33,10 @@ export const noNestedTestsRule: Readonly<Rule.RuleModule> = {
 
         function suggestHoisting(node: Rule.Node): NonNullable<Rule.ReportDescriptor['suggest']> {
             const statement = getMochaStatement(node);
-            const [ registration ] = registrations;
-            if (statement === null || registration === undefined || !isDirectRegistration(statement, registrations)) {
+            if (statement === null || !isDirectRegistration(statement, registrations)) {
                 return [];
             }
-            const outer = getMochaStatement(registration);
+            const outer = getMochaStatement(getLastOrThrow(registrations.slice(0, 1)));
             return outer === null ? [] : suggestMovingStatement(context.sourceCode, statement, outer, {
                 desc: 'Register outside the test or hook.',
                 title: null
@@ -79,32 +75,28 @@ export const noNestedTestsRule: Readonly<Rule.RuleModule> = {
         }
 
         return createMochaVisitors(context, {
-            anyTestEntity(visitorContext) {
-                if (visitorContext.type === 'suite') {
-                    reportNestedSuite(visitorContext.node);
-                    return;
-                }
-
-                if (visitorContext.type === 'testCase') {
-                    reportNestedTestCase(visitorContext.node);
-                    registrations.push(visitorContext.node);
-                    testCaseNesting += 1;
-                    return;
-                }
-
-                if (visitorContext.type === 'hook') {
-                    enterHook(visitorContext.node);
-                }
+            suite({ node }) {
+                reportNestedSuite(node);
             },
 
-            'anyTestEntity:exit'(visitorContext) {
-                if (visitorContext.type === 'testCase') {
-                    registrations.pop();
-                    testCaseNesting -= 1;
-                } else if (visitorContext.type === 'hook') {
-                    registrations.pop();
-                    hooksNesting -= 1;
-                }
+            testCase({ node }) {
+                reportNestedTestCase(node);
+                registrations.push(node);
+                testCaseNesting += 1;
+            },
+
+            'testCase:exit'() {
+                registrations.pop();
+                testCaseNesting -= 1;
+            },
+
+            hook({ node }) {
+                enterHook(node);
+            },
+
+            'hook:exit'() {
+                registrations.pop();
+                hooksNesting -= 1;
             }
         });
     }

@@ -8,6 +8,7 @@ import {
     isConstantPath
 } from './member-expression.ts';
 import {
+    expectVariableDeclaration,
     type IdentifierPattern,
     isAssignmentProperty,
     isIdentifierPattern,
@@ -19,14 +20,8 @@ import {
 import { findParentNodeAndPathForIdentifier, type ResolvedReference } from './resolved-reference.ts';
 import { asRuleNode } from './rule-node.ts';
 
-function isConstVariableDeclarationParent(
-    parent: Rule.Node | null
-): parent is Extract<Rule.Node, { readonly type: 'VariableDeclaration'; }> {
-    return parent?.type === 'VariableDeclaration' && parent.kind === 'const';
-}
-
 function isAliasConstAssignment(node: Rule.Node): node is VariableDeclarator {
-    return isVariableDeclarator(node) && isConstVariableDeclarationParent(node.parent);
+    return isVariableDeclarator(node) && expectVariableDeclaration(node.parent).kind === 'const';
 }
 
 type IdentifierWithPath = { readonly identifier: IdentifierPattern; readonly path: DynamicPath; };

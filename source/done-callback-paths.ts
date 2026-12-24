@@ -144,36 +144,12 @@ function computeEntryState(
     }));
 }
 
-export function enqueueNextSegments(
-    nextSegments: readonly Readonly<Rule.CodePathSegment>[],
-    pendingSegments: readonly Rule.CodePathSegment[],
-    queuedSegmentIds: ReadonlySet<string>
-): readonly [readonly Rule.CodePathSegment[], ReadonlySet<string>] {
-    let nextPendingSegments = pendingSegments;
-    let nextQueuedSegmentIds = queuedSegmentIds;
-
-    nextSegments.forEach(function enqueueNextSegment(nextSegment) {
-        if (!nextQueuedSegmentIds.has(nextSegment.id)) {
-            nextPendingSegments = [ ...nextPendingSegments, nextSegment ];
-            nextQueuedSegmentIds = new Set([ ...nextQueuedSegmentIds, nextSegment.id ]);
-        }
-    });
-
-    return [ nextPendingSegments, nextQueuedSegmentIds ];
-}
-
 function segmentHasUnhandledReturnPath(
     exitStatesBySegmentId: ReadonlyMap<string, Readonly<PendingPathState>>,
     segment: Readonly<Rule.CodePathSegment>
 ): boolean {
     return (exitStatesBySegmentId.get(segment.id) ?? createHandledPendingPathState()).hasUnhandledPath;
 }
-
-type PendingSegmentQueue = {
-    readonly exitStatesBySegmentId: ReadonlyMap<string, Readonly<PendingPathState>>;
-    readonly pendingSegments: readonly Rule.CodePathSegment[];
-    readonly queuedSegmentIds: ReadonlySet<string>;
-};
 
 function processPendingSegment(
     context: Readonly<AnalysisContext>,
@@ -194,94 +170,32 @@ function processPendingSegment(
     );
 }
 
-function hasUnprocessedSegments(pendingSegments: readonly Rule.CodePathSegment[]): boolean {
-    return pendingSegments.length > 0;
-}
+function collectExitStates(context: Readonly<AnalysisContext>): ReadonlyMap<string, Readonly<PendingPathState>> {
+    const exitStatesBySegmentId = new Map<string, Readonly<PendingPathState>>();
+    let pendingSegments: ReadonlySet<Rule.CodePathSegment> = new Set([ context.codePath.initialSegment ]);
 
-function createPendingSegmentQueue(context: Readonly<AnalysisContext>): PendingSegmentQueue {
-    return {
-        exitStatesBySegmentId: new Map<string, Readonly<PendingPathState>>(),
-        pendingSegments: [ context.codePath.initialSegment ],
-        queuedSegmentIds: new Set([ context.codePath.initialSegment.id ])
-    };
-}
+    function updateExitState(segment: Readonly<Rule.CodePathSegment>): boolean {
+        const previousState = exitStatesBySegmentId.get(segment.id);
+        const nextState = processPendingSegment(context, segment, exitStatesBySegmentId);
+        exitStatesBySegmentId.set(segment.id, nextState);
 
-function removeQueuedSegmentId(
-    queuedSegmentIds: ReadonlySet<string>,
-    segmentId: string | undefined
-): ReadonlySet<string> {
-    return new Set(
-        Array.from(queuedSegmentIds).filter(function (queuedSegmentId) {
-            return queuedSegmentId !== segmentId;
-        })
-    );
-}
-
-function dropPendingSegment(queue: Readonly<PendingSegmentQueue>): readonly [
-    Rule.CodePathSegment | undefined,
-    PendingSegmentQueue
-] {
-    const [ segment, ...pendingSegments ] = queue.pendingSegments;
-
-    return [
-        segment,
-        {
-            ...queue,
-            pendingSegments,
-            queuedSegmentIds: removeQueuedSegmentId(queue.queuedSegmentIds, segment?.id)
-        }
-    ];
-}
-
-function processKnownPendingSegment(
-    context: Readonly<AnalysisContext>,
-    queue: Readonly<PendingSegmentQueue>,
-    segment: Readonly<Rule.CodePathSegment>
-): PendingSegmentQueue {
-    const nextState = processPendingSegment(context, segment, queue.exitStatesBySegmentId);
-    const previousState = queue.exitStatesBySegmentId.get(segment.id);
-
-    if (previousState !== undefined && haveSamePendingPathStates(previousState, nextState)) {
-        return queue;
+        return previousState === undefined || !haveSamePendingPathStates(previousState, nextState);
     }
 
-    const [ pendingSegments, queuedSegmentIds ] = enqueueNextSegments(
-        segment.nextSegments,
-        queue.pendingSegments,
-        queue.queuedSegmentIds
-    );
-
-    return {
-        exitStatesBySegmentId: new Map([
-            ...queue.exitStatesBySegmentId,
-            [ segment.id, nextState ]
-        ]),
-        pendingSegments,
-        queuedSegmentIds
-    };
-}
-
-function processAllPendingSegments(
-    context: Readonly<AnalysisContext>,
-    initialQueue: PendingSegmentQueue
-): PendingSegmentQueue {
-    let queue = initialQueue;
-
-    while (hasUnprocessedSegments(queue.pendingSegments)) {
-        const [ segment, queueWithoutSegment ] = dropPendingSegment(queue);
-        queue = queueWithoutSegment;
-        if (segment !== undefined) {
-            queue = processKnownPendingSegment(context, queue, segment);
-        }
+    while (pendingSegments.size > 0) {
+        const changedSegments = Array.from(pendingSegments).filter(updateExitState);
+        pendingSegments = new Set(changedSegments.flatMap(function (segment) {
+            return segment.nextSegments;
+        }));
     }
 
-    return queue;
+    return exitStatesBySegmentId;
 }
 
 export function hasUnhandledReturnPath(context: Readonly<AnalysisContext>): boolean {
-    const queue = processAllPendingSegments(context, createPendingSegmentQueue(context));
+    const exitStatesBySegmentId = collectExitStates(context);
 
     return context.codePath.returnedSegments.some(function (segment) {
-        return segmentHasUnhandledReturnPath(queue.exitStatesBySegmentId, segment);
+        return segmentHasUnhandledReturnPath(exitStatesBySegmentId, segment);
     });
 }

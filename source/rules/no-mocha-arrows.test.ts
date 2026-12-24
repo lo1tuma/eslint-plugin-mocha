@@ -1,4 +1,6 @@
-import { RuleTester } from 'eslint';
+import {
+    RuleTesterWithoutDuplicateDetection as RuleTester
+} from '../rule-tester-without-duplicate-detection.test-support.ts';
 import { noMochaArrowsRule } from './no-mocha-arrows.ts';
 
 const ruleTester = new RuleTester({
@@ -227,6 +229,27 @@ ruleTester.run('no-mocha-arrows', noMochaArrowsRule, {
             code: 'const foo = () => {}; foo("", () => {}); it(() => { assert(something, false); })',
             output: 'const foo = () => {}; foo("", () => {}); it(function() { assert(something, false); })',
             errors: [ { message: expectedErrorMessage, column: 42, line: 1, endLine: 1, endColumn: 81 } ]
+        },
+        {
+            code: 'it(() => /* why */ { check(); });',
+            output: 'it(function()/* why */ { check(); });',
+            languageOptions: { ecmaVersion: 2017 },
+            errors,
+            name: 'keeps a block comment before the body'
+        },
+        {
+            code: 'it(() => { class Fixture { read = () => this; } });',
+            output: 'it(function() { class Fixture { read = () => this; } });',
+            languageOptions: { ecmaVersion: 2022 },
+            errors,
+            name: 'ignores this in a class field arrow'
+        },
+        {
+            code: 'it(() => { check(import.meta.url); });',
+            output: 'it(function() { check(import.meta.url); });',
+            languageOptions: { ecmaVersion: 2020, sourceType: 'module' },
+            errors,
+            name: 'ignores import.meta'
         }
     ]
 });

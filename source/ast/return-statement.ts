@@ -15,6 +15,18 @@ export function isReturnOfUndefined(node: Readonly<ReturnStatement>): boolean {
     return isImplicitUndefined || isExplicitUndefined(argument);
 }
 
+export function expectReturnedExpression(
+    node: Readonly<ReturnStatement>
+): NonNullable<ReturnStatement['argument']> {
+    const { argument } = node;
+
+    if (argument === null || argument === undefined) {
+        throw new TypeError('Expected return statement with an expression.');
+    }
+
+    return argument;
+}
+
 export function findReturnStatement(nodes: Readonly<BlockStatement['body']>): Readonly<ReturnStatement | undefined> {
     return nodes.find(isReturnStatement);
 }

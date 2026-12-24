@@ -1,4 +1,6 @@
-import { RuleTester } from 'eslint';
+import {
+    RuleTesterWithoutDuplicateDetection as RuleTester
+} from '../rule-tester-without-duplicate-detection.test-support.ts';
 import { withInterface } from '../mocha-interface-test-cases.ts';
 import { maxTopLevelSuitesRule } from './max-top-level-suites.ts';
 

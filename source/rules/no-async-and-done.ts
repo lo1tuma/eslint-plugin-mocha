@@ -1,6 +1,6 @@
 import type { Rule, Scope, SourceCode } from 'eslint';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
-import { type AnyFunction, isFunction } from '../ast/node-types.ts';
+import { type AnyFunction, isFunction, isFunctionExpression } from '../ast/node-types.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 import { type TraversableNode, visitChildNodes, visitWithoutNestedFunctions } from '../ast/visit-child-nodes.ts';
 import { getIdentifierCallbackParameter, hasCallbackParameter } from '../mocha/callback-parameter.ts';
@@ -29,7 +29,7 @@ function hasParameterComments(source: Readonly<SourceCode>, parameter: Rule.Node
 }
 
 function canRemoveParameter(source: Readonly<SourceCode>, node: Readonly<AnyFunction>, parameter: Rule.Node): boolean {
-    const namedFunction = node.type === 'FunctionExpression' && node.id !== null;
+    const namedFunction = isFunctionExpression(node) && node.id !== null;
     return !namedFunction && !canReadParameterIndirectly(source, node.body) && !hasParameterComments(source, parameter);
 }
 
@@ -103,18 +103,13 @@ function suggestCallbackMode(
 }
 
 function suggestCompletionMode(context: Readonly<Rule.RuleContext>, node: Readonly<AnyFunction>): Suggestions {
-    const callback = getIdentifierCallbackParameter(node);
-    if (callback === undefined || node.params.at(-1) !== callback) {
+    const callback = getLastOrThrow(node.params);
+    if (!Object.is(callback, getIdentifierCallbackParameter(node))) {
         return [];
     }
 
     const { sourceCode } = context;
-    const declarations = sourceCode.getDeclaredVariables(asRuleNode(node));
-    const variable = getLastOrThrow(declarations.filter(function (candidate) {
-        return candidate.identifiers.some(function (identifier) {
-            return Object.is(identifier, callback);
-        });
-    }));
+    const variable = getLastOrThrow(sourceCode.getDeclaredVariables(asRuleNode(node)));
     return variable.references.length === 0
         ? suggestPromiseMode(sourceCode, node, asRuleNode(callback))
         : suggestCallbackMode(sourceCode, node, variable);

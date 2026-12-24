@@ -2,7 +2,12 @@
 import { isArrowToken } from '@eslint-community/eslint-utils';
 import type { AST, Rule, Scope, SourceCode } from 'eslint';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
-import { type ArrowFunctionExpression, getParentNode, isArrowFunctionExpression } from '../ast/node-types.ts';
+import {
+    type ArrowFunctionExpression,
+    getParentNode,
+    isArrowFunctionExpression,
+    isIdentifier
+} from '../ast/node-types.ts';
 
 function extractSourceTextByRange(sourceCode: Readonly<SourceCode>, start: number, end: number): string {
     return sourceCode.text.slice(start, end).trim();
@@ -56,7 +61,7 @@ function fixArrowFunction(
     const bodyStart = sourceCode.getTokenAfter(arrow)!.range[0];
     const triviaAfterArrow = sourceCode.text.slice(arrow.range[1], bodyStart);
     if (fn.body.type === 'BlockStatement') {
-        const lastCommentIsLine = sourceCode.getTokenBefore(fn.body, { includeComments: true })?.type === 'Line';
+        const lastCommentIsLine = sourceCode.getTokenBefore(fn.body, { includeComments: true })!.type === 'Line';
         return fixer.replaceTextRange(
             [ fn.range![0], bodyStart ],
             lastCommentIsLine
@@ -102,16 +107,16 @@ export const noMochaArrowsRule: Readonly<Rule.RuleModule> = {
         const arrowsUsingLexicalBindings = new WeakSet<Scope.Scope['block']>();
 
         function recordLexicalBinding(node: Readonly<Rule.Node>): void {
-            let scope: Scope.Scope | undefined = sourceCode.getScope(node).variableScope;
-            while (scope?.type === 'function' && scope.block.type === 'ArrowFunctionExpression') {
+            let scope = sourceCode.getScope(node).variableScope;
+            while (scope.type === 'function' && scope.block.type === 'ArrowFunctionExpression') {
                 arrowsUsingLexicalBindings.add(scope.block);
-                scope = scope.upper?.variableScope;
+                scope = scope.upper!.variableScope;
             }
         }
 
         return createMochaVisitors(context, {
             CallExpression(node) {
-                if (!node.optional && node.callee.type === 'Identifier' && node.callee.name === 'eval') {
+                if (!node.optional && isIdentifier(node.callee) && node.callee.name === 'eval') {
                     recordLexicalBinding(node);
                 }
             },

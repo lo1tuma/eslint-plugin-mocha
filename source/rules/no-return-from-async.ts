@@ -1,12 +1,13 @@
 import type { Rule } from 'eslint';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
 import type { AnyFunction, ReturnStatement } from '../ast/node-types.ts';
-import { findReturnStatement } from '../ast/return-statement.ts';
+import { expectReturnedExpression, findReturnStatement } from '../ast/return-statement.ts';
+import type { TraversableNode } from '../ast/visit-child-nodes.ts';
 import { prepareReturnEdit } from './mocha-return-suggestion.ts';
 import { isLiteralOrUndefinedReturn } from './mocha-return-rule.ts';
 
-function isAwaitableExpression(expression: { readonly type: string; } | null | undefined): boolean {
-    return expression?.type === 'CallExpression' || expression?.type === 'AwaitExpression';
+function isAwaitableExpression(expression: Readonly<TraversableNode>): boolean {
+    return expression.type === 'CallExpression' || expression.type === 'AwaitExpression';
 }
 
 function suggestAwaitingResult(
@@ -14,16 +15,15 @@ function suggestAwaitingResult(
     callback: Readonly<AnyFunction>,
     statement: Readonly<ReturnStatement> | null
 ): NonNullable<Rule.ReportDescriptor['suggest']> {
-    const expression = statement === null ? callback.body : statement.argument;
+    const expression = statement === null ? callback.body : expectReturnedExpression(statement);
     if (!isAwaitableExpression(expression)) {
         return [];
     }
 
-    const edit = prepareReturnEdit(context.sourceCode, callback, statement, 'await');
-    return edit === null ? [] : [ {
+    return [ {
         messageId: 'awaitWithoutReturning',
         fix() {
-            return edit;
+            return prepareReturnEdit(context.sourceCode, callback, statement, true);
         }
     } ];
 }

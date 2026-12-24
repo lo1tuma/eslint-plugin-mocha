@@ -1,4 +1,6 @@
-import { RuleTester } from 'eslint';
+import {
+    RuleTesterWithoutDuplicateDetection as RuleTester
+} from '../rule-tester-without-duplicate-detection.test-support.ts';
 import { noAsyncSuiteRule } from './no-async-suite.ts';
 
 const ruleTester = new RuleTester({ languageOptions: { sourceType: 'script' } });

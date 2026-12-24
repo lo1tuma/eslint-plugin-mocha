@@ -1,10 +1,16 @@
 import { findVariable } from '@eslint-community/eslint-utils';
 import type { Rule, Scope, SourceCode } from 'eslint';
-import type { BlockStatement } from 'estree';
 import { expectNodeRange } from '../ast/node-location.ts';
-import { getParentNode, isFunction } from '../ast/node-types.ts';
+import {
+    type BlockStatement,
+    type CallExpression,
+    getParentNode,
+    isBlockStatement,
+    isCallExpression,
+    isFunction,
+    isIdentifier
+} from '../ast/node-types.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
-import type { TraversableNode } from '../ast/visit-child-nodes.ts';
 import { getLastOrThrow } from '../list.ts';
 import { getReferencesInRange, isWithinRange, retainsReferenceBinding } from '../ast/scoped-references.ts';
 import { getMochaStatement, insertSetupAfterDirectives } from './mocha-structure-suggestion.ts';
@@ -12,54 +18,48 @@ import { getMochaStatement, insertSetupAfterDirectives } from './mocha-structure
 const testNames = new Set([ 'it', 'specify', 'test' ]);
 type Suggestion = Readonly<NonNullable<Rule.ReportDescriptor['suggest']>[number]>;
 
-function findDirectStatement(node: Rule.Node): Rule.Node | null {
+type SuiteStatement = {
+    readonly statement: Rule.Node;
+    readonly suiteBody: BlockStatement;
+};
+
+function findSuiteStatement(node: Rule.Node): SuiteStatement | null {
     const parent = getParentNode(node);
-    if (parent.type === 'BlockStatement') {
-        return node;
+    if (isBlockStatement(parent)) {
+        return isFunction(getParentNode(parent)) ? { statement: node, suiteBody: parent } : null;
     }
-    return isFunction(parent) ? null : findDirectStatement(parent);
+    return isFunction(parent) ? null : findSuiteStatement(parent);
 }
 
-function hasFixtureInitializer(statement: Readonly<Rule.Node>): boolean {
-    return statement.type === 'VariableDeclaration' && statement.kind === 'const' &&
-        statement.declarations.length === 1 && statement.declarations[0]?.id.type === 'Identifier';
+function isMovableStatement(statement: Readonly<Rule.Node>): boolean {
+    if (statement.type !== 'VariableDeclaration') {
+        return statement.type === 'ExpressionStatement';
+    }
+    return statement.kind === 'const' && statement.declarations.length === 1 &&
+        getLastOrThrow(statement.declarations).id.type === 'Identifier';
 }
 
 function isMovableSetup(source: Readonly<SourceCode>, statement: Readonly<Rule.Node>): boolean {
-    return (statement.type === 'ExpressionStatement' || hasFixtureInitializer(statement)) &&
+    return isMovableStatement(statement) &&
         source.getCommentsBefore(statement).length === 0 && source.getCommentsAfter(statement).length === 0 &&
         !/\b(?:this|super|await|yield)\b/u.test(source.getText(statement));
 }
 
-function getBlockBody(callback: Readonly<TraversableNode> | undefined): BlockStatement | null {
-    return callback !== undefined && isFunction(callback) && callback.body.type === 'BlockStatement'
-        ? callback.body
-        : null;
+function isGlobalTestCall(source: Readonly<SourceCode>, node: Rule.Node): node is CallExpression {
+    return isCallExpression(node) && isIdentifier(node.callee) && testNames.has(node.callee.name) &&
+        (findVariable(source.getScope(node), node.callee.name)?.defs.length ?? 0) === 0;
 }
 
-function readTestCallback(call: Readonly<Rule.Node>): BlockStatement | null {
-    if (call.type !== 'CallExpression' || call.callee.type !== 'Identifier' || getMochaStatement(call) === null) {
-        return null;
-    }
-    const callback = call.arguments.at(-1);
-    return getBlockBody(callback);
-}
-
-function isGlobalTestCall(source: Readonly<SourceCode>, call: Readonly<Rule.Node>): boolean {
-    if (call.type !== 'CallExpression' || call.callee.type !== 'Identifier') {
-        return false;
-    }
-    const { name } = call.callee;
-    const binding = findVariable(source.getScope(call), name);
-    return testNames.has(name) && (binding?.defs.length ?? 0) === 0;
-}
-
-function getTestBody(source: Readonly<SourceCode>, statement: Rule.Node): BlockStatement | null {
+function getTestBody(source: Readonly<SourceCode>, statement: Readonly<Rule.Node>): BlockStatement | null {
     if (statement.type !== 'ExpressionStatement') {
         return null;
     }
     const call = asRuleNode(statement.expression);
-    return isGlobalTestCall(source, call) ? readTestCallback(call) : null;
+    if (!isGlobalTestCall(source, call) || getMochaStatement(call) === null) {
+        return null;
+    }
+    const callback = getLastOrThrow(call.arguments);
+    return isFunction(callback) && isBlockStatement(callback.body) ? callback.body : null;
 }
 
 function collectTestBodies(
@@ -82,9 +82,7 @@ function collectTestBodies(
 }
 
 function canMoveFixtureReferences(
-    source: Readonly<SourceCode>,
     variable: Readonly<Scope.Variable>,
-    name: string,
     tests: readonly BlockStatement[]
 ): boolean {
     const ranges = tests.map(expectNodeRange);
@@ -92,8 +90,6 @@ function canMoveFixtureReferences(
         return reference.init === true || ranges.some(function (range) {
             return isWithinRange(reference.identifier, range);
         });
-    }) && tests.every(function (body) {
-        return findVariable(source.getScope(asRuleNode(body)), name) === variable;
     });
 }
 
@@ -102,12 +98,9 @@ function canLocalizeFixture(
     statement: Readonly<Rule.Node>,
     tests: readonly BlockStatement[]
 ): boolean {
-    const binding = statement.type === 'VariableDeclaration' ? statement.declarations[0]?.id : undefined;
-    if (binding?.type !== 'Identifier') {
-        return true;
-    }
-    const variable = getLastOrThrow(source.getDeclaredVariables(statement));
-    return canMoveFixtureReferences(source, variable, binding.name, tests);
+    return source.getDeclaredVariables(statement).every(function (variable) {
+        return canMoveFixtureReferences(variable, tests);
+    });
 }
 
 function retainsSetupBindings(
@@ -118,7 +111,7 @@ function retainsSetupBindings(
     return getReferencesInRange(source, expectNodeRange(statement)).every(function (reference) {
         const { name } = reference.identifier;
         return name !== 'eval' && name !== 'arguments' && tests.every(function (body) {
-            return retainsReferenceBinding(source, reference, asRuleNode(body));
+            return retainsReferenceBinding(source, reference, body);
         });
     });
 }
@@ -128,8 +121,8 @@ function moveSetup(
     statement: Rule.Node,
     tests: readonly BlockStatement[]
 ): Suggestion {
-    const terminator = source.getLastToken(statement)?.value === ';' ? '' : ';';
-    const setup = source.getText(statement) + terminator;
+    const text = source.getText(statement);
+    const setup = text.endsWith(';') ? text : `${text};`;
     return {
         desc: 'Move setup into each test.',
         fix(fixer) {
@@ -143,21 +136,12 @@ function moveSetup(
     };
 }
 
-function findMovableSuiteSetup(
+function findEligibleTests(
     source: Readonly<SourceCode>,
-    node: Rule.Node,
-    handled: Readonly<WeakSet<Rule.Node>>
-): Rule.Node | null {
-    const statement = findDirectStatement(node);
-    return statement === null || handled.has(statement) || !isMovableSetup(source, statement) ? null : statement;
-}
-
-function findEligibleTests(source: Readonly<SourceCode>, statement: Rule.Node): readonly BlockStatement[] {
-    const block = getParentNode(statement);
-    if (block.type !== 'BlockStatement' || !isFunction(getParentNode(block))) {
-        return [];
-    }
-    const tests = collectTestBodies(source, block, statement);
+    setup: Readonly<SuiteStatement>
+): readonly BlockStatement[] {
+    const { statement, suiteBody } = setup;
+    const tests = collectTestBodies(source, suiteBody, statement);
     return canLocalizeFixture(source, statement, tests) && retainsSetupBindings(source, statement, tests) ? tests : [];
 }
 
@@ -167,14 +151,14 @@ export function suggestMovingSuiteSetup(
     handled: WeakSet<Rule.Node>
 ): NonNullable<Rule.ReportDescriptor['suggest']> {
     const { sourceCode } = context;
-    const statement = findMovableSuiteSetup(sourceCode, asRuleNode(node), handled);
-    if (statement === null) {
+    const setup = findSuiteStatement(asRuleNode(node));
+    if (setup === null || handled.has(setup.statement) || !isMovableSetup(sourceCode, setup.statement)) {
         return [];
     }
-    const tests = findEligibleTests(sourceCode, statement);
+    const tests = findEligibleTests(sourceCode, setup);
     if (tests.length === 0) {
         return [];
     }
-    handled.add(statement);
-    return [ moveSetup(sourceCode, statement, tests) ];
+    handled.add(setup.statement);
+    return [ moveSetup(sourceCode, setup.statement, tests) ];
 }

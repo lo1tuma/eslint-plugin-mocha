@@ -4,7 +4,7 @@ function isTypeScriptThisParameter(param: Readonly<AnyFunction['params'][number]
     return param !== undefined && isIdentifier(param) && param.name === 'this';
 }
 
-export function getFirstMeaningfulParameter(
+function getFirstMeaningfulParameter(
     node: Readonly<AnyFunction>
 ): AnyFunction['params'][number] | undefined {
     const [ firstParam, secondParam ] = node.params;

@@ -5,19 +5,11 @@ import { isCallExpression, isIdentifier, isMemberExpression } from './node-types
 import { asRuleNode } from './rule-node.ts';
 import type { TraversableNode } from './visit-child-nodes.ts';
 
-export const promiseMethodNames: ReadonlySet<string> = new Set([ 'then', 'catch', 'finally' ]);
+export const promiseMethodNames: ReadonlySet<string | undefined> = new Set([ 'then', 'catch', 'finally' ]);
 
 function isPromiseConstructor(sourceCode: Readonly<SourceCode>, node: Readonly<TraversableNode>): boolean {
     return isIdentifier(node) && node.name === 'Promise' &&
         (findVariable(sourceCode.getScope(asRuleNode(node)), node.name)?.defs.length ?? 0) === 0;
-}
-
-function getNamedCallee(node: Readonly<TraversableNode>): Readonly<TraversableNode> | null {
-    if (!isCallExpression(node)) {
-        return null;
-    }
-    const { callee } = node;
-    return isMemberExpression(callee) && !callee.optional && !callee.computed ? callee : null;
 }
 
 function isPromiseFactory(name: string): boolean {
@@ -26,11 +18,12 @@ function isPromiseFactory(name: string): boolean {
 
 type PromiseMethod = { readonly name: string; readonly object: Readonly<TraversableNode>; };
 
-function readPromiseMethod(member: Readonly<TraversableNode> | null): PromiseMethod | null {
-    if (member?.type !== 'MemberExpression' || !isIdentifier(member.property)) {
+function readPromiseMethod(node: Readonly<TraversableNode>): PromiseMethod | null {
+    if (!isCallExpression(node) || !isMemberExpression(node.callee)) {
         return null;
     }
-    return { name: member.property.name, object: member.object };
+    const { object, property, computed, optional } = node.callee;
+    return computed || optional || !isIdentifier(property) ? null : { name: property.name, object };
 }
 
 export function isKnownPromiseChain(sourceCode: Readonly<SourceCode>, node: Readonly<TraversableNode>): boolean {
@@ -38,7 +31,7 @@ export function isKnownPromiseChain(sourceCode: Readonly<SourceCode>, node: Read
         return isPromiseConstructor(sourceCode, node.callee);
     }
 
-    const method = readPromiseMethod(getNamedCallee(node));
+    const method = readPromiseMethod(node);
     if (method === null) {
         return false;
     }
@@ -87,14 +80,8 @@ function isArgumentlessMethod(value: unknown): value is () => unknown {
     return typeof value === 'function';
 }
 
-function getUnionMembers(type: unknown): readonly unknown[] | undefined {
-    if (!isRecord(type) || !isArgumentlessMethod(type.isUnion) || type.isUnion() !== true) {
-        return undefined;
-    }
-
-    const { types }: { readonly types?: unknown; } = type;
-
-    return Array.isArray(types) ? Array.from<unknown>(types) : [];
+function isUnionType(type: unknown): type is Record<string, unknown> {
+    return isRecord(type) && isArgumentlessMethod(type.isUnion) && type.isUnion() === true;
 }
 
 function readAwaitedTypeAsPromised(
@@ -119,12 +106,14 @@ function readAwaitedTypeAsPromised(
         return readAwaitedType(member) !== undefined;
     }
 
+    function hasOnlyPromiseLikeMembers(members: unknown): boolean {
+        return Array.isArray(members) && members.length > 0 && members.every(isPromiseLikeMember);
+    }
+
     // `getAwaitedType` also unwraps the promise member of a union such as `Promise<void> | undefined`, which may still
     // be a plain value at runtime. Like `getPromisedTypeOfPromise`, a union is promise-like only when every member is.
     return function getPromisedType(type: unknown): unknown {
-        const unionMembers = getUnionMembers(type);
-
-        if (unionMembers !== undefined && (unionMembers.length === 0 || !unionMembers.every(isPromiseLikeMember))) {
+        if (isUnionType(type) && !hasOnlyPromiseLikeMembers(type.types)) {
             return undefined;
         }
 

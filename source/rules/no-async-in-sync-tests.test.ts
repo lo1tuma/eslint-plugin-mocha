@@ -1,7 +1,9 @@
 import assert from 'node:assert';
 import { meta, parseForESLint as parseTypescript } from '@typescript-eslint/parser';
-import { RuleTester } from 'eslint';
 import { suite, test } from 'mocha';
+import {
+    RuleTesterWithoutDuplicateDetection as RuleTester
+} from '../rule-tester-without-duplicate-detection.test-support.ts';
 import { withInterface } from '../mocha-interface-test-cases.ts';
 import { isRecord } from '../record.ts';
 import { noAsyncInSyncTestsRule } from './no-async-in-sync-tests.ts';
@@ -103,7 +105,23 @@ suite('no-async-in-sync-tests', function () {
                     'declare function returnsPromise(): Promise<number>;',
                 languageOptions: typescriptLanguageOptions
             },
-            withInterface('TDD', 'test("", function () { return task().then(function () {}); });')
+            withInterface('TDD', 'test("", function () { return task().then(function () {}); });'),
+            {
+                code: 'it("", () => { setTimeout(work); return Promise.reject(error); });',
+                name: 'allows scheduled work before a returned rejection'
+            },
+            {
+                code: 'it("", function () { promise[then](cleanup); });',
+                name: 'ignores computed properties named like a promise method'
+            },
+            {
+                code: 'class Queue { #then() {} register() { it("", () => { this.#then(cleanup); }); } }',
+                name: 'ignores private methods named like a promise method'
+            },
+            {
+                code: 'it("", async function () { load().then(check); });',
+                name: 'ignores async functions'
+            }
         ],
 
         invalid: [
@@ -377,6 +395,45 @@ suite('no-async-in-sync-tests', function () {
                             'declare function returnsPromise(): Promise<number>;'
                     } ]
                 } ]
+            },
+            {
+                code: 'it("", () => { load().then(check); Promise.resolve(); });',
+                errors: [ {
+                    messageId: 'unexpectedPromiseAsyncOperation',
+                    line: 1,
+                    column: 16,
+                    endLine: 1,
+                    endColumn: 34
+                } ],
+                name: 'leaves an earlier promise unchanged when the final statement is another promise'
+            },
+            {
+                code: 'it("", () => { setTimeout(work); Promise.resolve().then(check); });',
+                errors: [ {
+                    messageId: 'unexpectedScheduledAsyncOperation',
+                    line: 1,
+                    column: 16,
+                    endLine: 1,
+                    endColumn: 32
+                }, {
+                    messageId: 'unexpectedPromiseAsyncOperation',
+                    line: 1,
+                    column: 34,
+                    endLine: 1,
+                    endColumn: 63
+                } ],
+                name: 'leaves a final promise unchanged when other async work remains'
+            },
+            {
+                code: 'it("", () => { Promise.resolve(function (error) {}); });',
+                errors: [ {
+                    messageId: 'unexpectedCallbackAsyncOperation',
+                    line: 1,
+                    column: 16,
+                    endLine: 1,
+                    endColumn: 52
+                } ],
+                name: 'leaves callback-based work passed to a promise factory unchanged'
             }
         ]
     });

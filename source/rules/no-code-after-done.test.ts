@@ -1,5 +1,7 @@
 import { meta, parseForESLint } from '@typescript-eslint/parser';
-import { RuleTester } from 'eslint';
+import {
+    RuleTesterWithoutDuplicateDetection as RuleTester
+} from '../rule-tester-without-duplicate-detection.test-support.ts';
 import { noCodeAfterDoneRule } from './no-code-after-done.ts';
 
 const ruleTester = new RuleTester({ languageOptions: { sourceType: 'script' } });
@@ -23,6 +25,14 @@ ruleTester.run('no-code-after-done', noCodeAfterDoneRule, {
         {
             code: 'it("title", function(this: Mocha.Context, done) { done(); });',
             languageOptions: typescriptLanguageOptions
+        },
+        {
+            code: 'it("title", function(done) { class Fixture { result = [ done(), work() ]; } });',
+            name: 'ignores class field initializers'
+        },
+        {
+            code: 'it("title", function(done) { load(function () { done(); }); work(); });',
+            name: 'allows code after registering a completing callback'
         }
     ],
 
@@ -73,6 +83,85 @@ ruleTester.run('no-code-after-done', noCodeAfterDoneRule, {
             code: 'it("title", function(this: Mocha.Context, done) { done(); expect(true).to.be.true; });',
             languageOptions: typescriptLanguageOptions,
             errors: [ { message, line: 1, column: 59, endLine: 1, endColumn: 71 } ]
+        },
+        {
+            code: 'it.skip("title", function(done) { done(); work(); });',
+            errors: [ {
+                message,
+                line: 1,
+                column: 43,
+                endLine: 1,
+                endColumn: 49
+            } ],
+            name: 'reports code after completion in a pending test'
+        },
+        {
+            code: 'it("title", function(done) { if (error) { done(error); } work(); });',
+            errors: [ {
+                message,
+                line: 1,
+                column: 58,
+                endLine: 1,
+                endColumn: 64,
+                suggestions: [ {
+                    messageId: 'returnAfterReportingError',
+                    output: 'it("title", function(done) { if (error) { done(error);\nreturn; } work(); });'
+                } ]
+            } ],
+            name: 'suggests returning after reporting the error'
+        },
+        {
+            code: 'it("title", function(done) { if (error) {done(error);}work(); });',
+            errors: [ {
+                message,
+                line: 1,
+                column: 55,
+                endLine: 1,
+                endColumn: 61,
+                suggestions: [ {
+                    messageId: 'returnAfterReportingError',
+                    output: 'it("title", function(done) { if (error) {done(error);\nreturn;}work(); });'
+                } ]
+            } ],
+            name: 'suggests returning when the later statement follows without whitespace'
+        },
+        {
+            code: 'it("title", function(done) { if (error) { done(); } work(); });',
+            errors: [ {
+                message,
+                line: 1,
+                column: 53,
+                endLine: 1,
+                endColumn: 59
+            } ],
+            name: 'leaves a completion without an error unchanged'
+        },
+        {
+            code: 'it("title", function(done) { if (error) { done(null, error); } work(); });',
+            errors: [ {
+                message,
+                line: 1,
+                column: 64,
+                endLine: 1,
+                endColumn: 70
+            } ],
+            name: 'leaves a completion with several arguments unchanged'
+        },
+        {
+            code: 'it("title", function(done) { done(); if (error) { return; } work(); });',
+            errors: [ {
+                message,
+                line: 1,
+                column: 61,
+                endLine: 1,
+                endColumn: 67
+            } ],
+            name: 'leaves a branch without a completion call unchanged'
+        },
+        {
+            code: 'it("title", function(done, first = done(), second = work()) {});',
+            errors: [ { message, line: 1, column: 53, endLine: 1, endColumn: 59 } ],
+            name: 'reports code after completion in parameter defaults'
         }
     ]
 });

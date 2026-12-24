@@ -1,6 +1,9 @@
 import assert from 'node:assert';
-import { Linter, RuleTester } from 'eslint';
+import { Linter } from 'eslint';
 import { suite, test } from 'mocha';
+import {
+    RuleTesterWithoutDuplicateDetection as RuleTester
+} from '../rule-tester-without-duplicate-detection.test-support.ts';
 import { withInterface } from '../mocha-interface-test-cases.ts';
 import { limitSlowRule } from './limit-slow.ts';
 
@@ -63,6 +66,21 @@ ruleTester.run('limit-slow', limitSlowRule, {
                     additionalCustomNames: [ { name: 'custom', type: 'testCase', interface: 'BDD' } ]
                 }
             }
+        },
+        {
+            code: 'it("works", function () {}).slow(50);',
+            options: [ { mode: 'range', min: 50, max: 200 } ],
+            name: 'allows slow values at the minimum'
+        },
+        {
+            code: 'it("works", function () {}).slow(50);',
+            options: [ { mode: 'range', min: 50, max: 50 } ],
+            name: 'accepts ranges where min and max are equal'
+        },
+        {
+            code: 'it("works", function () {}).slow(slowThreshold);',
+            options: [ { mode: 'range', min: 50, max: 200 } ],
+            name: 'ignores dynamic slow values'
         },
         withInterface('TDD', {
             code: 'test("works", function () {}).slow(200);',

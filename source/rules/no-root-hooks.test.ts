@@ -1,4 +1,6 @@
-import { RuleTester } from 'eslint';
+import {
+    RuleTesterWithoutDuplicateDetection as RuleTester
+} from '../rule-tester-without-duplicate-detection.test-support.ts';
 import { noRootHooksRule } from './no-root-hooks.ts';
 
 const ruleTester = new RuleTester({ languageOptions: { sourceType: 'script' } });

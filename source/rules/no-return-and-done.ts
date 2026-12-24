@@ -1,19 +1,18 @@
 import type { Rule } from 'eslint';
-import type { Except } from 'type-fest';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
-import type { AnyFunction, ReturnStatement } from '../ast/node-types.ts';
-import { findReturnStatement } from '../ast/return-statement.ts';
+import { type AnyFunction, isCallExpression, isIdentifier, type ReturnStatement } from '../ast/node-types.ts';
+import { expectReturnedExpression, findReturnStatement } from '../ast/return-statement.ts';
+import type { TraversableNode } from '../ast/visit-child-nodes.ts';
 import { getIdentifierCallbackParameter } from '../mocha/callback-parameter.ts';
 import { prepareReturnEdit } from './mocha-return-suggestion.ts';
 import { isLiteralOrUndefinedReturn } from './mocha-return-rule.ts';
 
-function isFunctionCallWithName(
-    node: Readonly<Except<Rule.Node, 'parent'>> | null | undefined,
-    name: string
-): boolean {
-    return node?.type === 'CallExpression' &&
-        node.callee.type === 'Identifier' &&
-        node.callee.name === name;
+function isIdentifierWithName(node: Readonly<TraversableNode>, name: string): boolean {
+    return isIdentifier(node) && node.name === name;
+}
+
+function isFunctionCallWithName(node: Readonly<TraversableNode>, name: string): boolean {
+    return isCallExpression(node) && isIdentifierWithName(node.callee, name);
 }
 
 function isAllowedReturnStatement(node: Readonly<ReturnStatement>, callbackName: string): boolean {
@@ -21,15 +20,14 @@ function isAllowedReturnStatement(node: Readonly<ReturnStatement>, callbackName:
         return true;
     }
 
-    return isFunctionCallWithName(node.argument, callbackName);
+    return isFunctionCallWithName(expectReturnedExpression(node), callbackName);
 }
 
-function usesCallback(node: Readonly<Except<Rule.Node, 'parent'>> | null | undefined, name: string): boolean {
-    return node?.type === 'CallExpression' && !node.optional &&
-        (isFunctionCallWithName(node, name) ||
-            node.arguments.some(function (argument) {
-                return argument.type === 'Identifier' && argument.name === name;
-            }));
+function usesCallback(node: Readonly<TraversableNode>, name: string): boolean {
+    return isCallExpression(node) && !node.optional &&
+        [ node.callee, ...node.arguments ].some(function (candidate) {
+            return isIdentifierWithName(candidate, name);
+        });
 }
 
 function suggestCallbackCompletion(
@@ -38,15 +36,15 @@ function suggestCallbackCompletion(
     statement: Readonly<ReturnStatement> | null,
     name: string
 ): NonNullable<Rule.ReportDescriptor['suggest']> {
-    if (node.async === true || !usesCallback(statement === null ? node.body : statement.argument, name)) {
+    const result = statement === null ? node.body : expectReturnedExpression(statement);
+    if (node.async === true || !usesCallback(result, name)) {
         return [];
     }
 
-    const edit = prepareReturnEdit(context.sourceCode, node, statement, 'callback');
-    return edit === null ? [] : [ {
+    return [ {
         messageId: 'completeThroughCallback',
         fix() {
-            return edit;
+            return prepareReturnEdit(context.sourceCode, node, statement, false);
         }
     } ];
 }
