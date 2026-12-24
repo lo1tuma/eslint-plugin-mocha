@@ -16,11 +16,11 @@
         "type-fest": "6.0.3"
     },
     "devDependencies": {
-        "@enormora/eslint-config-base": "0.0.88",
+        "@enormora/eslint-config-base": "0.0.91",
         "@enormora/eslint-config-eslint-plugin": "0.0.19",
-        "@enormora/eslint-config-mocha-node-assert": "0.0.40",
+        "@enormora/eslint-config-mocha-node-assert": "0.0.43",
         "@enormora/eslint-config-node": "0.0.57",
-        "@enormora/eslint-config-typescript": "0.0.92",
+        "@enormora/eslint-config-typescript": "0.0.96",
         "@enormora/tsconfig-node": "0.0.3",
         "@packtory/cli": "0.0.132",
         "@stryker-mutator/core": "10.2.0",
