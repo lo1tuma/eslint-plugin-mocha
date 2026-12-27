@@ -1,23 +1,18 @@
-import type strictAssert from 'node:assert/strict';
 import { isArrowToken } from '@eslint-community/eslint-utils';
 import type { AST, Rule, Scope, SourceCode } from 'eslint';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
+import { expectNodeRange } from '../ast/node-location.ts';
 import {
     type ArrowFunctionExpression,
     getParentNode,
     isArrowFunctionExpression,
     isIdentifier
 } from '../ast/node-types.ts';
+import { expectUpperScope } from '../ast/scope.ts';
+import { getLastOrThrow } from '../list.ts';
 
 function extractSourceTextByRange(sourceCode: Readonly<SourceCode>, start: number, end: number): string {
     return sourceCode.text.slice(start, end).trim();
-}
-
-function requireArrowToken(token: Readonly<AST.Token> | null): Readonly<AST.Token> {
-    const assert: typeof strictAssert = process.getBuiltinModule('node:assert/strict');
-    assert.ok(token !== null, 'Expected a token in the arrow function.');
-
-    return token;
 }
 
 type ArrowParameterRange = {
@@ -31,11 +26,11 @@ function readArrowParameterRange(
     fn: Readonly<ArrowFunctionExpression>,
     arrow: Readonly<AST.Token>
 ): ArrowParameterRange {
-    const firstToken = requireArrowToken(sourceCode.getFirstToken(fn));
-    const lastToken = requireArrowToken(sourceCode.getTokenBefore(arrow));
+    const firstToken = getLastOrThrow(sourceCode.getFirstTokens(fn, 1));
+    const lastToken = getLastOrThrow(sourceCode.getTokensBefore(arrow, 1));
 
     const firstParameterToken = fn.async === true
-        ? requireArrowToken(sourceCode.getTokenAfter(firstToken))
+        ? getLastOrThrow(sourceCode.getTokensAfter(firstToken, 1))
         : firstToken;
 
     return {
@@ -70,13 +65,10 @@ type ArrowBody = {
 };
 
 function readArrowBody(sourceCode: Readonly<SourceCode>, fn: Readonly<ArrowFunctionExpression>): ArrowBody {
-    const arrow = requireArrowToken(sourceCode.getTokenBefore(fn.body, { filter: isArrowToken }));
-    const { range } = fn;
-    const assert: typeof strictAssert = process.getBuiltinModule('node:assert/strict');
-    assert.ok(range !== undefined, 'Expected a source range for the arrow function.');
-    const bodyToken = requireArrowToken(sourceCode.getTokenAfter(arrow));
+    const arrow = getLastOrThrow(sourceCode.getTokensBefore(fn.body, { filter: isArrowToken, count: 1 }));
+    const bodyToken = getLastOrThrow(sourceCode.getTokensAfter(arrow, 1));
 
-    return { arrow, range, start: bodyToken.range[0] };
+    return { arrow, range: expectNodeRange(fn), start: bodyToken.range[0] };
 }
 
 function fixArrowFunction(
@@ -87,7 +79,7 @@ function fixArrowFunction(
     const { arrow, range, start: bodyStart } = readArrowBody(sourceCode, fn);
     const triviaAfterArrow = sourceCode.text.slice(arrow.range[1], bodyStart);
     if (fn.body.type === 'BlockStatement') {
-        const lastCommentIsLine = sourceCode.getTokenBefore(fn.body, { includeComments: true })!.type === 'Line';
+        const lastCommentIsLine = sourceCode.getCommentsBefore(fn.body).at(-1)?.type === 'Line';
         return fixer.replaceTextRange(
             [ range[0], bodyStart ],
             lastCommentIsLine
@@ -136,7 +128,7 @@ export const noMochaArrowsRule: Readonly<Rule.RuleModule> = {
             let scope = sourceCode.getScope(node).variableScope;
             while (scope.type === 'function' && scope.block.type === 'ArrowFunctionExpression') {
                 arrowsUsingLexicalBindings.add(scope.block);
-                scope = scope.upper!.variableScope;
+                scope = expectUpperScope(scope).variableScope;
             }
         }
 
