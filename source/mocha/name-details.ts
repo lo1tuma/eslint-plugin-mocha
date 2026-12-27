@@ -106,7 +106,8 @@ export function reformatLastPathSegmentWithCallExpressions(
     const segment = mutablePath.pop();
     const suffix = callExpressionSuffix.repeat(amountOfCallExpressions);
 
-    return [ ...mutablePath, `${segment}${suffix}` ];
+    mutablePath.push(`${segment}${suffix}`);
+    return mutablePath;
 }
 
 export function stripCallExpressions(path: readonly string[]): readonly string[] {

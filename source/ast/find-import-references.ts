@@ -138,7 +138,7 @@ export function findImportReferencesByName(
     const { globalScope } = sourceCode.scopeManager;
     const maybeModuleScope = getFirstChildScope(globalScope);
 
-    if (maybeModuleScope?.type !== 'module') {
+    if (maybeModuleScope?.type !== 'module' || nameDetailsList.length === 0) {
         return [];
     }
     const identifierNames = getUniqueBaseNames(nameDetailsList);

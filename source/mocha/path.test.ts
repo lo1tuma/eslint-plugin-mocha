@@ -8,6 +8,12 @@ function nameDetailsWithPath(path: readonly string[]): NameDetails {
 }
 
 suite('getUniqueBaseNames()', function () {
+    test('skips empty paths', function () {
+        const baseNames = getUniqueBaseNames([ nameDetailsWithPath([]) ]);
+
+        assert.deepStrictEqual(baseNames, []);
+    });
+
     test('returns the first segment of every path once', function () {
         const baseNames = getUniqueBaseNames([
             nameDetailsWithPath([ 'describe' ]),
