@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-non-null-assertion -- needed */
+import assert from 'node:assert/strict';
 import { isArrowToken } from '@eslint-community/eslint-utils';
 import type { AST, Rule, Scope, SourceCode } from 'eslint';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
@@ -8,43 +8,63 @@ function extractSourceTextByRange(sourceCode: Readonly<SourceCode>, start: numbe
     return sourceCode.text.slice(start, end).trim();
 }
 
-// eslint-disable-next-line max-statements -- we need to refactor this function to reduce complexity
+type ArrowParameterRange = {
+    readonly start: number;
+    readonly end: number;
+    readonly parenthesized: boolean;
+};
+
+function readArrowParameterRange(
+    sourceCode: Readonly<SourceCode>,
+    fn: Readonly<ArrowFunctionExpression>,
+    arrow: Readonly<AST.Token>
+): ArrowParameterRange {
+    const firstToken = sourceCode.getFirstToken(fn);
+    const lastToken = sourceCode.getTokenBefore(arrow);
+    assert.ok(firstToken !== null && lastToken !== null);
+
+    const firstParameterToken = fn.async === true ? sourceCode.getTokenAfter(firstToken) : firstToken;
+    assert.ok(firstParameterToken !== null);
+
+    return {
+        start: fn.async === true ? firstToken.range[1] : firstToken.range[0],
+        end: lastToken.range[1],
+        parenthesized: firstParameterToken.type === 'Punctuator'
+    };
+}
+
 function formatFunctionHead(
     sourceCode: Readonly<SourceCode>,
     fn: Readonly<ArrowFunctionExpression>,
     arrow: Readonly<AST.Token>,
     triviaAfterArrow: string
 ): string {
-    const beforeArrowToken = sourceCode.getTokenBefore(arrow);
-    let firstToken = sourceCode.getFirstToken(fn);
-
-    let functionKeyword = 'function';
-    let params = extractSourceTextByRange(
-        sourceCode,
-        firstToken!.range[0],
-        beforeArrowToken!.range[1]
-    );
-    if (fn.async === true) {
-        // When 'async' specified strip the token from the params text
-        // and prepend it to the function keyword
-        params = params.slice(firstToken!.range[1] - firstToken!.range[0]).trim();
-        functionKeyword = 'async function';
-
-        // Advance firstToken pointer
-        firstToken = sourceCode.getTokenAfter(firstToken!);
-    }
-
-    const beforeArrowComment = extractSourceTextByRange(
-        sourceCode,
-        beforeArrowToken!.range[1],
-        arrow.range[0]
-    );
+    const parameterRange = readArrowParameterRange(sourceCode, fn, arrow);
+    const params = extractSourceTextByRange(sourceCode, parameterRange.start, parameterRange.end);
+    const beforeArrowComment = extractSourceTextByRange(sourceCode, parameterRange.end, arrow.range[0]);
     const afterArrowComment = triviaAfterArrow.trim();
-    const paramsFullText = firstToken!.type === 'Punctuator'
+    const paramsFullText = parameterRange.parenthesized
         ? `${params}${beforeArrowComment}${afterArrowComment}`
         : `(${params}${beforeArrowComment})${afterArrowComment}`;
 
+    const functionKeyword = fn.async === true ? 'async function' : 'function';
     return `${functionKeyword}${paramsFullText} `;
+}
+
+type ArrowBody = {
+    readonly arrow: Readonly<AST.Token>;
+    readonly range: AST.Range;
+    readonly start: number;
+};
+
+function readArrowBody(sourceCode: Readonly<SourceCode>, fn: Readonly<ArrowFunctionExpression>): ArrowBody {
+    const arrow = sourceCode.getTokenBefore(fn.body, { filter: isArrowToken });
+    const { range } = fn;
+    assert.ok(arrow !== null && range !== undefined);
+    const bodyToken = sourceCode.getTokenAfter(arrow);
+    assert.ok(bodyToken !== null);
+
+    return { arrow, range, start: bodyToken.range[0] };
 }
 
 function fixArrowFunction(
@@ -52,24 +72,23 @@ function fixArrowFunction(
     sourceCode: Readonly<SourceCode>,
     fn: Readonly<ArrowFunctionExpression>
 ): Readonly<Rule.Fix> {
-    const arrow = sourceCode.getTokenBefore(fn.body, { filter: isArrowToken })!;
-    const bodyStart = sourceCode.getTokenAfter(arrow)!.range[0];
+    const { arrow, range, start: bodyStart } = readArrowBody(sourceCode, fn);
     const triviaAfterArrow = sourceCode.text.slice(arrow.range[1], bodyStart);
     if (fn.body.type === 'BlockStatement') {
         const lastCommentIsLine = sourceCode.getTokenBefore(fn.body, { includeComments: true })?.type === 'Line';
         return fixer.replaceTextRange(
-            [ fn.range![0], bodyStart ],
+            [ range[0], bodyStart ],
             lastCommentIsLine
                 ? formatFunctionHead(sourceCode, fn, arrow, '') + triviaAfterArrow.trimStart()
                 : formatFunctionHead(sourceCode, fn, arrow, triviaAfterArrow)
         );
     }
 
-    const bodyText = sourceCode.text.slice(bodyStart, fn.range![1]);
+    const bodyText = sourceCode.text.slice(bodyStart, range[1]);
 
     if (triviaAfterArrow.includes('//')) {
         return fixer.replaceTextRange(
-            fn.range!,
+            range,
             `${formatFunctionHead(sourceCode, fn, arrow, '')}{${
                 triviaAfterArrow.replace(/^[ \t]+(?=\r?\n)/u, '')
             }return ${bodyText}; }`
@@ -77,7 +96,7 @@ function fixArrowFunction(
     }
 
     return fixer.replaceTextRange(
-        fn.range!,
+        range,
         `${formatFunctionHead(sourceCode, fn, arrow, triviaAfterArrow)}{ return ${bodyText}; }`
     );
 }
