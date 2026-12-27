@@ -41,6 +41,14 @@ ruleTester.run('no-done-twice', noDoneTwiceRule, {
 
     invalid: [
         {
+            code: 'it("title", function(done) { done(); while (done()) { done(); } });',
+            errors: [
+                { message, line: 1, column: 45, endLine: 1, endColumn: 51 },
+                { message, line: 1, column: 55, endLine: 1, endColumn: 61 }
+            ],
+            name: 'reports completions in the condition and body of a loop'
+        },
+        {
             code: 'it("title", function(done) { done(); done(); });',
             errors: [ { message, line: 1, column: 38, endLine: 1, endColumn: 44 } ]
         },

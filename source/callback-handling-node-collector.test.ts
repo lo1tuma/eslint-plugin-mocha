@@ -139,40 +139,33 @@ suite('collectCallbackHandlingNodes()', function () {
         assert.deepStrictEqual(result, [ firstNode, secondNode ]);
     });
 
-    test('re-enqueues following segments when later reports keep the path state unchanged', function () {
+    test('reports each node of a loop once when all its segments report', function () {
         const segments = createSegmentGraph(
-            [ 'loop', 'end' ],
+            [ 'condition', 'body' ],
             [
-                [ 'loop', 'end' ],
-                [ 'loop', 'loop' ]
+                [ 'condition', 'body' ],
+                [ 'body', 'condition' ]
             ]
         );
-        const loop = readSegment(segments, 'loop');
-        const loopNode = identifier('loop');
-        const endNode = identifier('end');
-        let loopVisits = 0;
+        const conditionNode = identifier('condition');
+        const bodyNode = identifier('body');
 
         const result = collectCallbackHandlingNodes(
             {
                 callbackBinding: 'done',
-                codePath: createCodePath(loop),
+                codePath: createCodePath(readSegment(segments, 'condition')),
                 operationsBySegmentId: new Map([
-                    [ 'loop', [ bindingAssignment(loopNode, 'loop') ] ],
-                    [ 'end', [ bindingAssignment(endNode, 'end') ] ]
+                    [ 'condition', [ bindingAssignment(conditionNode, 'condition') ] ],
+                    [ 'body', [ bindingAssignment(bodyNode, 'body') ] ]
                 ]),
                 sourceCode: createSourceCode()
             },
             function (_context, _pathState, operation) {
-                if (operation.node === loopNode) {
-                    loopVisits += 1;
-                    return loopVisits === 2 ? loopNode : undefined;
-                }
-
-                return loopVisits >= 2 ? operation.node : undefined;
+                return operation.node;
             }
         );
 
-        assert.deepStrictEqual(result, [ loopNode, endNode ]);
+        assert.deepStrictEqual(result, [ conditionNode, bodyNode ]);
     });
 
     test('does not enqueue an already pending segment through another path', function () {

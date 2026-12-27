@@ -67,16 +67,6 @@ function recordReportedNodes(
     return nextReportedNodes;
 }
 
-function shouldRevisitSegment(
-    collection: Readonly<PendingSegmentCollection>,
-    nextState: PathState,
-    segment: Readonly<Rule.CodePathSegment>,
-    segmentReportedNodes: readonly Rule.Node[]
-): boolean {
-    return segmentReportedNodes.length > 0 ||
-        !arePathStatesSame(collection.exitStatesBySegmentId.get(segment.id), nextState);
-}
-
 function processPendingSegment(
     context: Readonly<CallbackHandlingContext>,
     collection: Readonly<PendingSegmentCollection>,
@@ -96,7 +86,7 @@ function processPendingSegment(
         segmentReportedNodes
     );
 
-    if (shouldRevisitSegment(collection, nextState, segment, segmentReportedNodes)) {
+    if (!arePathStatesSame(collection.exitStatesBySegmentId.get(segment.id), nextState)) {
         const [ pendingSegments, queuedSegmentIds ] = enqueueNextSegments(
             segment.nextSegments,
             collection.pendingSegments,

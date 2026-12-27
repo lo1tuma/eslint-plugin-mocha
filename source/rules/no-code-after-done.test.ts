@@ -38,6 +38,14 @@ ruleTester.run('no-code-after-done', noCodeAfterDoneRule, {
 
     invalid: [
         {
+            code: 'it("title", function(done) { done(); while (check()) { work(); } });',
+            errors: [
+                { message, line: 1, column: 45, endLine: 1, endColumn: 52 },
+                { message, line: 1, column: 56, endLine: 1, endColumn: 62 }
+            ],
+            name: 'reports the condition and body of a loop after completion'
+        },
+        {
             code: 'it("title", function(done) { done(); expect(true).to.be.true; });',
             errors: [ { message, line: 1, column: 38, endLine: 1, endColumn: 50 } ]
         },
