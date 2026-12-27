@@ -180,15 +180,16 @@ function readCalledName(node: Readonly<Rule.Node>): string | undefined {
 }
 
 function servicesWithPromises(isPromise: (node: Readonly<Rule.Node>) => boolean): Record<string, unknown> {
+    const checker = {
+        getPromisedTypeOfPromise(type: unknown) {
+            return type === true ? {} : undefined;
+        }
+    };
     return {
         getTypeAtLocation: isPromise,
         program: {
             getTypeChecker() {
-                return {
-                    getPromisedTypeOfPromise(type: unknown) {
-                        return type === true ? {} : undefined;
-                    }
-                };
+                return checker;
             }
         }
     };
