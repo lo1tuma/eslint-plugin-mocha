@@ -8,7 +8,6 @@ export type PackageMetadata = {
 };
 
 export type PackageMetadataReaderDependencies = {
-    readonly accessFile: (packageJsonPath: string) => Promise<void>;
     readonly readPackageJson: (packageJsonPath: string) => Promise<unknown>;
 };
 
@@ -41,23 +40,29 @@ function isEnoentError(error: unknown): boolean {
     return isRecord(error) && error.code === 'ENOENT';
 }
 
-async function readPackageMetadata(
+const missingPackageJson = Symbol('missing package.json');
+
+async function readPackageJsonIfPresent(
     packageJsonPath: string,
     dependencies: Readonly<PackageMetadataReaderDependencies>
-): Promise<Readonly<PackageMetadata> | undefined> {
+): Promise<unknown> {
     try {
-        await dependencies.accessFile(packageJsonPath);
+        return await dependencies.readPackageJson(packageJsonPath);
     } catch (error) {
         if (isEnoentError(error)) {
-            return undefined;
+            return missingPackageJson;
         }
 
         throw error;
     }
+}
 
-    const packageJson = await dependencies.readPackageJson(packageJsonPath);
-
-    return parsePackageMetadata(packageJsonPath, packageJson);
+async function readPackageMetadata(
+    packageJsonPath: string,
+    dependencies: Readonly<PackageMetadataReaderDependencies>
+): Promise<Readonly<PackageMetadata> | undefined> {
+    const packageJson = await readPackageJsonIfPresent(packageJsonPath, dependencies);
+    return packageJson === missingPackageJson ? undefined : parsePackageMetadata(packageJsonPath, packageJson);
 }
 
 export function createPackageMetadataReader(
