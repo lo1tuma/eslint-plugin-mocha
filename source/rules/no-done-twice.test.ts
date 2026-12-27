@@ -30,6 +30,11 @@ ruleTester.run('no-done-twice', noDoneTwiceRule, {
         'notMocha("title", function(done) { done(); done(); });',
 
         {
+            code: 'it("title", function(done) { let a, b; while (check()) { b = { x: done }; } ' +
+                'while (check() && work()) { b = done; } for (a = b; check(); work()) {} });',
+            name: 'finishes when a loop follows a copy of the callback or its container'
+        },
+        {
             code: 'it("title", function(this: Mocha.Context, finish) { finish(); });',
             languageOptions: typescriptLanguageOptions
         },

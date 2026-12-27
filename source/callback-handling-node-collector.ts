@@ -6,6 +6,7 @@ import {
     type CallbackPathState,
     clonePathState,
     createEntryState,
+    mergePathStates,
     updatePathState
 } from './callback-handling-state.ts';
 import { enqueueNextSegments } from './segment-queue.ts';
@@ -74,7 +75,7 @@ function processPendingSegment(
     selectReportedNode: ReportedNodeSelector
 ): PendingSegmentCollection {
     const entryState = createEntryState(context, segment, collection.exitStatesBySegmentId);
-    const [ segmentReportedNodes, nextState ] = collectSegmentReportedNodes(
+    const [ segmentReportedNodes, visitExitState ] = collectSegmentReportedNodes(
         context,
         entryState,
         segment,
@@ -86,7 +87,10 @@ function processPendingSegment(
         segmentReportedNodes
     );
 
-    if (!arePathStatesSame(collection.exitStatesBySegmentId.get(segment.id), nextState)) {
+    const previousExitState = collection.exitStatesBySegmentId.get(segment.id);
+    const accumulatedExitState = mergePathStates([ previousExitState ?? visitExitState, visitExitState ]);
+
+    if (!arePathStatesSame(previousExitState, accumulatedExitState)) {
         const [ pendingSegments, queuedSegmentIds ] = enqueueNextSegments(
             segment.nextSegments,
             collection.pendingSegments,
@@ -97,7 +101,7 @@ function processPendingSegment(
             ...collection,
             exitStatesBySegmentId: new Map([
                 ...collection.exitStatesBySegmentId,
-                [ segment.id, nextState ]
+                [ segment.id, accumulatedExitState ]
             ]),
             pendingSegments,
             queuedSegmentIds,

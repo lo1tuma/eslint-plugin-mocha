@@ -23,6 +23,11 @@ ruleTester.run('no-code-after-done', noCodeAfterDoneRule, {
         'notMocha("title", function(done) { done(); expect(true).to.be.false; });',
 
         {
+            code: 'it("title", function(done) { let a, b; while (check()) { b = { x: done }; } ' +
+                'while (check() && work()) { b = done; } for (a = b; check(); work()) {} });',
+            name: 'finishes when a loop follows a copy of the callback or its container'
+        },
+        {
             code: 'it("title", function(this: Mocha.Context, done) { done(); });',
             languageOptions: typescriptLanguageOptions
         },
