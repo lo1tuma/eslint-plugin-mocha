@@ -1,3 +1,4 @@
+import type strictAssert from 'node:assert/strict';
 import { isArrowToken } from '@eslint-community/eslint-utils';
 import type { AST, Rule, Scope, SourceCode } from 'eslint';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
@@ -8,9 +9,8 @@ function extractSourceTextByRange(sourceCode: Readonly<SourceCode>, start: numbe
 }
 
 function requireArrowToken(token: Readonly<AST.Token> | null): Readonly<AST.Token> {
-    if (token === null) {
-        throw new TypeError('Expected a token in the arrow function.');
-    }
+    const assert: typeof strictAssert = process.getBuiltinModule('node:assert/strict');
+    assert.ok(token !== null, 'Expected a token in the arrow function.');
 
     return token;
 }
@@ -67,9 +67,8 @@ type ArrowBody = {
 function readArrowBody(sourceCode: Readonly<SourceCode>, fn: Readonly<ArrowFunctionExpression>): ArrowBody {
     const arrow = requireArrowToken(sourceCode.getTokenBefore(fn.body, { filter: isArrowToken }));
     const { range } = fn;
-    if (range === undefined) {
-        throw new TypeError('Expected a source range for the arrow function.');
-    }
+    const assert: typeof strictAssert = process.getBuiltinModule('node:assert/strict');
+    assert.ok(range !== undefined, 'Expected a source range for the arrow function.');
     const bodyToken = requireArrowToken(sourceCode.getTokenAfter(arrow));
 
     return { arrow, range, start: bodyToken.range[0] };
