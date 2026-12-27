@@ -1,4 +1,3 @@
-import assert from 'node:assert/strict';
 import { isArrowToken } from '@eslint-community/eslint-utils';
 import type { AST, Rule, Scope, SourceCode } from 'eslint';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
@@ -6,6 +5,14 @@ import { type ArrowFunctionExpression, getParentNode, isArrowFunctionExpression 
 
 function extractSourceTextByRange(sourceCode: Readonly<SourceCode>, start: number, end: number): string {
     return sourceCode.text.slice(start, end).trim();
+}
+
+function requireArrowToken(token: Readonly<AST.Token> | null): Readonly<AST.Token> {
+    if (token === null) {
+        throw new TypeError('Expected a token in the arrow function.');
+    }
+
+    return token;
 }
 
 type ArrowParameterRange = {
@@ -19,12 +26,12 @@ function readArrowParameterRange(
     fn: Readonly<ArrowFunctionExpression>,
     arrow: Readonly<AST.Token>
 ): ArrowParameterRange {
-    const firstToken = sourceCode.getFirstToken(fn);
-    const lastToken = sourceCode.getTokenBefore(arrow);
-    assert.ok(firstToken !== null && lastToken !== null);
+    const firstToken = requireArrowToken(sourceCode.getFirstToken(fn));
+    const lastToken = requireArrowToken(sourceCode.getTokenBefore(arrow));
 
-    const firstParameterToken = fn.async === true ? sourceCode.getTokenAfter(firstToken) : firstToken;
-    assert.ok(firstParameterToken !== null);
+    const firstParameterToken = fn.async === true
+        ? requireArrowToken(sourceCode.getTokenAfter(firstToken))
+        : firstToken;
 
     return {
         start: fn.async === true ? firstToken.range[1] : firstToken.range[0],
@@ -58,11 +65,12 @@ type ArrowBody = {
 };
 
 function readArrowBody(sourceCode: Readonly<SourceCode>, fn: Readonly<ArrowFunctionExpression>): ArrowBody {
-    const arrow = sourceCode.getTokenBefore(fn.body, { filter: isArrowToken });
+    const arrow = requireArrowToken(sourceCode.getTokenBefore(fn.body, { filter: isArrowToken }));
     const { range } = fn;
-    assert.ok(arrow !== null && range !== undefined);
-    const bodyToken = sourceCode.getTokenAfter(arrow);
-    assert.ok(bodyToken !== null);
+    if (range === undefined) {
+        throw new TypeError('Expected a source range for the arrow function.');
+    }
+    const bodyToken = requireArrowToken(sourceCode.getTokenAfter(arrow));
 
     return { arrow, range, start: bodyToken.range[0] };
 }
