@@ -84,13 +84,6 @@ function collectCallExpressions(
     return callExpressions;
 }
 
-function findPromiseMethodCall(
-    sourceCode: Readonly<SourceCode>,
-    expression: Readonly<TraversableNode>
-): Readonly<CallExpression | undefined> {
-    return collectCallExpressions(sourceCode, expression).find(isPromiseMethodCall);
-}
-
 function hasErrorFirstCallback(node: Readonly<AnyFunction>): boolean {
     return errorCallbackNames.has(getIdentifierCallbackParameter(node)?.name);
 }
@@ -98,23 +91,6 @@ function hasErrorFirstCallback(node: Readonly<AnyFunction>): boolean {
 function hasInlineErrorFirstCallback(node: Readonly<CallExpression>): boolean {
     return node.arguments.some(function (argument) {
         return isFunction(argument) && hasErrorFirstCallback(argument);
-    });
-}
-
-function findCallbackBasedAsyncCall(
-    sourceCode: Readonly<SourceCode>,
-    expression: Readonly<TraversableNode>
-): Readonly<CallExpression | undefined> {
-    return collectCallExpressions(sourceCode, expression).find(hasInlineErrorFirstCallback);
-}
-
-function findScheduledAsyncCall(
-    sourceCode: Readonly<SourceCode>,
-    expression: Readonly<TraversableNode>,
-    allowedAsyncMethods: ReadonlySet<string>
-): Readonly<CallExpression | undefined> {
-    return collectCallExpressions(sourceCode, expression).find(function (callExpression) {
-        return isScheduledAsyncCall(sourceCode, callExpression, allowedAsyncMethods);
     });
 }
 
@@ -137,44 +113,35 @@ function createUnexpectedAsyncOperation(
     return { node, messageId };
 }
 
-function findPromiseLikeExpression(
-    sourceCode: Readonly<SourceCode>,
-    parserServices: Readonly<ParserServicesWithTypeInformation>,
-    expression: Readonly<TraversableNode>
-): Readonly<TraversableNode> | undefined {
-    if (hasPromiseLikeType(parserServices, expression)) {
-        return expression;
+function findPromiseCall(
+    calls: readonly Readonly<CallExpression>[],
+    parserServices: Readonly<ParserServicesWithTypeInformation> | undefined
+): Readonly<CallExpression> | undefined {
+    if (parserServices === undefined) {
+        return calls.find(isPromiseMethodCall);
     }
 
-    return collectCallExpressions(sourceCode, expression).find(function (call) {
+    return calls.find(function (call) {
         return hasPromiseLikeType(parserServices, call);
     });
 }
 
-function findUnexpectedPromiseAsyncOperation(
+function findNonPromiseAsyncOperation(
     sourceCode: Readonly<SourceCode>,
-    parserServices: Readonly<ParserServicesWithTypeInformation> | undefined,
-    expression: Readonly<TraversableNode>
-): Readonly<UnexpectedAsyncOperation | undefined> {
-    const promise = parserServices === undefined
-        ? findPromiseMethodCall(sourceCode, expression)
-        : findPromiseLikeExpression(sourceCode, parserServices, expression);
-
-    return promise === undefined
-        ? undefined
-        : createUnexpectedAsyncOperation(promise, 'unexpectedPromiseAsyncOperation');
-}
-
-function findUnexpectedScheduledAsyncOperation(
-    sourceCode: Readonly<SourceCode>,
-    expression: Readonly<TraversableNode>,
+    calls: readonly Readonly<CallExpression>[],
     allowedAsyncMethods: ReadonlySet<string>
-): Readonly<UnexpectedAsyncOperation | undefined> {
-    const scheduledAsyncCall = findScheduledAsyncCall(sourceCode, expression, allowedAsyncMethods);
+): Readonly<UnexpectedAsyncOperation> | undefined {
+    const scheduledCall = calls.find(function (call) {
+        return isScheduledAsyncCall(sourceCode, call, allowedAsyncMethods);
+    });
+    if (scheduledCall !== undefined) {
+        return createUnexpectedAsyncOperation(scheduledCall, 'unexpectedScheduledAsyncOperation');
+    }
 
-    return scheduledAsyncCall === undefined
+    const callback = calls.find(hasInlineErrorFirstCallback);
+    return callback === undefined
         ? undefined
-        : createUnexpectedAsyncOperation(scheduledAsyncCall, 'unexpectedScheduledAsyncOperation');
+        : createUnexpectedAsyncOperation(callback, 'unexpectedCallbackAsyncOperation');
 }
 
 function findUnexpectedAsyncOperation(
@@ -183,31 +150,17 @@ function findUnexpectedAsyncOperation(
     expression: Readonly<TraversableNode>,
     allowedAsyncMethods: ReadonlySet<string>
 ): Readonly<UnexpectedAsyncOperation> | undefined {
-    const unexpectedPromiseAsyncOperation = findUnexpectedPromiseAsyncOperation(
-        sourceCode,
-        parserServices,
-        expression
-    );
-
-    if (unexpectedPromiseAsyncOperation !== undefined) {
-        return unexpectedPromiseAsyncOperation;
+    if (parserServices !== undefined && hasPromiseLikeType(parserServices, expression)) {
+        return createUnexpectedAsyncOperation(expression, 'unexpectedPromiseAsyncOperation');
     }
 
-    const unexpectedScheduledAsyncOperation = findUnexpectedScheduledAsyncOperation(
-        sourceCode,
-        expression,
-        allowedAsyncMethods
-    );
-
-    if (unexpectedScheduledAsyncOperation !== undefined) {
-        return unexpectedScheduledAsyncOperation;
+    const calls = collectCallExpressions(sourceCode, expression);
+    const promise = findPromiseCall(calls, parserServices);
+    if (promise !== undefined) {
+        return createUnexpectedAsyncOperation(promise, 'unexpectedPromiseAsyncOperation');
     }
 
-    const callbackBasedAsyncCall = findCallbackBasedAsyncCall(sourceCode, expression);
-
-    return callbackBasedAsyncCall === undefined
-        ? undefined
-        : createUnexpectedAsyncOperation(callbackBasedAsyncCall, 'unexpectedCallbackAsyncOperation');
+    return findNonPromiseAsyncOperation(sourceCode, calls, allowedAsyncMethods);
 }
 
 type ExpressionStatement = Extract<TraversableNode, { readonly type: 'ExpressionStatement'; }>;

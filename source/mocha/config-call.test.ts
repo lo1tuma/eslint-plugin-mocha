@@ -145,4 +145,18 @@ suite('config call helpers', function () {
 
         assert.deepStrictEqual(visitedTimeouts, [ 1000, 2000 ]);
     });
+
+    test('visits only the requested config calls when checking the same expression for different methods', function () {
+        const { sourceCode, expression } = readExpression('(this.timeout(1000), this.retries(2));');
+        const values: (number | null)[] = [];
+
+        function recordValue(callExpression: Parameters<typeof getStaticNumericConfigValue>[0]): void {
+            values.push(getStaticNumericConfigValue(callExpression, sourceCode));
+        }
+
+        visitMochaContextConfigCalls(sourceCode, expression, 'timeout', recordValue);
+        visitMochaContextConfigCalls(sourceCode, expression, 'retries', recordValue);
+
+        assert.deepStrictEqual(values, [ 1000, 2 ]);
+    });
 });
