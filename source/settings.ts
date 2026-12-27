@@ -23,28 +23,31 @@ function settingFor(settings: Readonly<Record<string, unknown>>, propertyName: s
     return fallback;
 }
 
-// eslint-disable-next-line max-statements,complexity -- no good idea how to refactor
+function validateAdditionalName(item: unknown): void {
+    if (!isRecord(item)) {
+        throw new Error('additionalCustomNames item must be an object');
+    }
+    if (!isMochaInterface(item.interface)) {
+        throw new Error(`additionalCustomNames interface ${item.interface} is invalid`);
+    }
+    if (typeof item.name !== 'string') {
+        throw new TypeError('additionalCustomNames name missing or invalid');
+    }
+    if (typeof item.type !== 'string') {
+        throw new TypeError('additionalCustomNames type missing or invalid');
+    }
+    if (!isCustomMochaEntityType(item.type)) {
+        throw new Error(`additionalCustomNames type ${item.type} is invalid`);
+    }
+}
+
 function validateAdditionalNames(value: unknown): asserts value is readonly CustomNameConfig[] {
     if (!Array.isArray(value)) {
         throw new TypeError('additionalCustomNames must be an array');
     }
 
     for (const item of value) {
-        if (!isRecord(item)) {
-            throw new Error('additionalCustomNames item must be an object');
-        }
-        if (!isMochaInterface(item.interface)) {
-            throw new Error(`additionalCustomNames interface ${item.interface} is invalid`);
-        }
-        if (typeof item.name !== 'string') {
-            throw new TypeError('additionalCustomNames name missing or invalid');
-        }
-        if (typeof item.type !== 'string') {
-            throw new TypeError('additionalCustomNames type missing or invalid');
-        }
-        if (!isCustomMochaEntityType(item.type)) {
-            throw new Error(`additionalCustomNames type ${item.type} is invalid`);
-        }
+        validateAdditionalName(item);
     }
 }
 

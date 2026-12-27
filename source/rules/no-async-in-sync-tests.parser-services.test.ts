@@ -55,13 +55,14 @@ function readMessageId(message: Readonly<Linter.LintMessage>): string | undefine
 }
 
 function checkerWithAwaitedTypes(awaitedTypes: ReadonlyMap<unknown, unknown>): Record<string, unknown> {
+    const checker = {
+        getAwaitedType(type: unknown) {
+            return awaitedTypes.get(type) ?? type;
+        }
+    };
     return {
         getTypeChecker() {
-            return {
-                getAwaitedType(type: unknown) {
-                    return awaitedTypes.get(type) ?? type;
-                }
-            };
+            return checker;
         }
     };
 }
@@ -321,6 +322,11 @@ function registerParserServiceTests(): void {
     });
 
     test('ignores type lookup failures', function () {
+        const checker = {
+            getPromisedTypeOfPromise() {
+                return {};
+            }
+        };
         assert.deepStrictEqual(
             verifyWithParserServices({
                 getTypeAtLocation() {
@@ -328,11 +334,7 @@ function registerParserServiceTests(): void {
                 },
                 program: {
                     getTypeChecker() {
-                        return {
-                            getPromisedTypeOfPromise() {
-                                return {};
-                            }
-                        };
+                        return checker;
                     }
                 }
             }),
@@ -341,6 +343,11 @@ function registerParserServiceTests(): void {
     });
 
     test('ignores promise method names on non-promise typed expressions', function () {
+        const checker = {
+            getPromisedTypeOfPromise() {
+                return undefined;
+            }
+        };
         const messages = verifyCodeWithParserServices(
             'it("", function () { queryBuilder().catch(function (reason) {}); });',
             {
@@ -349,11 +356,7 @@ function registerParserServiceTests(): void {
                 },
                 program: {
                     getTypeChecker() {
-                        return {
-                            getPromisedTypeOfPromise() {
-                                return undefined;
-                            }
-                        };
+                        return checker;
                     }
                 }
             }
@@ -363,6 +366,11 @@ function registerParserServiceTests(): void {
     });
 
     test('does not inspect missing returned expressions', function () {
+        const checker = {
+            getPromisedTypeOfPromise(type: unknown) {
+                return type === 'fakePromise' ? {} : undefined;
+            }
+        };
         const messages = verifyCodeWithParserServices(
             'it("", function () { load(function (error) {}); });',
             {
@@ -371,11 +379,7 @@ function registerParserServiceTests(): void {
                 },
                 program: {
                     getTypeChecker() {
-                        return {
-                            getPromisedTypeOfPromise(type: unknown) {
-                                return type === 'fakePromise' ? {} : undefined;
-                            }
-                        };
+                        return checker;
                     }
                 }
             }
