@@ -1,5 +1,6 @@
 import type { AST, SourceCode } from 'eslint';
 import type { BlockStatement, SourceLocation } from 'estree';
+import { isLiteral } from './node-types.ts';
 
 type RangedNode = {
     readonly range?: Readonly<readonly [number, number]> | null | undefined;
@@ -46,7 +47,7 @@ type BodyInsertionPoint = {
 
 function isDirective(statement: Readonly<BlockStatement['body'][number]>): boolean {
     return statement.type === 'ExpressionStatement' &&
-        statement.expression.type === 'Literal' &&
+        isLiteral(statement.expression) &&
         typeof statement.expression.value === 'string' &&
         expectNodeRange(statement)[0] === expectNodeRange(statement.expression)[0];
 }
@@ -63,7 +64,7 @@ export function getBodyInsertionPoint(
         }
         insertion = {
             offset: expectNodeRange(statement)[1],
-            terminator: sourceCode.getLastToken(statement)?.value === ';' ? '' : ';'
+            terminator: sourceCode.getText(statement).endsWith(';') ? '' : ';'
         };
     }
     return insertion;

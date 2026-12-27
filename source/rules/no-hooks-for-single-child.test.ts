@@ -1,5 +1,8 @@
-import { type Rule, RuleTester } from 'eslint';
+import type { Rule } from 'eslint';
 import { suite, test } from 'mocha';
+import {
+    RuleTesterWithoutDuplicateDetection as RuleTester
+} from '../rule-tester-without-duplicate-detection.test-support.ts';
 import { noHooksForSingleChildRule } from './no-hooks-for-single-child.ts';
 
 const ruleTester = new RuleTester({ languageOptions: { sourceType: 'script' } });
@@ -438,6 +441,22 @@ ruleTester.run('no-hooks-for-single-child', noHooksForSingleChildRule, {
             settings: {
                 'mocha/additionalCustomNames': [ { name: 'foo', type: 'suite', interface: 'BDD' } ]
             }
+        },
+        {
+            code: 'describe(() => { before(() => {}); describe(() => { after(() => {}); }); });',
+            errors: [
+                { message: singleChildError('before()'), line: 1, column: 18, endLine: 1, endColumn: 34 },
+                { message: singleChildError('after()'), line: 1, column: 53, endLine: 1, endColumn: 68 }
+            ],
+            name: 'reports the hooks of nested suites with a single child each'
+        },
+        {
+            code: 'before(() => {}); describe(() => { after(() => {}); });',
+            errors: [
+                { message: singleChildError('before()'), line: 1, column: 1, endLine: 1, endColumn: 17 },
+                { message: singleChildError('after()'), line: 1, column: 36, endLine: 1, endColumn: 51 }
+            ],
+            name: 'reports a root hook together with the hook of the only suite'
         }
     ]
 });

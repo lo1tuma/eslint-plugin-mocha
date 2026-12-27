@@ -4,6 +4,7 @@ import { type AnyFunction, isFunction } from '../ast/node-types.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 import type { CallbackHandlingOperation } from '../callback-handling-state.ts';
 import { hasUnhandledReturnPath } from '../done-callback-paths.ts';
+import { reduceWithArgs } from '../list.ts';
 import { getIdentifierCallbackParameter } from '../mocha/callback-parameter.ts';
 import {
     getMemberExpressionBindingAndProperty,
@@ -28,52 +29,36 @@ type InheritedTrackedCallbackFunction = TrackedCallbackFunctionBase & {
 };
 export type TrackedCallbackFunction = DirectTrackedCallbackFunction | InheritedTrackedCallbackFunction;
 
-type SharedCallbackTrackingOptions = {
+type CallbackTrackingOptions = {
     readonly ignorePending: boolean;
+    readonly onTrackedFunctionEnd: (trackedFunction: Readonly<TrackedCallbackFunction>) => void;
     readonly trackHandledCallbackArguments: boolean;
 };
-type CallbackTrackingOptions =
-    SharedCallbackTrackingOptions & {
-        readonly includeInheritedCallbackBinding: false;
-        readonly onTrackedFunctionEnd: (trackedFunction: Readonly<DirectTrackedCallbackFunction>) => void;
-    } |
-    SharedCallbackTrackingOptions & {
-        readonly includeInheritedCallbackBinding: true;
-        readonly onTrackedFunctionEnd: (
-            trackedFunction: Readonly<DirectTrackedCallbackFunction | InheritedTrackedCallbackFunction>
-        ) => void;
-    };
 type TrackedCallbackFunctionContext = {
     readonly codePath: Readonly<Rule.CodePath>;
-    readonly includeInheritedCallbackBinding: boolean;
     readonly inheritedCallbackBinding: TrackedBinding | undefined;
     readonly node: Readonly<Rule.Node>;
     readonly sourceCode: Readonly<Rule.RuleContext['sourceCode']>;
     readonly trackedCallbackNodes: Readonly<WeakSet<Rule.Node>>;
 };
-type FunctionState = {
-    readonly node: Readonly<Rule.Node>;
-    readonly tracked: TrackedCallbackFunction | undefined;
-    readonly upper: FunctionState | null;
-};
 
-function pushOperation(
+function pushSegmentOperation(
     operationsBySegmentId: ReadonlyMap<string, readonly CallbackHandlingOperation[]>,
-    segmentId: string,
+    segment: Readonly<Rule.CodePathSegment>,
     operation: Readonly<CallbackHandlingOperation>
 ): ReadonlyMap<string, readonly CallbackHandlingOperation[]> {
-    const operations = operationsBySegmentId.get(segmentId);
+    const operations = operationsBySegmentId.get(segment.id);
 
     if (operations === undefined) {
         return new Map([
             ...operationsBySegmentId,
-            [ segmentId, [ operation ] ]
+            [ segment.id, [ operation ] ]
         ]);
     }
 
     return new Map([
         ...operationsBySegmentId,
-        [ segmentId, [ ...operations, operation ] ]
+        [ segment.id, [ ...operations, operation ] ]
     ]);
 }
 
@@ -84,7 +69,6 @@ function createTrackedCallbackFunction(
         sourceCode,
         trackedCallbackNodes,
         inheritedCallbackBinding,
-        includeInheritedCallbackBinding,
         codePath,
         node
     } = trackedCallbackFunctionContext;
@@ -107,7 +91,7 @@ function createTrackedCallbackFunction(
         };
     }
 
-    if (!includeInheritedCallbackBinding || inheritedCallbackBinding === undefined) {
+    if (inheritedCallbackBinding === undefined) {
         return undefined;
     }
 
@@ -143,34 +127,10 @@ function recordMemberPropertyAssignment(
     });
 }
 
-function isDirectTrackedCallbackFunction(
+export function isDirectTrackedCallbackFunction(
     trackedFunction: Readonly<TrackedCallbackFunction>
 ): trackedFunction is Readonly<DirectTrackedCallbackFunction> {
     return trackedFunction.callbackName !== undefined;
-}
-
-function isInheritedTrackedCallbackFunction(
-    trackedFunction: Readonly<TrackedCallbackFunction>
-): trackedFunction is Readonly<InheritedTrackedCallbackFunction> {
-    return trackedFunction.callbackName === undefined;
-}
-
-function reportTrackedFunction(
-    callbackTrackingOptions: Readonly<CallbackTrackingOptions>,
-    trackedFunction: Readonly<TrackedCallbackFunction>
-): void {
-    if (callbackTrackingOptions.includeInheritedCallbackBinding) {
-        const { onTrackedFunctionEnd } = callbackTrackingOptions;
-
-        onTrackedFunctionEnd(trackedFunction);
-        return;
-    }
-
-    if (isDirectTrackedCallbackFunction(trackedFunction)) {
-        const { onTrackedFunctionEnd } = callbackTrackingOptions;
-
-        onTrackedFunctionEnd(trackedFunction);
-    }
 }
 
 function isHandledCallbackObjectArgument(
@@ -188,58 +148,41 @@ export function createTrackedCallbackVisitors(
 ): Readonly<Rule.RuleListener> {
     const trackedCallbackNodes = new WeakSet<Rule.Node>();
     const handledCallbackNodes = new WeakSet<Rule.Node>();
-    let currentFunction: FunctionState | null = null;
-
-    function recordOperation(operation: Readonly<CallbackHandlingOperation>): void {
-        const trackedFunction = currentFunction?.tracked;
-
-        if (trackedFunction === undefined) {
-            return;
-        }
-
-        const { operationsBySegmentId: initialOperationsBySegmentId } = trackedFunction;
-        let operationsBySegmentId = initialOperationsBySegmentId;
-
-        for (const segment of trackedFunction.currentSegments) {
-            operationsBySegmentId = pushOperation(operationsBySegmentId, segment.id, operation);
-        }
-
-        if (currentFunction !== null) {
-            currentFunction = {
-                node: currentFunction.node,
-                tracked: {
-                    ...trackedFunction,
-                    operationsBySegmentId
-                },
-                upper: currentFunction.upper
-            };
-        }
-    }
+    const trackedFunctions = new Map<Rule.CodePath | null, TrackedCallbackFunction | undefined>();
+    let currentCodePath: Rule.CodePath | null = null;
 
     function updateCurrentTrackedFunction(
         updateTrackedFunction: (trackedFunction: Readonly<TrackedCallbackFunction>) => TrackedCallbackFunction
     ): void {
-        const trackedFunction = currentFunction?.tracked;
+        const trackedFunction = trackedFunctions.get(currentCodePath);
 
-        if (currentFunction !== null && trackedFunction !== undefined) {
-            currentFunction = {
-                ...currentFunction,
-                tracked: updateTrackedFunction(trackedFunction)
-            };
+        if (trackedFunction !== undefined) {
+            trackedFunctions.set(currentCodePath, updateTrackedFunction(trackedFunction));
         }
+    }
+
+    function recordOperation(operation: Readonly<CallbackHandlingOperation>): void {
+        updateCurrentTrackedFunction(function (trackedFunction) {
+            return {
+                ...trackedFunction,
+                operationsBySegmentId: reduceWithArgs(
+                    Array.from(trackedFunction.currentSegments),
+                    pushSegmentOperation,
+                    trackedFunction.operationsBySegmentId,
+                    operation
+                )
+            };
+        });
     }
 
     function trackMochaCallback(node: Readonly<Rule.Node>): void {
         trackedCallbackNodes.add(node);
     }
 
-    function trackHandledCallbackNode(
-        node: Readonly<Rule.Node>,
-        trackedFunction: Readonly<TrackedCallbackFunction>
-    ): void {
+    function trackHandledCallbackNode(trackedFunction: Readonly<TrackedCallbackFunction>): void {
         if (
             callbackTrackingOptions.trackHandledCallbackArguments &&
-            isInheritedTrackedCallbackFunction(trackedFunction) &&
+            !isDirectTrackedCallbackFunction(trackedFunction) &&
             !hasUnhandledReturnPath({
                 callbackBinding: trackedFunction.callbackBinding,
                 codePath: trackedFunction.codePath,
@@ -247,7 +190,7 @@ export function createTrackedCallbackVisitors(
                 sourceCode: context.sourceCode
             })
         ) {
-            handledCallbackNodes.add(asRuleNode(node));
+            handledCallbackNodes.add(trackedFunction.functionNode);
         }
     }
 
@@ -279,33 +222,26 @@ export function createTrackedCallbackVisitors(
         },
 
         onCodePathStart(codePath, node) {
-            currentFunction = {
-                node,
-                tracked: createTrackedCallbackFunction({
-                    sourceCode: context.sourceCode,
-                    trackedCallbackNodes,
-                    inheritedCallbackBinding: currentFunction?.tracked?.callbackBinding,
-                    includeInheritedCallbackBinding: callbackTrackingOptions.includeInheritedCallbackBinding,
-                    codePath,
-                    node
-                }),
-                upper: currentFunction
-            };
+            const trackedFunction = createTrackedCallbackFunction({
+                sourceCode: context.sourceCode,
+                trackedCallbackNodes,
+                inheritedCallbackBinding: trackedFunctions.get(codePath.upper)?.callbackBinding,
+                codePath,
+                node
+            });
+
+            trackedFunctions.set(codePath, trackedFunction);
+            currentCodePath = codePath;
         },
 
-        onCodePathEnd() {
-            const endedFunction = currentFunction;
-            const trackedFunction = currentFunction?.tracked;
+        onCodePathEnd(codePath) {
+            const trackedFunction = trackedFunctions.get(codePath);
+            currentCodePath = codePath.upper;
 
             if (trackedFunction !== undefined) {
-                if (endedFunction !== null) {
-                    trackHandledCallbackNode(endedFunction.node, trackedFunction);
-                }
-
-                reportTrackedFunction(callbackTrackingOptions, trackedFunction);
+                trackHandledCallbackNode(trackedFunction);
+                callbackTrackingOptions.onTrackedFunctionEnd(trackedFunction);
             }
-
-            currentFunction = currentFunction?.upper ?? null;
         },
 
         onCodePathSegmentStart(segment) {
@@ -331,7 +267,7 @@ export function createTrackedCallbackVisitors(
         },
 
         'CallExpression:exit'(node) {
-            if (callbackTrackingOptions.trackHandledCallbackArguments && hasHandledCallbackArgument(node)) {
+            if (hasHandledCallbackArgument(node)) {
                 recordOperation({ node, type: 'callbackHandoff' });
             }
 

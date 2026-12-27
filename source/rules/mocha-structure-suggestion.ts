@@ -1,8 +1,15 @@
 import { findVariable } from '@eslint-community/eslint-utils';
-import type { Rule, Scope, SourceCode } from 'eslint';
+import type { Rule, SourceCode } from 'eslint';
 import type { BlockStatement, ImportDeclaration, Program } from 'estree';
 import { expectNodeLocation, expectNodeRange, getBodyInsertionPoint } from '../ast/node-location.ts';
-import { getParentNode, isCallExpression, isIdentifier, isLiteral } from '../ast/node-types.ts';
+import {
+    expectCallExpression,
+    getParentNode,
+    isCallExpression,
+    isIdentifier,
+    isLiteral
+} from '../ast/node-types.ts';
+import { asRuleNode } from '../ast/rule-node.ts';
 import type { TraversableNode } from '../ast/visit-child-nodes.ts';
 import { getLastOrThrow } from '../list.ts';
 import { getReferencesInRange, isWithinRange, retainsReferenceBinding } from '../ast/scoped-references.ts';
@@ -35,9 +42,8 @@ function isUntitledHook(node: Extract<Rule.Node, { readonly type: 'CallExpressio
 }
 
 function hasLiteralTitle(node: Extract<Rule.Node, { readonly type: 'CallExpression'; }>): boolean {
-    const [ title ] = node.arguments;
-    return node.arguments.length === titledCallArity && title !== undefined && isLiteral(title) &&
-        typeof title.value === 'string';
+    const title = getLastOrThrow(node.arguments.slice(0, 1));
+    return node.arguments.length === titledCallArity && isLiteral(title) && typeof title.value === 'string';
 }
 
 function hasStaticRegistrationArguments(node: Extract<Rule.Node, { readonly type: 'CallExpression'; }>): boolean {
@@ -49,11 +55,10 @@ function hasStaticRegistrationArguments(node: Extract<Rule.Node, { readonly type
     return node.arguments.length === 1 ? isUntitledHook(node) : hasLiteralTitle(node);
 }
 
-export function getMochaStatement(node: Rule.Node): Rule.Node | null {
-    if (
-        !isCallExpression(node) || node.optional || !isIdentifier(node.callee) ||
-        !hasStaticRegistrationArguments(node)
-    ) {
+type ExpressionStatement = Extract<Rule.Node, { readonly type: 'ExpressionStatement'; }>;
+
+export function getMochaStatement(node: Rule.Node): ExpressionStatement | null {
+    if (!isCallExpression(node) || !isIdentifier(node.callee) || !hasStaticRegistrationArguments(node)) {
         return null;
     }
 
@@ -69,32 +74,25 @@ function isMochaImport(statement: Readonly<Program['body'][number]>): statement 
     return statement.type === 'ImportDeclaration' && statement.source.value === 'mocha';
 }
 
-function findImportedConstructor(source: Readonly<SourceCode>, scope: Readonly<Scope.Scope>): string | null {
+function findImportedConstructor(source: Readonly<SourceCode>): string | null {
     const declarations = source.ast.body.filter(isMochaImport);
     const specifier = declarations
         .flatMap(function (statement) {
             return statement.specifiers;
         })
         .find(function (item) {
-            if (item.type !== 'ImportSpecifier' || !isSuiteConstructor(item.imported)) {
-                return false;
-            }
-            const binding = findVariable(scope, item.local.name);
-            return binding?.defs.some(function (definition) {
-                return definition.node === item;
-            }) === true;
+            return item.type === 'ImportSpecifier' && isSuiteConstructor(item.imported);
         });
     return specifier?.local.name ?? null;
 }
 
 function getSuiteConstructor(source: Readonly<SourceCode>, statement: Rule.Node, interfaceName: string): string | null {
-    const scope = source.getScope(statement);
     if (interfaceName === 'require') {
-        return findImportedConstructor(source, scope);
+        return findImportedConstructor(source);
     }
 
     const name = interfaceName === 'TDD' ? 'suite' : 'describe';
-    return (findVariable(scope, name)?.defs.length ?? 0) === 0 ? name : null;
+    return (findVariable(source.getScope(statement), name)?.defs.length ?? 0) === 0 ? name : null;
 }
 
 export function getStatementWithComments(
@@ -137,7 +135,7 @@ function areAdjacent(first: Rule.Node, statements: readonly Rule.Node[]): boolea
     const start = parent.body.findIndex(function (member) {
         return Object.is(member, first);
     });
-    return start !== -1 && statements.every(function (statement, index) {
+    return statements.every(function (statement, index) {
         return Object.is(parent.body[start + index], statement);
     });
 }
@@ -158,8 +156,7 @@ export function suggestWrappingStatements(
     options: Readonly<WrapOptions>
 ): NonNullable<Rule.ReportDescriptor['suggest']> {
     const [ first ] = statements;
-    const last = statements.at(-1);
-    if (first === undefined || last === undefined || !areAdjacent(first, statements)) {
+    if (first === undefined || !areAdjacent(first, statements)) {
         return [];
     }
 
@@ -169,7 +166,7 @@ export function suggestWrappingStatements(
     }
 
     const [ start ] = getStatementWithComments(source, first);
-    const [ , end ] = getStatementWithComments(source, last);
+    const [ , end ] = getStatementWithComments(source, getLastOrThrow(statements));
     return [ {
         desc: options.desc,
         fix(fixer) {
@@ -200,23 +197,27 @@ function retainsBindings(source: Readonly<SourceCode>, statement: Rule.Node, aft
 
 function renameTitle(
     source: Readonly<SourceCode>,
-    statement: Rule.Node,
+    statement: ExpressionStatement,
     title: string | null,
     range: readonly [number, number]
 ): string {
     const [ start, end ] = range;
-    if (title === null || statement.type !== 'ExpressionStatement' || !isCallExpression(statement.expression)) {
+    if (title === null) {
         return source.text.slice(start, end);
     }
-    const target = getLastOrThrow(statement.expression.arguments.slice(0, 1));
+    const target = getLastOrThrow(expectCallExpression(asRuleNode(statement.expression)).arguments.slice(0, 1));
     const [ from, to ] = expectNodeRange(target);
     return source.text.slice(start, from) + JSON.stringify(title) + source.text.slice(to, end);
 }
 
-function makeMovedText(source: Readonly<SourceCode>, statement: Rule.Node, title: string | null): string {
+function makeMovedText(
+    source: Readonly<SourceCode>,
+    statement: ExpressionStatement,
+    title: string | null
+): string {
     const [ start, trailingEnd ] = getStatementWithComments(source, statement);
     const [ , end ] = expectNodeRange(statement);
-    const terminator = source.getLastToken(statement)?.value === ';' ? '' : ';';
+    const terminator = source.getText(statement).endsWith(';') ? '' : ';';
     const trailing = source.text.slice(end, trailingEnd);
     return renameTitle(source, statement, title, [ start, end ]) + terminator + trailing +
         getTrailingLineBreak(source, statement, trailingEnd);
@@ -224,7 +225,7 @@ function makeMovedText(source: Readonly<SourceCode>, statement: Rule.Node, title
 
 export function suggestMovingStatement(
     source: Readonly<SourceCode>,
-    statement: Rule.Node,
+    statement: ExpressionStatement,
     after: Rule.Node,
     options: Readonly<MoveOptions>
 ): NonNullable<Rule.ReportDescriptor['suggest']> {

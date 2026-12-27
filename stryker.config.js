@@ -28,7 +28,7 @@ const config = {
     thresholds: {
         high: 100,
         low: 99,
-        break: 99
+        break: 100
     },
     reporters: [ 'clear-text', 'html', 'json' ],
     clearTextReporter: {

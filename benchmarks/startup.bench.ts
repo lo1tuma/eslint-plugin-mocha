@@ -1,6 +1,6 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import { cpuSpeed, importFresh, runAsyncBenchmark } from './measure.ts';
+import { cpuSpeed, importFresh, measureMedianDuration, measureMedianMemoryGrowth } from './measure.ts';
 
 const iterations = 50;
 
@@ -9,7 +9,7 @@ suite('startup / require time', function () {
         const cpuAgnosticBudget = 20_000;
         const budget = cpuAgnosticBudget / cpuSpeed;
 
-        const { medianDuration } = await runAsyncBenchmark(async function () {
+        const medianDuration = await measureMedianDuration(async function () {
             await importFresh('../source/plugin.js');
         }, iterations);
 
@@ -20,17 +20,17 @@ suite('startup / require time', function () {
         );
     });
 
-    test('should not consume more memory as the defined budget', async function () {
-        const budget = 900_000;
+    test('should not retain more memory than the defined budget after requiring the plugin', async function () {
+        const budget = 100_000;
 
-        const { medianMemory } = await runAsyncBenchmark(async function () {
+        const medianMemoryGrowth = await measureMedianMemoryGrowth(async function () {
             await importFresh('../source/plugin.js');
         }, iterations);
 
         assert.strictEqual(
-            medianMemory < budget,
+            medianMemoryGrowth < budget,
             true,
-            `Expected memory ${medianMemory} to be lower than budget ${budget}`
+            `Expected retained memory growth ${medianMemoryGrowth} to be lower than budget ${budget}`
         );
     });
 });

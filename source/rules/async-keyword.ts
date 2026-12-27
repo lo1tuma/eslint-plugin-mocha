@@ -1,13 +1,18 @@
 import type { Rule, SourceCode } from 'eslint';
 import { getLastOrThrow } from '../list.ts';
 import { expectNodeRange } from '../ast/node-location.ts';
-import { type AnyFunction, isArrowFunctionExpression } from '../ast/node-types.ts';
+import {
+    type AnyFunction,
+    isArrowFunctionExpression,
+    isForOfStatement,
+    isVariableDeclaration
+} from '../ast/node-types.ts';
 import { type TraversableNode, visitWithoutNestedFunctions } from '../ast/visit-child-nodes.ts';
 
 function requiresAsync(node: Readonly<TraversableNode>): boolean {
     return node.type === 'AwaitExpression' ||
-        node.type === 'ForOfStatement' && node.await ||
-        node.type === 'VariableDeclaration' && node.kind === 'await using';
+        isForOfStatement(node) && node.await ||
+        isVariableDeclaration(node) && node.kind === 'await using';
 }
 
 function hasAsyncSyntax(sourceCode: Readonly<SourceCode>, callback: Readonly<AnyFunction>): boolean {

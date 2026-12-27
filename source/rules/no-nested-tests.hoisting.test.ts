@@ -24,6 +24,34 @@ suite('no-nested-tests hook hoisting', function () {
         }
     }
 
+    const precedingRegistrations = [ "it('first', () => {});", 'before(() => {});' ];
+
+    for (const preceding of precedingRegistrations) {
+        test(`moves the nested test after its own parent when preceded by ${preceding}`, function () {
+            checkSuggestionBoundary(
+                'no-nested-tests',
+                `${preceding} it('outer', () => { it('nested', () => {}); });`,
+                {
+                    description: 'Register outside the test or hook.',
+                    output: `${preceding} it('outer', () => {  });\nit('nested', () => {});`
+                },
+                {}
+            );
+        });
+    }
+
+    test('moves a test out of all surrounding registrations', function () {
+        checkSuggestionBoundary(
+            'no-nested-tests',
+            "it('outer', () => { before(() => { it('nested', () => {}); }); });",
+            {
+                description: 'Register outside the test or hook.',
+                output: "it('outer', () => { before(() => {  }); });\nit('nested', () => {});"
+            },
+            {}
+        );
+    });
+
     test('keeps the suite terminator after a moved line comment', function () {
         checkSuggestionBoundary(
             'no-nested-tests',

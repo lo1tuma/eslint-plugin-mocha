@@ -10,7 +10,7 @@ import { createMochaVisitors } from '../ast/mocha-visitors.ts';
 import { type AnyFunction, isFunction } from '../ast/node-types.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 import { type TraversableNode, visitWithoutNestedFunctions } from '../ast/visit-child-nodes.ts';
-import { getFirstMeaningfulParameter, hasCallbackParameter } from '../mocha/callback-parameter.ts';
+import { getIdentifierCallbackParameter, hasCallbackParameter } from '../mocha/callback-parameter.ts';
 import { getRuleOption, type InferSchemaOption } from '../rule-options.ts';
 import { trackMochaCompletionPaths } from './mocha-completion-paths.ts';
 import { isScheduledAsyncCall } from './mocha-scheduled-async-call.ts';
@@ -24,7 +24,7 @@ type UnexpectedAsyncOperation = {
     readonly node: TraversableNode;
 };
 
-const errorCallbackNames = new Set([ 'err', 'error' ]);
+const errorCallbackNames: ReadonlySet<string | undefined> = new Set([ 'err', 'error' ]);
 const optionSchema = {
     type: 'object',
     properties: {
@@ -66,7 +66,7 @@ function getStaticPropertyName(node: Readonly<TraversableNode>): string | undefi
 function isPromiseMethodCall(node: Readonly<CallExpression>): boolean {
     const callee = unwrapChainExpression(node.callee);
 
-    return promiseMethodNames.has(getStaticPropertyName(callee) ?? '');
+    return promiseMethodNames.has(getStaticPropertyName(callee));
 }
 
 function collectCallExpressions(
@@ -92,10 +92,7 @@ function findPromiseMethodCall(
 }
 
 function hasErrorFirstCallback(node: Readonly<AnyFunction>): boolean {
-    const firstParam = getFirstMeaningfulParameter(node);
-    const errorCallbackName = firstParam?.type === 'Identifier' ? firstParam.name : '';
-
-    return errorCallbackNames.has(errorCallbackName);
+    return errorCallbackNames.has(getIdentifierCallbackParameter(node)?.name);
 }
 
 function hasInlineErrorFirstCallback(node: Readonly<CallExpression>): boolean {
@@ -140,24 +137,32 @@ function createUnexpectedAsyncOperation(
     return { node, messageId };
 }
 
+function findPromiseLikeExpression(
+    sourceCode: Readonly<SourceCode>,
+    parserServices: Readonly<ParserServicesWithTypeInformation>,
+    expression: Readonly<TraversableNode>
+): Readonly<TraversableNode> | undefined {
+    if (hasPromiseLikeType(parserServices, expression)) {
+        return expression;
+    }
+
+    return collectCallExpressions(sourceCode, expression).find(function (call) {
+        return hasPromiseLikeType(parserServices, call);
+    });
+}
+
 function findUnexpectedPromiseAsyncOperation(
     sourceCode: Readonly<SourceCode>,
     parserServices: Readonly<ParserServicesWithTypeInformation> | undefined,
     expression: Readonly<TraversableNode>
 ): Readonly<UnexpectedAsyncOperation | undefined> {
-    if (parserServices !== undefined && hasPromiseLikeType(parserServices, expression)) {
-        return createUnexpectedAsyncOperation(expression, 'unexpectedPromiseAsyncOperation');
-    }
-
-    const promiseMethodCall = parserServices === undefined
+    const promise = parserServices === undefined
         ? findPromiseMethodCall(sourceCode, expression)
-        : collectCallExpressions(sourceCode, expression).find(function (call) {
-            return call !== expression && hasPromiseLikeType(parserServices, call);
-        });
+        : findPromiseLikeExpression(sourceCode, parserServices, expression);
 
-    return promiseMethodCall === undefined
+    return promise === undefined
         ? undefined
-        : createUnexpectedAsyncOperation(promiseMethodCall, 'unexpectedPromiseAsyncOperation');
+        : createUnexpectedAsyncOperation(promise, 'unexpectedPromiseAsyncOperation');
 }
 
 function findUnexpectedScheduledAsyncOperation(
@@ -205,49 +210,59 @@ function findUnexpectedAsyncOperation(
         : createUnexpectedAsyncOperation(callbackBasedAsyncCall, 'unexpectedCallbackAsyncOperation');
 }
 
-function matchesReportedPromise(
-    final: Readonly<TraversableNode> | undefined,
-    operation: Readonly<UnexpectedAsyncOperation> | undefined
-): final is Extract<TraversableNode, { readonly type: 'ExpressionStatement'; }> {
-    return final?.type === 'ExpressionStatement' && operation?.messageId === 'unexpectedPromiseAsyncOperation' &&
-        final.expression.type !== 'ChainExpression' && operation.node === final.expression;
+type ExpressionStatement = Extract<TraversableNode, { readonly type: 'ExpressionStatement'; }>;
+
+function findReturnableStatement(callback: Readonly<AnyFunction>): Readonly<ExpressionStatement> | null {
+    const final = callback.body.type === 'BlockStatement' ? callback.body.body.at(-1) : undefined;
+    return final?.type === 'ExpressionStatement' && final.expression.type !== 'ChainExpression' ? final : null;
+}
+
+function isKnownPromise(
+    sourceCode: Readonly<SourceCode>,
+    services: Readonly<ParserServicesWithTypeInformation> | undefined,
+    expression: Readonly<TraversableNode>
+): boolean {
+    return services === undefined
+        ? isKnownPromiseChain(sourceCode, expression)
+        : hasPromiseLikeType(services, expression);
 }
 
 function suggestReturningPromise(
-    source: Readonly<SourceCode>,
-    final: Readonly<TraversableNode> | undefined,
-    operation: Readonly<UnexpectedAsyncOperation> | undefined,
-    services: ParserServicesWithTypeInformation | undefined
+    sourceCode: Readonly<SourceCode>,
+    callback: Readonly<AnyFunction>,
+    operations: readonly Readonly<UnexpectedAsyncOperation>[],
+    services: Readonly<ParserServicesWithTypeInformation> | undefined
 ): NonNullable<Rule.ReportDescriptor['suggest']> {
-    if (!matchesReportedPromise(final, operation)) {
+    const statement = findReturnableStatement(callback);
+    if (statement === null) {
         return [];
     }
-    const { expression } = final;
-    const knownPromise = services === undefined ?
-        isKnownPromiseChain(source, expression) :
-        hasPromiseLikeType(services, expression);
-    return knownPromise ?
-        [ {
+    const { expression } = statement;
+    const isOnlyUnexpectedPromise = operations.every(function ({ messageId, node }) {
+        return messageId === 'unexpectedPromiseAsyncOperation' && node === expression;
+    });
+    return isOnlyUnexpectedPromise && isKnownPromise(sourceCode, services, expression)
+        ? [ {
             messageId: 'returnPromise',
             fix(fixer) {
-                return fixer.insertTextBefore(asRuleNode(final), 'return ');
+                return fixer.insertTextBefore(asRuleNode(statement), 'return ');
             }
-        } ] :
-        [];
+        } ]
+        : [];
 }
 
 function reportUnexpectedOperations(
     context: Readonly<Rule.RuleContext>,
     callback: Readonly<AnyFunction>,
     operations: readonly Readonly<UnexpectedAsyncOperation>[],
-    services: ParserServicesWithTypeInformation | undefined
+    services: Readonly<ParserServicesWithTypeInformation> | undefined
 ): void {
-    const final = callback.body.type === 'BlockStatement' ? callback.body.body.at(-1) : undefined;
-    const suggestions = operations.length === 1
-        ? suggestReturningPromise(context.sourceCode, final, operations[0], services)
-        : [];
     for (const operation of operations) {
-        context.report({ node: asRuleNode(operation.node), messageId: operation.messageId, suggest: suggestions });
+        context.report({
+            node: asRuleNode(operation.node),
+            messageId: operation.messageId,
+            suggest: suggestReturningPromise(context.sourceCode, callback, operations, services)
+        });
     }
 }
 

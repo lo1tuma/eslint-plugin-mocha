@@ -171,6 +171,17 @@ suite('findMochaVariableCalls() config calls', function () {
         assert.strictEqual(getCall(calls, 0).nameDetails.modifier, 'exclusive');
     });
 
+    test('resolves a test registered as the object of a with statement', function () {
+        const calls = findCalls('with (it("example", function () {})) {}', []);
+
+        assert.deepStrictEqual(
+            calls.map(function ({ name }) {
+                return name;
+            }),
+            [ 'it()' ]
+        );
+    });
+
     test('does not resolve a custom registration method as a chained configuration call', function () {
         const calls = findCalls('it("example", function () {}).timeout(1000).custom();', [ {
             path: [ 'it', 'custom' ],
@@ -180,6 +191,12 @@ suite('findMochaVariableCalls() config calls', function () {
             config: null,
             modifier: null
         } ]);
+
+        assert.deepStrictEqual(calls, []);
+    });
+
+    test('does not resolve an unknown method at the end of a configuration chain', function () {
+        const calls = findCalls('it("example", function () {}).timeout(1000).unknown();', []);
 
         assert.deepStrictEqual(calls, []);
     });

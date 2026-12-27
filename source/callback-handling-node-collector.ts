@@ -8,7 +8,7 @@ import {
     createEntryState,
     updatePathState
 } from './callback-handling-state.ts';
-import { enqueueNextSegments } from './done-callback-paths.ts';
+import { enqueueNextSegments } from './segment-queue.ts';
 
 type PathState = CallbackPathState;
 type PendingSegmentCollection = {

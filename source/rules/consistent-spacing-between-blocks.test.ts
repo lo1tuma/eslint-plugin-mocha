@@ -1,7 +1,9 @@
-import { RuleTester } from 'eslint';
+import {
+    RuleTesterWithoutDuplicateDetection as RuleTester
+} from '../rule-tester-without-duplicate-detection.test-support.ts';
 import { consistentSpacingBetweenBlocksRule } from './consistent-spacing-between-blocks.ts';
 
-const ruleTester = new RuleTester({ languageOptions: { ecmaVersion: 2020, sourceType: 'script' } });
+const ruleTester = new RuleTester({ languageOptions: { ecmaVersion: 2022, sourceType: 'script' } });
 
 type StatementWrapper = (statement: string) => string;
 
@@ -105,6 +107,23 @@ while (condition);`;
         return `const registerCase = () => {
     ${statement}
 };`;
+    },
+    function (statement) {
+        return `const registered = ${statement}`;
+    },
+    function (statement) {
+        return `register(class {
+    static {
+        ${statement}
+    }
+});`;
+    },
+    function (statement) {
+        return `register(class {
+    static {
+        const registered = ${statement}
+    }
+});`;
     }
 ];
 
@@ -226,6 +245,10 @@ ruleTester.run('consistent-spacing-between-mocha-calls', consistentSpacingBetwee
                 });
             });`,
         "describe('foo', () => it('bar', () => {}));",
+        {
+            code: "describe('foo', () => {\n    it('bar', () => {})\n});",
+            name: 'allows a first statement without a semicolon directly after the opening brace'
+        },
         ...nestedStatementWrappers.map(createValidNestedStatementCase)
     ],
 
@@ -364,6 +387,42 @@ ruleTester.run('consistent-spacing-between-mocha-calls', consistentSpacingBetwee
                     endColumn: 11
                 }
             ]
+        },
+        {
+            code: "describe('foo', () => work());\ndescribe('bar', () => {});",
+            output: "describe('foo', () => work());\n\ndescribe('bar', () => {});",
+            errors: [ {
+                message: 'Expected line break before this statement.',
+                line: 2,
+                column: 1,
+                endLine: 2,
+                endColumn: 26
+            } ],
+            name: 'reports a missing line break after a suite with an expression body'
+        },
+        {
+            code: "describe('foo', () => {});\r\n\r\ndescribe('bar', () => {});\ndescribe('baz', () => {});",
+            output: "describe('foo', () => {});\r\n\r\ndescribe('bar', () => {});\n\ndescribe('baz', () => {});",
+            errors: [ {
+                message: 'Expected line break before this statement.',
+                line: 4,
+                column: 1,
+                endLine: 4,
+                endColumn: 26
+            } ],
+            name: 'reuses the line ending between the two statements'
+        },
+        {
+            code: "work();\r\n\r\ndescribe('foo', () => {});describe('bar', () => {});",
+            output: "work();\r\n\r\ndescribe('foo', () => {});\r\n\r\ndescribe('bar', () => {});",
+            errors: [ {
+                message: 'Expected line break before this statement.',
+                line: 3,
+                column: 27,
+                endLine: 3,
+                endColumn: 52
+            } ],
+            name: 'uses the first line ending of the file between statements on the same line'
         },
         ...nestedStatementWrappers.map(function (wrapper) {
             const testCase = createInvalidNestedStatementCase(wrapper);

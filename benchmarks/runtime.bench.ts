@@ -2,7 +2,7 @@ import assert from 'node:assert';
 import { Linter } from 'eslint';
 import { suite, test } from 'mocha';
 import mochaPlugin from '../source/plugin.ts';
-import { cpuSpeed, runSyncBenchmark } from './measure.ts';
+import { cpuSpeed, measureMedianDuration, measureMedianMemoryGrowth } from './measure.ts';
 
 const { configs: { all } } = mochaPlugin;
 
@@ -81,11 +81,11 @@ function lintManyFilesWithAllRecommendedRules(options: Readonly<Options>): void 
 const iterations = 50;
 
 suite('runtime', function () {
-    test('should not take longer as the defined budget to lint many files with the recommended config', function () {
+    test('should not take longer as the defined budget to lint many files with the recommended config', async function () {
         const cpuAgnosticBudget = 4_000_000;
         const budget = cpuAgnosticBudget / cpuSpeed;
 
-        const { medianDuration } = runSyncBenchmark(function () {
+        const medianDuration = await measureMedianDuration(function () {
             lintManyFilesWithAllRecommendedRules({ numberOfFiles: 350 });
         }, iterations);
 
@@ -96,17 +96,17 @@ suite('runtime', function () {
         );
     });
 
-    test('should not consume more memory as the defined budget to lint many files with the recommended config', function () {
-        const budget = 6_500_000;
+    test('should not retain more memory than the defined budget after linting many files with the recommended config', async function () {
+        const budget = 250_000;
 
-        const { medianMemory } = runSyncBenchmark(function () {
+        const medianMemoryGrowth = await measureMedianMemoryGrowth(function () {
             lintManyFilesWithAllRecommendedRules({ numberOfFiles: 350 });
         }, iterations);
 
         assert.strictEqual(
-            medianMemory < budget,
+            medianMemoryGrowth < budget,
             true,
-            `Expected memory ${medianMemory} to be lower than budget ${budget}`
+            `Expected retained memory growth ${medianMemoryGrowth} to be lower than budget ${budget}`
         );
     });
 });

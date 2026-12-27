@@ -1,7 +1,9 @@
 import assert from 'node:assert';
 import { meta, parseForESLint } from '@typescript-eslint/parser';
-import { RuleTester } from 'eslint';
 import { suite, test } from 'mocha';
+import {
+    RuleTesterWithoutDuplicateDetection as RuleTester
+} from '../rule-tester-without-duplicate-detection.test-support.ts';
 import { withInterface } from '../mocha-interface-test-cases.ts';
 import { handleDoneCallbackRule } from './handle-done-callback.ts';
 
@@ -91,6 +93,18 @@ ruleTester.run('handle-done-callback', handleDoneCallbackRule, {
         {
             code: 'before(async function setupApplication(this: Mocha.Context) { this.timeout(6000); });',
             languageOptions: typescriptLanguageOptions
+        },
+        {
+            code: 'it("", function (done) { try { prepare(); } finally { cleanup(); } done(); });',
+            name: 'allows completion after a finally block'
+        },
+        {
+            code: 'it("", function (done) { run(...{ onSuccess() { done(); } }); });',
+            name: 'treats completing callbacks in a spread argument as handed off'
+        },
+        {
+            code: 'it("", function (done) { run({ ...options, onSuccess() { done(); } }); });',
+            name: 'treats completing callbacks next to spread properties as handed off'
         }
     ],
 
@@ -397,6 +411,40 @@ ruleTester.run('handle-done-callback', handleDoneCallbackRule, {
                 endLine: 1,
                 endColumn: 43
             } ]
+        },
+        {
+            code: 'it("", function (done) { });',
+            options: [ { ignorePending: true } ],
+            errors: [ {
+                message: 'Expected "done" callback to be handled.',
+                line: 1,
+                column: 18,
+                endLine: 1,
+                endColumn: 22
+            } ],
+            name: 'reports active tests when pending tests are ignored'
+        },
+        {
+            code: 'it("", function (done) { if (ready) { done(); return; } });',
+            errors: [ {
+                message: 'Expected "done" callback to be handled.',
+                line: 1,
+                column: 18,
+                endLine: 1,
+                endColumn: 22
+            } ],
+            name: 'reports a path that ends without completing'
+        },
+        {
+            code: 'it("", function (done) { it("", function (finish) { finish(); }); });',
+            errors: [ {
+                message: 'Expected "done" callback to be handled.',
+                line: 1,
+                column: 18,
+                endLine: 1,
+                endColumn: 22
+            } ],
+            name: 'does not treat a completing nested test as a handoff'
         }
     ]
 });

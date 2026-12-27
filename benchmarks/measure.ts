@@ -1,5 +1,6 @@
 import os from 'node:os';
 import { performance as performanceHooks } from 'node:perf_hooks';
+import { setImmediate as waitForPendingCallbacks } from 'node:timers/promises';
 
 const [ { speed: cpuSpeed } = { speed: 0 } ] = os.cpus();
 
@@ -12,19 +13,7 @@ export async function importFresh(modulePath: string): Promise<void> {
     await import(cacheBustingModulePath);
 }
 
-function isPositiveNumber(value: number): boolean {
-    return value > 0;
-}
-
-type Result = {
-    readonly duration: number;
-    readonly memory: number;
-};
-
-type MedianResult = {
-    readonly medianDuration: number;
-    readonly medianMemory: number;
-};
+type Task = () => Promise<void> | void;
 
 function median(list: readonly number[]): number {
     const listParts = 2;
@@ -42,65 +31,43 @@ function median(list: readonly number[]): number {
     return upperValue;
 }
 
-export function runSyncBenchmark(fn: () => void, count: number): Readonly<MedianResult> {
-    const results: Result[] = [];
-
-    Array.from({ length: count }).forEach(function () {
-        const startTime = performanceHooks.now();
-        const startMemory = process.memoryUsage.rss();
-        fn();
-        const endTime = performanceHooks.now();
-        const endMemory = process.memoryUsage.rss();
-        const duration = endTime - startTime;
-        const memory = endMemory - startMemory;
-
-        results.push({ duration, memory });
-    });
-
-    const medianDuration = median(results.map(function (result) {
-        return result.duration;
-    }));
-    const medianMemory = median(
-        results
-            .map(function (result) {
-                return result.memory;
-            })
-            .filter(isPositiveNumber)
-    );
-
-    return { medianDuration, medianMemory };
-}
-
-async function measureSingleAsyncTask(fn: () => Promise<void>): Promise<Result> {
-    const startTime = performanceHooks.now();
-    const startMemory = process.memoryUsage().rss;
-    await fn();
-    const endTime = performanceHooks.now();
-    const endMemory = process.memoryUsage().rss;
-    const duration = endTime - startTime;
-    const memory = endMemory - startMemory;
-
-    return { duration, memory };
-}
-
-export async function runAsyncBenchmark(fn: () => Promise<void>, count: number): Promise<MedianResult> {
-    const results = [];
+async function measureMedian(measure: () => Promise<number>, count: number): Promise<number> {
+    const results: number[] = [];
 
     for (let iteration = 0; iteration < count; iteration += 1) {
-        const result = await measureSingleAsyncTask(fn);
-        results.push(result);
+        results.push(await measure());
     }
 
-    const medianDuration = median(results.map(function (result) {
-        return result.duration;
-    }));
-    const medianMemory = median(
-        results
-            .map(function (result) {
-                return result.memory;
-            })
-            .filter(isPositiveNumber)
-    );
+    return median(results);
+}
 
-    return { medianDuration, medianMemory };
+export async function measureMedianDuration(task: Task, count: number): Promise<number> {
+    return measureMedian(async function () {
+        const startTime = performanceHooks.now();
+        await task();
+        return performanceHooks.now() - startTime;
+    }, count);
+}
+
+const garbageCollectionPasses = 3;
+
+async function measureRetainedMemory(): Promise<number> {
+    if (globalThis.gc === undefined) {
+        throw new Error('Memory benchmarks need Node.js to run with --expose-gc.');
+    }
+
+    for (let pass = 0; pass < garbageCollectionPasses; pass += 1) {
+        await waitForPendingCallbacks();
+        globalThis.gc();
+    }
+
+    return process.memoryUsage().heapUsed;
+}
+
+export async function measureMedianMemoryGrowth(task: Task, count: number): Promise<number> {
+    return measureMedian(async function () {
+        const startMemory = await measureRetainedMemory();
+        await task();
+        return await measureRetainedMemory() - startMemory;
+    }, count);
 }

@@ -39,7 +39,6 @@ function collectOperationTypes(code: string): readonly string[] {
         create(ruleContext) {
             return createTrackedCallbackVisitors(ruleContext, {
                 ignorePending: false,
-                includeInheritedCallbackBinding: false,
                 onTrackedFunctionEnd(trackedFunction) {
                     const operations = Array.from(trackedFunction.operationsBySegmentId.values()).flat();
 
@@ -73,7 +72,6 @@ suite('callback tracking', function () {
             } as unknown as Rule.RuleContext,
             {
                 ignorePending: false,
-                includeInheritedCallbackBinding: true,
                 onTrackedFunctionEnd(trackedFunction) {
                     trackedFunctions.push(trackedFunction);
                 },

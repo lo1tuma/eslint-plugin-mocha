@@ -31,7 +31,6 @@ const hookPhase: Readonly<Record<string, number>> = {
 };
 const firstTeardownPhase = 2;
 const lastSuitePhase = 3;
-const titledCallArity = 2;
 
 type Registration = {
     readonly statement: Rule.Node;
@@ -46,16 +45,17 @@ type SuiteRegistrations = {
     readonly tests: readonly Registration[];
 };
 
+type FixtureIdentifier = Readonly<Scope.Reference['identifier']>;
+
 type Fixture = {
     readonly declaration: Rule.Node;
-    readonly initialization: number;
+    readonly initialization: FixtureIdentifier;
 };
 
 type HookSelection = {
-    readonly singleTest: boolean;
     readonly allowed: ReadonlySet<string>;
     readonly handled: WeakSet<Rule.Node>;
-    readonly suiteBodies: Readonly<WeakSet<Rule.Node>>;
+    readonly suiteCallbacks: Readonly<WeakSet<Rule.Node>>;
 };
 
 function isEligibleCallback(
@@ -65,7 +65,7 @@ function isEligibleCallback(
         return false;
     }
 
-    return node.params.length === 0 && (node.type === 'ArrowFunctionExpression' || node.generator !== true);
+    return node.params.length === 0 && node.generator !== true;
 }
 
 type RegistrationCall = {
@@ -82,7 +82,10 @@ function readCall(statement: Readonly<Rule.Node>): RegistrationCall | null {
 }
 
 function hasStaticArguments(args: readonly Readonly<TraversableNode>[]): boolean {
-    return args.length === 1 || args.length === titledCallArity && args[0]?.type === 'Literal';
+    const titles = args.slice(0, -1);
+    return titles.length <= 1 && titles.every(function (title) {
+        return title.type === 'Literal';
+    });
 }
 
 function isGlobalCall(source: Readonly<SourceCode>, statement: Rule.Node, name: string): boolean {
@@ -187,12 +190,19 @@ function usesExcludedHookSyntax(node: Readonly<TraversableNode>): boolean {
         isIdentifier(node) && (node.name === 'arguments' || node.name === 'eval');
 }
 
+type AssignmentExpression = Extract<TraversableNode, { readonly type: 'AssignmentExpression'; }>;
+
+function isAssignment(node: Readonly<TraversableNode>): node is AssignmentExpression {
+    return node.type === 'AssignmentExpression';
+}
+
+function isInlineableStatement(statement: Readonly<BlockStatement['body'][number]>): boolean {
+    return statement.type === 'ExpressionStatement' &&
+        !(isAssignment(statement.expression) && statement.expression.left.type === 'MemberExpression');
+}
+
 function isStraightLineHook(hook: Readonly<Registration>, sourceCode: Readonly<SourceCode>): boolean {
-    if (
-        hook.body.body.some(function (statement) {
-            return statement.type !== 'ExpressionStatement';
-        })
-    ) {
+    if (!hook.body.body.every(isInlineableStatement)) {
         return false;
     }
 
@@ -215,21 +225,12 @@ function hasReturnValue(test: Readonly<Registration>, sourceCode: Readonly<Sourc
     return valueReturns.length > 0;
 }
 
-function isUntypedBinding(
-    node: Readonly<TraversableNode> | undefined
-): node is Extract<TraversableNode, { readonly type: 'Identifier'; }> {
-    return node?.type === 'Identifier' && Object.getOwnPropertyDescriptor(node, 'typeAnnotation')?.value === undefined;
-}
-
-function getFixtureName(declaration: Readonly<Rule.Node>): string | null {
-    if (
-        declaration.type !== 'VariableDeclaration' || declaration.declarations.length !== 1 ||
-        declaration.kind === 'const'
-    ) {
-        return null;
+function declaresUntypedBinding(declaration: Readonly<Rule.Node>): boolean {
+    if (declaration.type !== 'VariableDeclaration' || declaration.declarations.length !== 1) {
+        return false;
     }
-    const item = getLastOrThrow(declaration.declarations);
-    return item.init === null && isUntypedBinding(item.id) ? item.id.name : null;
+    const { id } = getLastOrThrow(declaration.declarations);
+    return isIdentifier(id) && Object.getOwnPropertyDescriptor(id, 'typeAnnotation')?.value === undefined;
 }
 
 function findSingleWrite(variable: Readonly<Scope.Variable>): Readonly<Scope.Reference> | null {
@@ -239,19 +240,15 @@ function findSingleWrite(variable: Readonly<Scope.Variable>): Readonly<Scope.Ref
     return writes.length === 1 ? getLastOrThrow(writes) : null;
 }
 
-function findSetupAssignment(write: Readonly<Scope.Reference>, setup: readonly Registration[]): Rule.Node | null {
+function isAssignedInSetup(write: Readonly<Scope.Reference>, setup: readonly Registration[]): boolean {
     const assignment = getParentNode(asRuleNode(write.identifier));
-    if (assignment.type !== 'AssignmentExpression' || assignment.operator !== '=') {
-        return null;
+    if (!isAssignment(assignment) || assignment.operator !== '=') {
+        return false;
     }
     const statement = getParentNode(assignment);
-    if (expectNodeRange(statement)[0] !== expectNodeRange(assignment)[0]) {
-        return null;
-    }
-    const setupContainsStatement = setup.some(function (hook) {
+    return expectNodeRange(statement)[0] === expectNodeRange(write.identifier)[0] && setup.some(function (hook) {
         return Object.is(hook.body, getParentNode(statement));
     });
-    return setupContainsStatement ? assignment : null;
 }
 
 function onlyUsesFixtureWithinTests(
@@ -269,54 +266,32 @@ function onlyUsesFixtureWithinTests(
     });
 }
 
-function readFixtureWrite(
-    source: Readonly<SourceCode>,
-    declaration: Rule.Node,
-    calls: Readonly<SuiteRegistrations>
-): Readonly<Scope.Reference> | null {
-    const variable = getLastOrThrow(source.getDeclaredVariables(declaration));
-    const write = findSingleWrite(variable);
-    return write !== null && onlyUsesFixtureWithinTests(variable, write, calls) ? write : null;
-}
-
-function findFixtureAssignments(
+function readFixture(
     source: Readonly<SourceCode>,
     declaration: Rule.Node,
     calls: Readonly<SuiteRegistrations>
 ): Fixture | null {
-    const name = getFixtureName(declaration);
     const comments = [ ...source.getCommentsInside(declaration), ...source.getCommentsBefore(declaration) ];
-    if (name === null || comments.length > 0) {
+    if (!declaresUntypedBinding(declaration) || comments.length > 0) {
         return null;
     }
-    const write = readFixtureWrite(source, declaration, calls);
-    const assignment = write === null ? null : findSetupAssignment(write, calls.setup);
-    return assignment === null ? null : { declaration, initialization: expectNodeRange(assignment)[0] };
-}
-
-function hasUnsupportedWrite(hook: Readonly<Registration>): boolean {
-    const expressions = hook.body.body.filter(function (statement) {
-        return statement.type === 'ExpressionStatement';
-    });
-    return expressions.some(function ({ expression }) {
-        return expression.type === 'AssignmentExpression' && expression.left.type === 'MemberExpression';
-    });
+    const variable = getLastOrThrow(source.getDeclaredVariables(declaration));
+    const write = findSingleWrite(variable);
+    if (write === null || !onlyUsesFixtureWithinTests(variable, write, calls)) {
+        return null;
+    }
+    return isAssignedInSetup(write, calls.setup) ? { declaration, initialization: write.identifier } : null;
 }
 
 function canInlineHook(
     sourceCode: Readonly<SourceCode>,
     hook: Readonly<Registration>,
     tests: readonly Registration[],
-    initializations: ReadonlySet<number>
+    initializations: ReadonlySet<FixtureIdentifier>
 ): boolean {
-    if (hasUnsupportedWrite(hook)) {
-        return false;
-    }
-
     const references = getReferencesInRange(sourceCode, expectNodeRange(hook.body));
     return references.every(function (reference) {
-        const [ offset ] = expectNodeRange(reference.identifier);
-        if (reference.isWrite() && !initializations.has(offset)) {
+        if (reference.isWrite() && !initializations.has(reference.identifier)) {
             return false;
         }
         return tests.every(function (test) {
@@ -327,20 +302,24 @@ function canInlineHook(
 
 function hasTerminator(source: Readonly<SourceCode>, hook: Readonly<Registration>): boolean {
     const last = hook.body.body.at(-1);
-    return last === undefined || source.getLastToken(asRuleNode(last))?.value === ';';
+    return last === undefined || source.getText(last).endsWith(';');
 }
 
 function getHookBody(
     sourceCode: Readonly<SourceCode>,
     hook: Readonly<Registration>,
-    initializations: ReadonlySet<number>
+    initializations: ReadonlySet<FixtureIdentifier>
 ): string {
-    const [ start, end ] = expectNodeRange(hook.body);
+    const range = expectNodeRange(hook.body);
+    const [ start, end ] = range;
     let text = sourceCode.text.slice(start + 1, end - 1);
     const offsets = Array
         .from(initializations)
-        .filter(function (offset) {
-            return start < offset && offset < end;
+        .filter(function (identifier) {
+            return isWithinRange(identifier, range);
+        })
+        .map(function (identifier) {
+            return expectNodeRange(identifier)[0];
         })
         .toSorted(function (left, right) {
             return right - left;
@@ -357,7 +336,7 @@ function editTests(
     sourceCode: Readonly<SourceCode>,
     fixer: Rule.RuleFixer,
     calls: Readonly<SuiteRegistrations>,
-    initializations: ReadonlySet<number>
+    initializations: ReadonlySet<FixtureIdentifier>
 ): Rule.Fix[] {
     const setup = calls
         .setup
@@ -413,7 +392,7 @@ type Inlining = {
     readonly calls: SuiteRegistrations;
     readonly hooks: readonly Registration[];
     readonly fixtures: readonly Fixture[];
-    readonly initializations: ReadonlySet<number>;
+    readonly initializations: ReadonlySet<FixtureIdentifier>;
 };
 
 function assignFixtures(
@@ -423,7 +402,7 @@ function assignFixtures(
     hooks: readonly Registration[]
 ): Inlining | null {
     const fixtures = block.body.flatMap(function (member) {
-        const fixture = findFixtureAssignments(source, asRuleNode(member), calls);
+        const fixture = readFixture(source, asRuleNode(member), calls);
         return fixture === null ? [] : [ fixture ];
     });
     const initializations = new Set(fixtures.map(function (fixture) {
@@ -438,24 +417,15 @@ function assignFixtures(
 function planInlining(
     context: Readonly<Rule.RuleContext>,
     block: Readonly<BlockStatement>,
-    statement: Rule.Node,
     selection: Readonly<HookSelection>
 ): Inlining | null {
     const calls = getSuiteRegistrations(block, context);
-    if (calls === null || selection.singleTest && calls.tests.length !== 1) {
+    if (calls === null) {
         return null;
     }
     const hooks = [ ...calls.setup, ...calls.teardown ];
     const { sourceCode } = context;
-    if (
-        hooks.every(function (hook) {
-            return hook.statement !== statement;
-        }) ||
-        !canInlineSuite(sourceCode, calls, hooks, selection)
-    ) {
-        return null;
-    }
-    return assignFixtures(sourceCode, block, calls, hooks);
+    return canInlineSuite(sourceCode, calls, hooks, selection) ? assignFixtures(sourceCode, block, calls, hooks) : null;
 }
 
 function applyInlining(
@@ -488,12 +458,13 @@ function suggestInliningMochaHooks(
     call: Rule.Node,
     selection: Readonly<HookSelection>
 ): NonNullable<Rule.ReportDescriptor['suggest']> {
-    const statement = getParentNode(call);
-    const block = getParentNode(statement);
-    if (block.type !== 'BlockStatement' || !selection.suiteBodies.has(block) || selection.handled.has(block)) {
+    const block = getParentNode(getParentNode(call));
+    if (
+        !isBlockStatement(block) || !selection.suiteCallbacks.has(getParentNode(block)) || selection.handled.has(block)
+    ) {
         return [];
     }
-    const plan = planInlining(context, block, statement, selection);
+    const plan = planInlining(context, block, selection);
     if (plan === null) {
         return [];
     }
@@ -510,20 +481,17 @@ type HookInlining = {
 
 export function createHookInlining(
     context: Readonly<Rule.RuleContext>,
-    allowed: ReadonlySet<string>,
-    singleTest: boolean
+    allowed: ReadonlySet<string>
 ): HookInlining {
-    const suiteBodies = new WeakSet<Rule.Node>();
+    const suiteCallbacks = new WeakSet<Rule.Node>();
     const handled = new WeakSet<Rule.Node>();
 
     return {
         trackSuite({ node }) {
-            if (node.body.type === 'BlockStatement') {
-                suiteBodies.add(asRuleNode(node.body));
-            }
+            suiteCallbacks.add(node);
         },
         suggest(node) {
-            return suggestInliningMochaHooks(context, node, { allowed, singleTest, suiteBodies, handled });
+            return suggestInliningMochaHooks(context, node, { allowed, suiteCallbacks, handled });
         }
     };
 }

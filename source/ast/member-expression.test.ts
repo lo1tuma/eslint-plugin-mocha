@@ -6,6 +6,7 @@ import {
     getIdentifierName,
     isConstantPath
 } from './member-expression.ts';
+import { asRuleNode } from './rule-node.ts';
 
 type ReadExpressionResult = {
     readonly sourceCode: Readonly<SourceCode>;
@@ -56,6 +57,15 @@ suite('member expression helpers', function () {
 
         assert.deepStrictEqual(result, [ 'foo', 'bar()' ]);
         assert.strictEqual(isConstantPath(result), true);
+    });
+
+    test('extractMemberExpressionPath() does not treat constructed members as calls', function () {
+        const { sourceCode, expression } = readExpression('new foo.bar();');
+        assert.strictEqual(expression.type, 'NewExpression');
+
+        const result = extractMemberExpressionPath(sourceCode, asRuleNode(expression.callee));
+
+        assert.deepStrictEqual(result, [ 'foo', 'bar' ]);
     });
 
     test('extractMemberExpressionPath() tracks computed constant members', function () {

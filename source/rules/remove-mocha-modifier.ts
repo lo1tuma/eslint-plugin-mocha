@@ -8,12 +8,12 @@ function removeBracketProperty(
     fixer: Rule.RuleFixer,
     property: Rule.Node
 ): Rule.Fix[] | null {
-    const opening = sourceCode.getTokenBefore(property);
-    const closing = sourceCode.getTokenAfter(property);
-    if (opening?.value !== '[' || closing?.value !== ']' || property.type !== 'Literal') {
+    const opening = getLastOrThrow(sourceCode.getTokensBefore(property, 1));
+    if (opening.value !== '[' || property.type !== 'Literal') {
         return null;
     }
 
+    const closing = getLastOrThrow(sourceCode.getTokensAfter(property, 1));
     return [ fixer.remove(opening), fixer.remove(property), fixer.remove(closing) ];
 }
 

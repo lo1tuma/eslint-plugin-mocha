@@ -16,14 +16,9 @@ export function isSamePath(pathA: DynamicPath, pathB: DynamicPath): boolean {
 }
 
 export function getUniqueBaseNames(nameDetailsList: readonly NameDetails[]): readonly string[] {
-    const baseNames = new Set<string>();
+    const baseNames = nameDetailsList.flatMap(function (nameDetails) {
+        return nameDetails.path.slice(0, 1);
+    });
 
-    for (const nameDetails of nameDetailsList) {
-        const [ baseName ] = nameDetails.path;
-        if (baseName !== undefined) {
-            baseNames.add(baseName);
-        }
-    }
-
-    return Array.from(baseNames);
+    return Array.from(new Set(baseNames));
 }

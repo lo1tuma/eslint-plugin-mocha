@@ -41,7 +41,7 @@ test-mutation:
 
 test-bench:
     tsc --build benchmarks/tsconfig.json
-    mocha -t 2400000 --spec 'target/build/benchmarks/**/*.bench.js'
+    mocha --expose-gc -t 2400000 --spec 'target/build/benchmarks/**/*.bench.js'
 
 test: test-unit-with-coverage test-bench
 

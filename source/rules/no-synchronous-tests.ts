@@ -1,7 +1,6 @@
 import type { Rule } from 'eslint';
-import type { Except } from 'type-fest';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
-import { type AnyFunction, type BlockStatement, isBlockStatement, type ReturnStatement } from '../ast/node-types.ts';
+import { type AnyFunction, type BlockStatement, isBlockStatement, isReturnStatement } from '../ast/node-types.ts';
 import { getRuleOption, type InferSchemaOption } from '../rule-options.ts';
 
 const asyncMethods = [ 'async', 'callback', 'promise' ] as const;
@@ -35,28 +34,14 @@ function isAsyncFunction(functionExpression: Readonly<AnyFunction>): boolean {
     return functionExpression.async === true;
 }
 
-function findPromiseReturnStatement(nodes: Readonly<BlockStatement['body']>): Readonly<ReturnStatement | undefined> {
-    return nodes.find(function (node): node is ReturnStatement {
-        return (
-            node.type === 'ReturnStatement' &&
-            node.argument !== null &&
-            node.argument?.type !== 'Literal'
-        );
-    });
+function mayReturnPromise(statement: Readonly<BlockStatement['body'][number]>): boolean {
+    const returned = isReturnStatement(statement) ? statement.argument ?? null : null;
+    return returned !== null && returned.type !== 'Literal';
 }
 
 function doesReturnPromise(functionExpression: Readonly<AnyFunction>): boolean {
-    const bodyStatement = functionExpression.body;
-    let returnStatement: Except<Rule.Node, 'parent'> | null | undefined = null;
-
-    if (isBlockStatement(bodyStatement)) {
-        returnStatement = findPromiseReturnStatement(bodyStatement.body);
-    } else if (bodyStatement.type !== 'Literal') {
-        //  allow arrow statements calling a promise with implicit return.
-        returnStatement = bodyStatement;
-    }
-
-    return returnStatement !== null && returnStatement !== undefined;
+    const { body } = functionExpression;
+    return isBlockStatement(body) ? body.body.some(mayReturnPromise) : body.type !== 'Literal';
 }
 
 const asyncChecksByMethod: Readonly<Record<AsyncMethod, AsyncCheck>> = {

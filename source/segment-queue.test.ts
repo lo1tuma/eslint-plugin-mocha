@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import type { Rule } from 'eslint';
 import { suite, test } from 'mocha';
-import { enqueueNextSegments } from './done-callback-paths.ts';
+import { enqueueNextSegments } from './segment-queue.ts';
 
 function createSegment(id: string): Rule.CodePathSegment {
     return {
@@ -11,7 +11,7 @@ function createSegment(id: string): Rule.CodePathSegment {
     } as unknown as Rule.CodePathSegment;
 }
 
-suite('done callback path queue helpers', function () {
+suite('segment queue', function () {
     test('enqueueNextSegments() skips segments that are already queued', function () {
         const nextSegment = createSegment('next');
         const pendingSegments = [ nextSegment ];

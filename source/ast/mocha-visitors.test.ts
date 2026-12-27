@@ -1,4 +1,7 @@
-import { type Rule, RuleTester } from 'eslint';
+import type { Rule } from 'eslint';
+import {
+    RuleTesterWithoutDuplicateDetection as RuleTester
+} from '../rule-tester-without-duplicate-detection.test-support.ts';
 import { createMochaVisitors } from './mocha-visitors.ts';
 
 const ruleTester = new RuleTester({ languageOptions: { sourceType: 'script' } });

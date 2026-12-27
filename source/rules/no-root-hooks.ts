@@ -1,16 +1,14 @@
 import type { Rule, SourceCode } from 'eslint';
+import { getFunctionExpressionLastArgument } from '../ast/function-expression-arguments.ts';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
 import { expectNodeRange } from '../ast/node-location.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 import { getReferencesInRange, isWithinRange, retainsReferenceBinding } from '../ast/scoped-references.ts';
-import type { TraversableNode } from '../ast/visit-child-nodes.ts';
 import {
-    type AnyFunction,
     type BlockStatement,
     expectCallExpression,
     getParentNode,
     isBlockStatement,
-    isFunction,
     type Program
 } from '../ast/node-types.ts';
 import { getLastOrThrow } from '../list.ts';
@@ -32,13 +30,9 @@ function hasOnlyExpressions(body: readonly { readonly type: string; }[]): boolea
     });
 }
 
-function isParameterlessFunction(node: Readonly<TraversableNode> | undefined): node is AnyFunction {
-    return node !== undefined && isFunction(node) && node.params.length === 0;
-}
-
 function getSuiteBody(suite: Readonly<Rule.Node>): BlockStatement | null {
-    const callback = expectCallExpression(suite).arguments.at(-1);
-    if (!isParameterlessFunction(callback)) {
+    const callback = getFunctionExpressionLastArgument(expectCallExpression(suite));
+    if (callback === undefined || callback.params.length > 0) {
         return null;
     }
 
@@ -57,21 +51,17 @@ function collectRootStatements(
     hooks: readonly RootHook[],
     suite: Readonly<Rule.Node>
 ): readonly Rule.Node[] {
-    const statements = hooks.filter(isBuiltinRootHook).map(function (hook) {
-        return getParentNode(hook.node);
-    });
-    const first = statements[0];
-    const start = program.body.findIndex(function (member) {
-        return Object.is(member, first);
-    });
-    if (
-        start === -1 || statements.length !== hooks.length ||
-        !Object.is(program.body[start + statements.length], getMochaStatement(suite))
-    ) {
+    if (!hooks.every(isBuiltinRootHook)) {
         return [];
     }
 
-    const contiguous = statements.every(function (statement, index) {
+    const statements = hooks.map(function (hook) {
+        return getParentNode(hook.node);
+    });
+    const start = program.body.findIndex(function (member) {
+        return Object.is(member, statements[0]);
+    });
+    const contiguous = [ ...statements, getMochaStatement(suite) ].every(function (statement, index) {
         return Object.is(program.body[start + index], statement);
     });
     return contiguous ? statements : [];

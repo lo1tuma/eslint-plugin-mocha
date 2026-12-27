@@ -29,7 +29,7 @@ export const noHooksRule: Readonly<Rule.RuleModule> = {
     create(context) {
         const { allow } = getRuleOption<ResolvedAllowMochaCallOption>(context);
         const allowList = new Set(allow.map(normalizeMochaCallName));
-        const inlining = createHookInlining(context, allowList, false);
+        const inlining = createHookInlining(context, allowList);
 
         return createMochaVisitors(context, {
             suiteCallback: inlining.trackSuite,

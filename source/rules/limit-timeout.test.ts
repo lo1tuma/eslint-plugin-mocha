@@ -1,6 +1,9 @@
 import assert from 'node:assert';
-import { Linter, RuleTester } from 'eslint';
+import { Linter } from 'eslint';
 import { suite, test } from 'mocha';
+import {
+    RuleTesterWithoutDuplicateDetection as RuleTester
+} from '../rule-tester-without-duplicate-detection.test-support.ts';
 import { withInterface } from '../mocha-interface-test-cases.ts';
 import { limitTimeoutRule } from './limit-timeout.ts';
 
@@ -69,6 +72,20 @@ ruleTester.run('limit-timeout', limitTimeoutRule, {
                     additionalCustomNames: [ { name: 'custom', type: 'testCase', interface: 'BDD' } ]
                 }
             }
+        },
+        {
+            code: 'it("works", function () { this.slow(5000); });',
+            name: 'ignores other configuration calls on the Mocha context'
+        },
+        {
+            code: 'it("works", function () {}).timeout(5000);',
+            options: [ { mode: 'disallowDisabled' } ],
+            name: 'allows enabled timeout values'
+        },
+        {
+            code: 'it("works", function () {}).timeout(configuredTimeout);',
+            options: [ { mode: 'range', min: 1, max: 5000 } ],
+            name: 'ignores dynamic timeout values'
         },
         withInterface('TDD', {
             code: 'test("works", function () {}).timeout(5000);',
@@ -186,6 +203,76 @@ ruleTester.run('limit-timeout', limitTimeoutRule, {
                     additionalCustomNames: [ { name: 'custom', type: 'testCase', interface: 'BDD' } ]
                 }
             }
+        }
+    ]
+});
+
+ruleTester.run('limit-timeout bound suggestions', limitTimeoutRule, {
+    valid: [],
+    invalid: [
+        {
+            code: 'it("works", function () {}).timeout(6000, 7000);',
+            options: [ { mode: 'max', max: 5000 } ],
+            errors: [ {
+                message: 'Unexpected Mocha timeout value 6000. Maximum allowed is 5000.',
+                line: 1,
+                column: 1,
+                endLine: 1,
+                endColumn: 48,
+                suggestions: [ {
+                    messageId: 'useConfiguredBound',
+                    output: 'it("works", function () {}).timeout(5000, 7000);'
+                } ]
+            } ],
+            name: 'suggests replacing the timeout argument only'
+        },
+        {
+            code: 'it("works", function () {}).timeout(7000 - 1);',
+            options: [ { mode: 'max', max: 5000 } ],
+            errors: [ {
+                message: 'Unexpected Mocha timeout value 6999. Maximum allowed is 5000.',
+                line: 1,
+                column: 1,
+                endLine: 1,
+                endColumn: 46
+            } ],
+            name: 'reports a computed timeout without a suggestion'
+        },
+        {
+            code: 'it("works", function () {}).timeout(-"5");',
+            options: [ { mode: 'range', min: 1, max: 5000 } ],
+            errors: [ {
+                message: 'Unexpected Mocha timeout value -5. Expected a value between 1 and 5000.',
+                line: 1,
+                column: 1,
+                endLine: 1,
+                endColumn: 42
+            } ],
+            name: 'reports a negated string without a suggestion'
+        },
+        {
+            code: 'it("works", function () {}).timeout(- /* disabled */ 5);',
+            options: [ { mode: 'range', min: 1, max: 5000 } ],
+            errors: [ {
+                message: 'Unexpected Mocha timeout value -5. Expected a value between 1 and 5000.',
+                line: 1,
+                column: 1,
+                endLine: 1,
+                endColumn: 56
+            } ],
+            name: 'reports a timeout with an inner comment without a suggestion'
+        },
+        {
+            code: 'it("works", function () {}).timeout(1e300);',
+            options: [ { mode: 'max', max: 2 ** 53 } ],
+            errors: [ {
+                message: 'Unexpected Mocha timeout value 1e+300. Maximum allowed is 9007199254740992.',
+                line: 1,
+                column: 1,
+                endLine: 1,
+                endColumn: 43
+            } ],
+            name: 'reports a timeout without suggesting an unsafe integer bound'
         }
     ]
 });

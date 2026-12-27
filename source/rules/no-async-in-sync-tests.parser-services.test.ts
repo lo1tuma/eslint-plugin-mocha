@@ -50,6 +50,10 @@ function verifyWithParserServices(parserServices: unknown): readonly Linter.Lint
     return verifyCodeWithParserServices('it("", function () { returnsPromise(); });', parserServices);
 }
 
+function readMessageId(message: Readonly<Linter.LintMessage>): string | undefined {
+    return message.messageId;
+}
+
 function checkerWithAwaitedTypes(awaitedTypes: ReadonlyMap<unknown, unknown>): Record<string, unknown> {
     return {
         getTypeChecker() {
@@ -75,6 +79,22 @@ function registerAwaitedTypeTests(): void {
 
         assert.strictEqual(messages.length, 1);
         assert.strictEqual(messages[0]?.messageId, 'unexpectedPromiseAsyncOperation');
+    });
+
+    test('reads promise-like types that are explicitly not unions', function () {
+        const promiseType = {
+            isUnion() {
+                return false;
+            }
+        };
+        const messages = verifyWithParserServices({
+            getTypeAtLocation() {
+                return promiseType;
+            },
+            program: checkerWithAwaitedTypes(new Map<unknown, unknown>([ [ promiseType, { name: 'void' } ] ]))
+        });
+
+        assert.deepStrictEqual(messages.map(readMessageId), [ 'unexpectedPromiseAsyncOperation' ]);
     });
 
     test('does not report types that getAwaitedType returns unchanged', function () {
@@ -115,10 +135,6 @@ function registerAwaitedTypeTests(): void {
     });
 }
 
-function readMessageId(message: Readonly<Linter.LintMessage>): string | undefined {
-    return message.messageId;
-}
-
 function registerAwaitedUnionTests(): void {
     const awaitedType = { name: 'void' };
     const promiseType = { name: 'Promise<void>' };
@@ -156,6 +172,78 @@ function registerAwaitedUnionTests(): void {
             assert.deepStrictEqual(messages.map(readMessageId), reports);
         });
     }
+}
+
+function readCalledName(node: Readonly<Rule.Node>): string | undefined {
+    return node.type === 'CallExpression' && node.callee.type === 'Identifier' ? node.callee.name : undefined;
+}
+
+function servicesWithPromises(isPromise: (node: Readonly<Rule.Node>) => boolean): Record<string, unknown> {
+    return {
+        getTypeAtLocation: isPromise,
+        program: {
+            getTypeChecker() {
+                return {
+                    getPromisedTypeOfPromise(type: unknown) {
+                        return type === true ? {} : undefined;
+                    }
+                };
+            }
+        }
+    };
+}
+
+function registerPromiseLocationTests(): void {
+    test('uses syntax to detect a discarded promise chain when type access is unavailable', function () {
+        const messages = verifyCodeWithParserServices('it("", function () { load().then(use); });', {
+            program: checkerWithAwaitedTypes(new Map())
+        });
+
+        assert.deepStrictEqual(messages.map(readMessageId), [ 'unexpectedPromiseAsyncOperation' ]);
+    });
+
+    test('reports a promise passed to a synchronous call at the nested call', function () {
+        const services = servicesWithPromises(function (node) {
+            return readCalledName(node) === 'load';
+        });
+        const messages = verifyCodeWithParserServices('it("", function () { use(load()); });', services);
+
+        assert.deepStrictEqual(
+            messages.map(function ({ messageId, line, column, endColumn, suggestions }) {
+                return { messageId, line, column, endColumn, suggestions };
+            }),
+            [ {
+                messageId: 'unexpectedPromiseAsyncOperation',
+                line: 1,
+                column: 26,
+                endColumn: 32,
+                suggestions: undefined
+            } ]
+        );
+    });
+
+    test('leaves an optional promise call unchanged', function () {
+        const services = servicesWithPromises(function (node) {
+            return node.type === 'ChainExpression';
+        });
+        const messages = verifyCodeWithParserServices('it("", function () { loader?.load(); });', services);
+
+        assert.deepStrictEqual(
+            messages.map(function ({ messageId, suggestions }) {
+                return { messageId, suggestions };
+            }),
+            [ { messageId: 'unexpectedPromiseAsyncOperation', suggestions: undefined } ]
+        );
+    });
+
+    test('allows scheduled work in a finally block that is only reached by returning a promise', function () {
+        const services = servicesWithPromises(function (node) {
+            return node.type === 'ThisExpression';
+        });
+        const source = 'it("", function () { try { return this; } finally { setTimeout(work); } });';
+
+        assert.deepStrictEqual(verifyCodeWithParserServices(source, services), []);
+    });
 }
 
 function registerParserServiceTests(): void {
@@ -300,6 +388,7 @@ function registerParserServiceTests(): void {
 
 suite('no-async-in-sync-tests with parser services', function () {
     registerParserServiceTests();
+    registerPromiseLocationTests();
     registerAwaitedTypeTests();
     registerAwaitedUnionTests();
 });
