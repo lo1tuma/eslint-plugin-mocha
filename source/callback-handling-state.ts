@@ -392,25 +392,27 @@ export function getCodeAfterCallbackHandlingNode(
         : undefined;
 }
 
+export function mergePathStates(states: readonly Readonly<CallbackPathState>[]): CallbackPathState {
+    return {
+        callbackHandled: states.some(function (state) {
+            return state.callbackHandled;
+        }),
+        handledReferences: mergeReferenceStates(states.map(function (state) {
+            return state.handledReferences;
+        })),
+        unhandledReferences: mergeReferenceStates(states.map(function (state) {
+            return state.unhandledReferences;
+        }))
+    };
+}
+
 function mergeIncomingPathStates(
     callbackBinding: TrackedBinding,
     previousStates: readonly Readonly<CallbackPathState>[]
 ): CallbackPathState {
-    if (previousStates.length === 0) {
-        return createInitialPathState(callbackBinding);
-    }
-
-    return {
-        callbackHandled: previousStates.some(function (state) {
-            return state.callbackHandled;
-        }),
-        handledReferences: mergeReferenceStates(previousStates.map(function (state) {
-            return state.handledReferences;
-        })),
-        unhandledReferences: mergeReferenceStates(previousStates.map(function (state) {
-            return state.unhandledReferences;
-        }))
-    };
+    return previousStates.length === 0
+        ? createInitialPathState(callbackBinding)
+        : mergePathStates(previousStates);
 }
 
 export function createEntryState(

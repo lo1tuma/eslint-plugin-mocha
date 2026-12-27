@@ -23,6 +23,11 @@ ruleTester.run('no-code-after-done', noCodeAfterDoneRule, {
         'notMocha("title", function(done) { done(); expect(true).to.be.false; });',
 
         {
+            code: 'it("title", function(done) { let a, b; while (check()) { b = { x: done }; } ' +
+                'while (check() && work()) { b = done; } for (a = b; check(); work()) {} });',
+            name: 'finishes when a loop follows a copy of the callback or its container'
+        },
+        {
             code: 'it("title", function(this: Mocha.Context, done) { done(); });',
             languageOptions: typescriptLanguageOptions
         },
@@ -37,6 +42,14 @@ ruleTester.run('no-code-after-done', noCodeAfterDoneRule, {
     ],
 
     invalid: [
+        {
+            code: 'it("title", function(done) { done(); while (check()) { work(); } });',
+            errors: [
+                { message, line: 1, column: 45, endLine: 1, endColumn: 52 },
+                { message, line: 1, column: 56, endLine: 1, endColumn: 62 }
+            ],
+            name: 'reports the condition and body of a loop after completion'
+        },
         {
             code: 'it("title", function(done) { done(); expect(true).to.be.true; });',
             errors: [ { message, line: 1, column: 38, endLine: 1, endColumn: 50 } ]

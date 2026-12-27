@@ -6,6 +6,7 @@ import {
     type CallbackPathState,
     clonePathState,
     createEntryState,
+    mergePathStates,
     updatePathState
 } from './callback-handling-state.ts';
 import { enqueueNextSegments } from './segment-queue.ts';
@@ -67,16 +68,6 @@ function recordReportedNodes(
     return nextReportedNodes;
 }
 
-function shouldRevisitSegment(
-    collection: Readonly<PendingSegmentCollection>,
-    nextState: PathState,
-    segment: Readonly<Rule.CodePathSegment>,
-    segmentReportedNodes: readonly Rule.Node[]
-): boolean {
-    return segmentReportedNodes.length > 0 ||
-        !arePathStatesSame(collection.exitStatesBySegmentId.get(segment.id), nextState);
-}
-
 function processPendingSegment(
     context: Readonly<CallbackHandlingContext>,
     collection: Readonly<PendingSegmentCollection>,
@@ -84,7 +75,7 @@ function processPendingSegment(
     selectReportedNode: ReportedNodeSelector
 ): PendingSegmentCollection {
     const entryState = createEntryState(context, segment, collection.exitStatesBySegmentId);
-    const [ segmentReportedNodes, nextState ] = collectSegmentReportedNodes(
+    const [ segmentReportedNodes, visitExitState ] = collectSegmentReportedNodes(
         context,
         entryState,
         segment,
@@ -96,7 +87,10 @@ function processPendingSegment(
         segmentReportedNodes
     );
 
-    if (shouldRevisitSegment(collection, nextState, segment, segmentReportedNodes)) {
+    const previousExitState = collection.exitStatesBySegmentId.get(segment.id);
+    const accumulatedExitState = mergePathStates([ previousExitState ?? visitExitState, visitExitState ]);
+
+    if (!arePathStatesSame(previousExitState, accumulatedExitState)) {
         const [ pendingSegments, queuedSegmentIds ] = enqueueNextSegments(
             segment.nextSegments,
             collection.pendingSegments,
@@ -107,7 +101,7 @@ function processPendingSegment(
             ...collection,
             exitStatesBySegmentId: new Map([
                 ...collection.exitStatesBySegmentId,
-                [ segment.id, nextState ]
+                [ segment.id, accumulatedExitState ]
             ]),
             pendingSegments,
             queuedSegmentIds,
