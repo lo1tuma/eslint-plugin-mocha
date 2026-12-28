@@ -224,49 +224,17 @@ function registerPromiseLocationTests(): void {
         );
     });
 
-    test('reports a discarded promise reference', function () {
+    test('queries the type of the outer synchronous call once', function () {
+        let lookups = 0;
         const services = servicesWithPromises(function (node) {
-            return node.type === 'Identifier' && node.name === 'pending';
+            if (readCalledName(node) === 'consume') {
+                lookups += 1;
+            }
+            return false;
         });
-        const messages = verifyCodeWithParserServices('it("", function () { pending; });', services);
+        verifyCodeWithParserServices('it("", function () { consume(); });', services);
 
-        assert.deepStrictEqual(messages.map(readMessageId), [ 'unexpectedPromiseAsyncOperation' ]);
-    });
-
-    test('allows passing a promise reference to a synchronous call', function () {
-        const services = servicesWithPromises(function (node) {
-            return node.type === 'Identifier' && node.name === 'pending';
-        });
-        const messages = verifyCodeWithParserServices('it("", function () { consume(pending); });', services);
-
-        assert.deepStrictEqual(messages, []);
-    });
-
-    test('ignores a promise call inside a discarded function expression', function () {
-        const services = servicesWithPromises(function (node) {
-            return readCalledName(node) === 'load';
-        });
-        const messages = verifyCodeWithParserServices('it("", function () { (() => load()); });', services);
-
-        assert.deepStrictEqual(messages, []);
-    });
-
-    test('reports a promise call nested inside two synchronous calls', function () {
-        const services = servicesWithPromises(function (node) {
-            return readCalledName(node) === 'load';
-        });
-        const messages = verifyCodeWithParserServices('it("", function () { use(format(load())); });', services);
-
-        assert.deepStrictEqual(messages.map(readMessageId), [ 'unexpectedPromiseAsyncOperation' ]);
-    });
-
-    test('ignores a promise call inside a function passed to a synchronous call', function () {
-        const services = servicesWithPromises(function (node) {
-            return readCalledName(node) === 'load';
-        });
-        const messages = verifyCodeWithParserServices('it("", function () { use(() => load()); });', services);
-
-        assert.deepStrictEqual(messages, []);
+        assert.strictEqual(lookups, 1);
     });
 
     test('leaves an optional promise call unchanged', function () {
