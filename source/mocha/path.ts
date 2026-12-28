@@ -12,7 +12,7 @@ function isPathPrefixOf(fullPath: DynamicPath, pathToMatch: DynamicPath): boolea
 }
 
 export function isSamePath(pathA: DynamicPath, pathB: DynamicPath): boolean {
-    return pathA.length === pathB.length && pathA[0] === pathB[0] && isPathPrefixOf(pathA, pathB);
+    return pathA.length === pathB.length && isPathPrefixOf(pathA, pathB);
 }
 
 export function getUniqueBaseNames(nameDetailsList: readonly NameDetails[]): readonly string[] {

@@ -113,12 +113,17 @@ function createUnexpectedAsyncOperation(
     return { node, messageId };
 }
 
-function findPromiseCall(
+function findPromiseExpression(
+    expression: Readonly<TraversableNode>,
     calls: readonly Readonly<CallExpression>[],
     parserServices: Readonly<ParserServicesWithTypeInformation> | undefined
-): Readonly<CallExpression> | undefined {
+): Readonly<TraversableNode> | undefined {
     if (parserServices === undefined) {
         return calls.find(isPromiseMethodCall);
+    }
+
+    if (hasPromiseLikeType(parserServices, expression)) {
+        return expression;
     }
 
     return calls.find(function (call) {
@@ -150,12 +155,8 @@ function findUnexpectedAsyncOperation(
     expression: Readonly<TraversableNode>,
     allowedAsyncMethods: ReadonlySet<string>
 ): Readonly<UnexpectedAsyncOperation> | undefined {
-    if (parserServices !== undefined && hasPromiseLikeType(parserServices, expression)) {
-        return createUnexpectedAsyncOperation(expression, 'unexpectedPromiseAsyncOperation');
-    }
-
     const calls = collectCallExpressions(sourceCode, expression);
-    const promise = findPromiseCall(calls, parserServices);
+    const promise = findPromiseExpression(expression, calls, parserServices);
     if (promise !== undefined) {
         return createUnexpectedAsyncOperation(promise, 'unexpectedPromiseAsyncOperation');
     }

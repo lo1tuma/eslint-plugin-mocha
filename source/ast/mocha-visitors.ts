@@ -153,35 +153,27 @@ function dispatchSpecificCallExpressionContext(
     dispatchCallback(group.callbackVisitor, context);
 }
 
-type DispatchGroup = Readonly<CallExpressionDispatchGroup> | undefined;
-type DispatchGroups = Readonly<Record<Exclude<MochaEntityType, 'config'>, DispatchGroup>>;
-
-function selectDispatchGroup(group: Readonly<CallExpressionDispatchGroup>, hasGeneralVisitors: boolean): DispatchGroup {
-    const hasSpecificVisitor = group.visitor !== undefined ||
-        group.callbackVisitor !== undefined ||
-        group.suiteOrTestCaseVisitor !== undefined;
-    return hasGeneralVisitors || hasSpecificVisitor ? group : undefined;
-}
+type DispatchGroups = Readonly<
+    Record<Exclude<MochaEntityType, 'config'>, Readonly<CallExpressionDispatchGroup>>
+>;
 
 function createDispatchGroups(dispatchers: Readonly<CallExpressionDispatchers>): DispatchGroups {
-    const hasGeneralVisitors = dispatchers.anyTestEntity !== undefined ||
-        dispatchers.anyTestEntityCallback !== undefined;
     return {
-        testCase: selectDispatchGroup({
+        testCase: {
             visitor: dispatchers.testCase,
             callbackVisitor: dispatchers.testCaseCallback,
             suiteOrTestCaseVisitor: dispatchers.suiteOrTestCase
-        }, hasGeneralVisitors),
-        suite: selectDispatchGroup({
+        },
+        suite: {
             visitor: dispatchers.suite,
             callbackVisitor: dispatchers.suiteCallback,
             suiteOrTestCaseVisitor: dispatchers.suiteOrTestCase
-        }, hasGeneralVisitors),
-        hook: selectDispatchGroup({
+        },
+        hook: {
             visitor: dispatchers.hook,
             callbackVisitor: dispatchers.hookCallback,
             suiteOrTestCaseVisitor: undefined
-        }, hasGeneralVisitors)
+        }
     };
 }
 
@@ -206,13 +198,10 @@ function createCallExpressionDispatcher(
             return;
         }
 
-        const group = groups[type];
-        if (group !== undefined) {
-            const context = createContext(reference);
-            dispatchSpecificCallExpressionContext(group, context);
-            dispatchers.anyTestEntity?.(context);
-            dispatchCallback(dispatchers.anyTestEntityCallback, context);
-        }
+        const context = createContext(reference);
+        dispatchSpecificCallExpressionContext(groups[type], context);
+        dispatchers.anyTestEntity?.(context);
+        dispatchCallback(dispatchers.anyTestEntityCallback, context);
     };
 }
 
@@ -225,15 +214,9 @@ const findCallsOfConfiguredInterface = cachePerSourceAndSettings(function (conte
 });
 
 const findCallsOfAllInterfaces = cachePerSourceAndSettings(function (context): MochaCallsByNode {
-    const additionalNames = getAdditionalNames(context.settings);
-    const interfaceToUse = getInterface(context.settings);
+    const customNames = getAllCustomNameDetails(getAdditionalNames(context.settings));
 
-    if (interfaceToUse === 'require') {
-        return findCallsOfConfiguredInterface(context);
-    }
-
-    const customNames = getAllCustomNameDetails(additionalNames);
-    return createMochaCallCache(findMochaVariableCalls(context, customNames, interfaceToUse, true));
+    return createMochaCallCache(findMochaVariableCalls(context, customNames, getInterface(context.settings), true));
 });
 
 function splitMochaVisitors(visitors: Readonly<MochaVisitors>): Readonly<SplitMochaVisitors> {

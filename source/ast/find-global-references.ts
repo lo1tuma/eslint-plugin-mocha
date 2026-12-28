@@ -34,7 +34,7 @@ export function findGlobalReferencesByName(
     const { sourceCode } = context;
     const { globalScope } = sourceCode.scopeManager;
 
-    if (globalScope === null || names.length === 0) {
+    if (globalScope === null) {
         return [];
     }
 
