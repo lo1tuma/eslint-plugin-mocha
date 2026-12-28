@@ -337,15 +337,12 @@ export function updatePathState(
     return markCallbackHandled(state);
 }
 
-function isCallbackHandlingCallInAnyTrackedReferenceState(
+function isRepeatedCallbackHandlingCall(
     sourceCode: Readonly<Rule.RuleContext['sourceCode']>,
     state: Readonly<CallbackPathState>,
     operation: Readonly<CallbackHandlingOperation>
 ): boolean {
-    return operation.type === 'call' && (
-        isCallbackHandlingCall(sourceCode, operation, state.handledReferences) ||
-        isCallbackHandlingCall(sourceCode, operation, state.unhandledReferences)
-    );
+    return operation.type === 'call' && isCallbackHandlingCall(sourceCode, operation, state.handledReferences);
 }
 
 export function getCodeAfterCallbackHandlingNode(
@@ -357,7 +354,7 @@ export function getCodeAfterCallbackHandlingNode(
         return undefined;
     }
 
-    return state.callbackHandled && !isCallbackHandlingCallInAnyTrackedReferenceState(sourceCode, state, operation)
+    return state.callbackHandled && !isRepeatedCallbackHandlingCall(sourceCode, state, operation)
         ? operation.node
         : undefined;
 }

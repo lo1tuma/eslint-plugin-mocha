@@ -48,6 +48,12 @@ ruleTester.run('no-code-after-done', noCodeAfterDoneRule, {
 
     invalid: [
         {
+            code: 'it("title", function(done) { let next = noop; if (failed) { done(error); } else ' +
+                '{ next = done; } next(); });',
+            errors: [ { message, line: 1, column: 98, endLine: 1, endColumn: 104 } ],
+            name: 'reports a call that no longer completes the test after an earlier completion'
+        },
+        {
             code: 'it("title", function(done) { let callbacks = { complete: done }; callbacks = { ' +
                 'complete: callbacks.complete, retries: 1 }; callbacks.complete(); work(); });',
             errors: [ { message, line: 1, column: 146, endLine: 1, endColumn: 152 } ],
