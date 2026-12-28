@@ -9,13 +9,12 @@ import {
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
 import { type AnyFunction, isFunction } from '../ast/node-types.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
-import { type TraversableNode, visitWithoutNestedFunctions } from '../ast/visit-child-nodes.ts';
+import { type TraversableNode, visitChildNodes } from '../ast/visit-child-nodes.ts';
 import { getIdentifierCallbackParameter, hasCallbackParameter } from '../mocha/callback-parameter.ts';
 import { getRuleOption, type InferSchemaOption } from '../rule-options.ts';
 import { trackMochaCompletionPaths } from './mocha-completion-paths.ts';
 import { isScheduledAsyncCall } from './mocha-scheduled-async-call.ts';
 
-type CallExpression = Extract<TraversableNode, { readonly type: 'CallExpression'; }>;
 type UnexpectedAsyncOperation = {
     readonly messageId:
         'unexpectedCallbackAsyncOperation' |
@@ -63,33 +62,43 @@ function getStaticPropertyName(node: Readonly<TraversableNode>): string | undefi
     return getNamedPropertyName(node);
 }
 
-function isPromiseMethodCall(node: Readonly<CallExpression>): boolean {
+function isPromiseMethodCall(node: Readonly<TraversableNode>): boolean {
+    if (node.type !== 'CallExpression') {
+        return false;
+    }
+
     const callee = unwrapChainExpression(node.callee);
 
     return promiseMethodNames.has(getStaticPropertyName(callee));
 }
 
-function collectCallExpressions(
+function collectAsyncCandidates(
     sourceCode: Readonly<SourceCode>,
     expression: Readonly<TraversableNode>
-): readonly Readonly<CallExpression>[] {
-    const callExpressions: CallExpression[] = [];
+): readonly Readonly<TraversableNode>[] {
+    const candidates: TraversableNode[] = [ expression ];
 
-    visitWithoutNestedFunctions(sourceCode, expression, function (node) {
+    function recordCall(node: Readonly<TraversableNode>): void {
         if (node.type === 'CallExpression') {
-            callExpressions.push(node);
+            candidates.push(node);
         }
-    });
+        if (!isFunction(node)) {
+            visitChildNodes(sourceCode, node, recordCall);
+        }
+    }
 
-    return callExpressions;
+    if (!isFunction(expression)) {
+        visitChildNodes(sourceCode, expression, recordCall);
+    }
+    return candidates;
 }
 
 function hasErrorFirstCallback(node: Readonly<AnyFunction>): boolean {
     return errorCallbackNames.has(getIdentifierCallbackParameter(node)?.name);
 }
 
-function hasInlineErrorFirstCallback(node: Readonly<CallExpression>): boolean {
-    return node.arguments.some(function (argument) {
+function hasInlineErrorFirstCallback(node: Readonly<TraversableNode>): boolean {
+    return node.type === 'CallExpression' && node.arguments.some(function (argument) {
         return isFunction(argument) && hasErrorFirstCallback(argument);
     });
 }
@@ -103,7 +112,7 @@ function isReturnedPromise(
         return hasPromiseLikeType(parserServices, expression);
     }
     const value = unwrapChainExpression(expression);
-    return isKnownPromiseChain(sourceCode, value) || value.type === 'CallExpression' && isPromiseMethodCall(value);
+    return isKnownPromiseChain(sourceCode, value) || isPromiseMethodCall(value);
 }
 
 function createUnexpectedAsyncOperation(
@@ -114,36 +123,31 @@ function createUnexpectedAsyncOperation(
 }
 
 function findPromiseExpression(
-    expression: Readonly<TraversableNode>,
-    calls: readonly Readonly<CallExpression>[],
+    candidates: readonly Readonly<TraversableNode>[],
     parserServices: Readonly<ParserServicesWithTypeInformation> | undefined
 ): Readonly<TraversableNode> | undefined {
     if (parserServices === undefined) {
-        return calls.find(isPromiseMethodCall);
+        return candidates.find(isPromiseMethodCall);
     }
 
-    if (hasPromiseLikeType(parserServices, expression)) {
-        return expression;
-    }
-
-    return calls.find(function (call) {
-        return hasPromiseLikeType(parserServices, call);
+    return candidates.find(function (candidate) {
+        return hasPromiseLikeType(parserServices, candidate);
     });
 }
 
 function findNonPromiseAsyncOperation(
     sourceCode: Readonly<SourceCode>,
-    calls: readonly Readonly<CallExpression>[],
+    candidates: readonly Readonly<TraversableNode>[],
     allowedAsyncMethods: ReadonlySet<string>
 ): Readonly<UnexpectedAsyncOperation> | undefined {
-    const scheduledCall = calls.find(function (call) {
-        return isScheduledAsyncCall(sourceCode, call, allowedAsyncMethods);
+    const scheduledCall = candidates.find(function (candidate) {
+        return candidate.type === 'CallExpression' && isScheduledAsyncCall(sourceCode, candidate, allowedAsyncMethods);
     });
     if (scheduledCall !== undefined) {
         return createUnexpectedAsyncOperation(scheduledCall, 'unexpectedScheduledAsyncOperation');
     }
 
-    const callback = calls.find(hasInlineErrorFirstCallback);
+    const callback = candidates.find(hasInlineErrorFirstCallback);
     return callback === undefined
         ? undefined
         : createUnexpectedAsyncOperation(callback, 'unexpectedCallbackAsyncOperation');
@@ -155,13 +159,13 @@ function findUnexpectedAsyncOperation(
     expression: Readonly<TraversableNode>,
     allowedAsyncMethods: ReadonlySet<string>
 ): Readonly<UnexpectedAsyncOperation> | undefined {
-    const calls = collectCallExpressions(sourceCode, expression);
-    const promise = findPromiseExpression(expression, calls, parserServices);
+    const candidates = collectAsyncCandidates(sourceCode, expression);
+    const promise = findPromiseExpression(candidates, parserServices);
     if (promise !== undefined) {
         return createUnexpectedAsyncOperation(promise, 'unexpectedPromiseAsyncOperation');
     }
 
-    return findNonPromiseAsyncOperation(sourceCode, calls, allowedAsyncMethods);
+    return findNonPromiseAsyncOperation(sourceCode, candidates, allowedAsyncMethods);
 }
 
 type ExpressionStatement = Extract<TraversableNode, { readonly type: 'ExpressionStatement'; }>;

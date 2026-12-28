@@ -224,6 +224,51 @@ function registerPromiseLocationTests(): void {
         );
     });
 
+    test('reports a discarded promise reference', function () {
+        const services = servicesWithPromises(function (node) {
+            return node.type === 'Identifier' && node.name === 'pending';
+        });
+        const messages = verifyCodeWithParserServices('it("", function () { pending; });', services);
+
+        assert.deepStrictEqual(messages.map(readMessageId), [ 'unexpectedPromiseAsyncOperation' ]);
+    });
+
+    test('allows passing a promise reference to a synchronous call', function () {
+        const services = servicesWithPromises(function (node) {
+            return node.type === 'Identifier' && node.name === 'pending';
+        });
+        const messages = verifyCodeWithParserServices('it("", function () { consume(pending); });', services);
+
+        assert.deepStrictEqual(messages, []);
+    });
+
+    test('ignores a promise call inside a discarded function expression', function () {
+        const services = servicesWithPromises(function (node) {
+            return readCalledName(node) === 'load';
+        });
+        const messages = verifyCodeWithParserServices('it("", function () { (() => load()); });', services);
+
+        assert.deepStrictEqual(messages, []);
+    });
+
+    test('reports a promise call nested inside two synchronous calls', function () {
+        const services = servicesWithPromises(function (node) {
+            return readCalledName(node) === 'load';
+        });
+        const messages = verifyCodeWithParserServices('it("", function () { use(format(load())); });', services);
+
+        assert.deepStrictEqual(messages.map(readMessageId), [ 'unexpectedPromiseAsyncOperation' ]);
+    });
+
+    test('ignores a promise call inside a function passed to a synchronous call', function () {
+        const services = servicesWithPromises(function (node) {
+            return readCalledName(node) === 'load';
+        });
+        const messages = verifyCodeWithParserServices('it("", function () { use(() => load()); });', services);
+
+        assert.deepStrictEqual(messages, []);
+    });
+
     test('leaves an optional promise call unchanged', function () {
         const services = servicesWithPromises(function (node) {
             return node.type === 'ChainExpression';
