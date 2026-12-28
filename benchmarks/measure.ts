@@ -66,7 +66,7 @@ async function measureRetainedMemory(): Promise<number> {
 
 export async function measureMedianMemoryGrowth(task: Task, count: number): Promise<number> {
     const growth: number[] = [];
-    let previousMemory: number | undefined = undefined;
+    let previousMemory: number | null = null;
 
     for (let iteration = 0; iteration < count; iteration += 1) {
         // Collecting again before the next task can discard warmed code.
