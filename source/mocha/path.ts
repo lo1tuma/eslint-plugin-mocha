@@ -12,13 +12,17 @@ function isPathPrefixOf(fullPath: DynamicPath, pathToMatch: DynamicPath): boolea
 }
 
 export function isSamePath(pathA: DynamicPath, pathB: DynamicPath): boolean {
-    return isPathPrefixOf(pathA, pathB) && pathA.length === pathB.length;
+    return pathA.length === pathB.length && isPathPrefixOf(pathA, pathB);
 }
 
 export function getUniqueBaseNames(nameDetailsList: readonly NameDetails[]): readonly string[] {
-    const baseNames = nameDetailsList.flatMap(function (nameDetails) {
-        return nameDetails.path.slice(0, 1);
-    });
+    const baseNames = new Set<string>();
+    for (const { path } of nameDetailsList) {
+        const [ baseName ] = path;
+        if (baseName !== undefined) {
+            baseNames.add(baseName);
+        }
+    }
 
-    return Array.from(new Set(baseNames));
+    return Array.from(baseNames);
 }

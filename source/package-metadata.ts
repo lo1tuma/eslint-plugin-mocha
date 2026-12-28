@@ -8,9 +8,4 @@ async function readPackageJson(packageJsonPath: string): Promise<unknown> {
     return JSON.parse(packageJsonContents) as unknown;
 }
 
-export const readClosestPackageMetadata = createPackageMetadataReader({
-    async accessFile(packageJsonPath) {
-        await fs.access(packageJsonPath);
-    },
-    readPackageJson
-});
+export const readClosestPackageMetadata = createPackageMetadataReader({ readPackageJson });

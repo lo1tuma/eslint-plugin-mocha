@@ -6,7 +6,7 @@ const iterations = 50;
 
 suite('startup / require time', function () {
     test('should not take longer as the defined budget to require the plugin', async function () {
-        const cpuAgnosticBudget = 20_000;
+        const cpuAgnosticBudget = 10_000;
         const budget = cpuAgnosticBudget / cpuSpeed;
 
         const medianDuration = await measureMedianDuration(async function () {
@@ -21,7 +21,7 @@ suite('startup / require time', function () {
     });
 
     test('should not retain more memory than the defined budget after requiring the plugin', async function () {
-        const budget = 100_000;
+        const budget = 75_000;
 
         const medianMemoryGrowth = await measureMedianMemoryGrowth(async function () {
             await importFresh('../source/plugin.js');

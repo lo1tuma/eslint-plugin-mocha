@@ -1,9 +1,8 @@
 import { findVariable } from '@eslint-community/eslint-utils';
 import type { Rule, Scope, SourceCode } from 'eslint';
-import { flatMapWithArgs, mapWithArgs } from '../list.ts';
+import { mapWithArgs } from '../list.ts';
 import {
     type DynamicPath,
-    extractMemberExpressionPath,
     getIdentifierName,
     isConstantPath
 } from './member-expression.ts';
@@ -48,31 +47,13 @@ function extractIdentifiersFromObjectPattern(
     });
 }
 
-type IdentifierWithAssignmentPaths = {
-    readonly identifier: IdentifierPattern;
-    readonly leftHandSidePath: DynamicPath;
-    readonly rightHandSidePath: DynamicPath;
-};
-
-function getDeclaredIdentifiers(
-    sourceCode: Readonly<SourceCode>,
-    node: Readonly<VariableDeclarator>
-): readonly IdentifierWithAssignmentPaths[] {
-    const path = extractMemberExpressionPath(sourceCode, asRuleNode(node.init));
-
+function getDeclaredIdentifiers(node: Readonly<VariableDeclarator>): readonly IdentifierWithPath[] {
     if (isIdentifierPattern(node.id)) {
-        return [ { identifier: node.id, leftHandSidePath: [], rightHandSidePath: path } ];
+        return [ { identifier: node.id, path: [] } ];
     }
 
     if (isObjectPattern(node.id)) {
-        const allPatternIdentifiers = extractIdentifiersFromObjectPattern(node.id, []);
-        return allPatternIdentifiers.map(function (patternIdentifiers) {
-            return {
-                identifier: patternIdentifiers.identifier,
-                leftHandSidePath: patternIdentifiers.path,
-                rightHandSidePath: path
-            };
-        });
+        return extractIdentifiersFromObjectPattern(node.id, []);
     }
 
     return [];
@@ -117,54 +98,44 @@ function getNonInitAliasReferences(
     return variable.references.filter(isNonInitReference);
 }
 
-function resolveAliasReferencesRecursively(
-    reference: Readonly<ResolvedReference>,
-    sourceCode: Readonly<SourceCode>
+function resolveReferencesForBinding(
+    sourceCode: Readonly<SourceCode>,
+    parent: Readonly<ResolvedReference>,
+    binding: Readonly<IdentifierWithPath>
 ): readonly ResolvedReference[] {
-    const { node } = reference;
-    const result = [ reference ];
-
-    function resolveAliasedReferencesForIdentifier(
-        identifierPath: DynamicPath,
-        identifierName: string
-    ): readonly ResolvedReference[] {
-        const aliasedVariable = findVariable(sourceCode.getScope(node), identifierName);
-
-        if (aliasedVariable === null) {
-            return [];
-        }
-
-        const aliasedResolvedReferences = mapWithArgs(
-            getNonInitAliasReferences(aliasedVariable),
-            aliasReferenceToResolvedReference,
-            sourceCode,
-            reference,
-            identifierPath
-        );
-
-        return flatMapWithArgs(aliasedResolvedReferences, resolveAliasReferencesRecursively, sourceCode);
+    const { identifier, path } = binding;
+    const variable = findVariable(sourceCode.getScope(parent.node), identifier.name);
+    if (variable === null) {
+        return [];
     }
 
-    if (isAliasConstAssignment(node)) {
-        const declaratedIdentifiers = getDeclaredIdentifiers(sourceCode, node);
-
-        for (const { identifier, leftHandSidePath: identifierPath } of declaratedIdentifiers) {
-            result.push(...resolveAliasedReferencesForIdentifier(identifierPath, identifier.name));
-        }
-    }
-
-    return result;
-}
-
-function hasConstantResolvedPath(resolvedReference: Readonly<ResolvedReference>): boolean {
-    return isConstantPath(resolvedReference.resolvedPath);
+    return mapWithArgs(
+        getNonInitAliasReferences(variable),
+        aliasReferenceToResolvedReference,
+        sourceCode,
+        parent,
+        path
+    );
 }
 
 export function resolveAliasedReferences(
     sourceCode: Readonly<SourceCode>,
     originalResolvedReferences: readonly ResolvedReference[]
 ): readonly ResolvedReference[] {
-    return flatMapWithArgs(originalResolvedReferences, resolveAliasReferencesRecursively, sourceCode).filter(
-        hasConstantResolvedPath
-    );
+    const references: ResolvedReference[] = [];
+
+    function collect(reference: Readonly<ResolvedReference>): void {
+        if (isConstantPath(reference.resolvedPath)) {
+            references.push(reference);
+        }
+
+        if (isAliasConstAssignment(reference.node)) {
+            for (const binding of getDeclaredIdentifiers(reference.node)) {
+                resolveReferencesForBinding(sourceCode, reference, binding).forEach(collect);
+            }
+        }
+    }
+
+    originalResolvedReferences.forEach(collect);
+    return references;
 }

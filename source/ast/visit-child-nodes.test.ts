@@ -94,6 +94,24 @@ suite('visit child nodes', function () {
         assert.deepStrictEqual(visitedTypes, []);
     });
 
+    test('visitChildNodes() ignores inherited child properties', function () {
+        const visitedTypes: string[] = [];
+        const parent = {
+            __proto__: { child: { type: 'Identifier' } },
+            type: 'ParentNode'
+        };
+
+        visitChildNodes(
+            asSourceCode({ visitorKeys: { ParentNode: [ 'child' ] } }),
+            asRuleNode(parent),
+            function (node) {
+                visitedTypes.push(node.type);
+            }
+        );
+
+        assert.deepStrictEqual(visitedTypes, []);
+    });
+
     test('visitChildNodes() ignores non-record parent values', function () {
         const visitedTypes: string[] = [];
         const callableParent = Object.assign(function createCallableParent(): void {

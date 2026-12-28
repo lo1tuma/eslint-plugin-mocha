@@ -1,4 +1,4 @@
-import { flatMapWithArgs, reduceWithArgs } from '../list.ts';
+import { flatMapWithArgs } from '../list.ts';
 import { type NameDetails, reformatLastPathSegmentWithCallExpressions } from '../mocha/name-details.ts';
 import { isSamePath } from '../mocha/path.ts';
 import { type DynamicPath, isConstantPath } from './member-expression.ts';
@@ -9,17 +9,10 @@ type CallResolvedReference = ResolvedReference & {
     readonly node: CallExpression;
 };
 
-function addReferenceToResults(
-    results: readonly CallResolvedReference[],
-    matchingReference: Readonly<CallResolvedReference>
-): readonly CallResolvedReference[] {
-    return [ ...results, matchingReference ];
-}
-
 type CallExpressionDetails = { readonly node: CallExpression; readonly amountOfCallExpressions: number; };
 
-function getCallDetails(reference: Readonly<CallResolvedReference>): Readonly<CallExpressionDetails> {
-    let { node } = reference;
+function getCallDetails(initialCall: Readonly<CallExpression>): Readonly<CallExpressionDetails> {
+    let node = initialCall;
     let count = 0;
 
     while (node.parent.type === 'CallExpression' && node.parent.callee === node) {
@@ -30,27 +23,24 @@ function getCallDetails(reference: Readonly<CallResolvedReference>): Readonly<Ca
     return { node, amountOfCallExpressions: count };
 }
 
-function shouldProcessReference(
-    results: readonly CallResolvedReference[],
-    reference: Readonly<ResolvedReference>
-): readonly CallResolvedReference[] {
-    if (!isCallExpression(reference.node)) {
-        return results;
-    }
-
-    const callReference: CallResolvedReference = {
-        ...reference,
-        node: reference.node
-    };
-    const { node: newNode, amountOfCallExpressions } = getCallDetails(callReference);
-    return addReferenceToResults(results, {
-        ...callReference,
-        node: newNode,
-        resolvedPath: reformatLastPathSegmentWithCallExpressions(
-            reference.resolvedPath,
-            amountOfCallExpressions
-        )
+function collectNamedCallReferences(references: readonly ResolvedReference[]): readonly CallResolvedReference[] {
+    const calls: CallResolvedReference[] = [];
+    references.forEach(function (reference) {
+        if (!isCallExpression(reference.node) || !isConstantPath(reference.path)) {
+            return;
+        }
+        const { node, amountOfCallExpressions } = getCallDetails(reference.node);
+        calls.push({
+            ...reference,
+            node,
+            resolvedPath: reformatLastPathSegmentWithCallExpressions(
+                reference.resolvedPath,
+                amountOfCallExpressions
+            )
+        });
     });
+
+    return calls;
 }
 
 function findMatchingNameDetails(
@@ -117,17 +107,11 @@ function findRecognizedCalls(
     return config === null ? [] : [ { ...reference, nameDetails: config, name }, ...receiverCalls ];
 }
 
-function isResultWithConstantPath(result: Readonly<ResolvedReference>): boolean {
-    return isConstantPath(result.path);
-}
-
 export function recognizeMochaCalls(
     resolvedReferences: readonly ResolvedReference[],
     names: readonly NameDetails[]
 ): readonly ResolvedReferenceWithNameDetails[] {
-    const constantResolvedReferences = reduceWithArgs(resolvedReferences, shouldProcessReference, []);
+    const calls = collectNamedCallReferences(resolvedReferences);
 
-    const filteredReferences = constantResolvedReferences.filter(isResultWithConstantPath);
-
-    return flatMapWithArgs(filteredReferences, findRecognizedCalls, names);
+    return flatMapWithArgs(calls, findRecognizedCalls, names);
 }
