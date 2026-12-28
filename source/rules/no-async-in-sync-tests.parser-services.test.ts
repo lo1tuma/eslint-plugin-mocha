@@ -224,6 +224,19 @@ function registerPromiseLocationTests(): void {
         );
     });
 
+    test('queries the type of the outer synchronous call once', function () {
+        let lookups = 0;
+        const services = servicesWithPromises(function (node) {
+            if (readCalledName(node) === 'consume') {
+                lookups += 1;
+            }
+            return false;
+        });
+        verifyCodeWithParserServices('it("", function () { consume(); });', services);
+
+        assert.strictEqual(lookups, 1);
+    });
+
     test('leaves an optional promise call unchanged', function () {
         const services = servicesWithPromises(function (node) {
             return node.type === 'ChainExpression';

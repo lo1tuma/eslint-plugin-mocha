@@ -74,12 +74,13 @@ async function withBenchmarkProject(
 
 function createFileLinter(
     directory: string,
-    projectService: boolean
+    projectService: boolean,
+    parser: Readonly<typeof typescriptParser>
 ): (file: Readonly<BenchmarkFile>) => Linter.LintMessage[] {
     const config: Linter.Config[] = [ all, {
         files: [ '**/*.ts' ],
         languageOptions: {
-            parser: typescriptParser,
+            parser,
             parserOptions: { projectService, tsconfigRootDir: directory }
         },
         settings: { mocha: { interface: 'require' } },
@@ -92,10 +93,40 @@ function createFileLinter(
 }
 
 function lintProject(project: Readonly<BenchmarkProject>, projectService: boolean): void {
-    const lintFile = createFileLinter(project.directory, projectService);
+    const lintFile = createFileLinter(project.directory, projectService, typescriptParser);
     for (const file of project.files) {
         lintFile(file);
     }
+}
+
+function countTypeLookups(project: Readonly<BenchmarkProject>): number {
+    let lookups = 0;
+    const parser: typeof typescriptParser = {
+        meta,
+        parseForESLint(code, options) {
+            const parsed = parseForESLint(code, options);
+            const { services } = parsed;
+            if (services.program === null) {
+                throw new Error('Expected TypeScript parser services');
+            }
+            const { getTypeAtLocation } = services;
+            return {
+                ...parsed,
+                services: {
+                    ...services,
+                    getTypeAtLocation(node) {
+                        lookups += 1;
+                        return getTypeAtLocation(node);
+                    }
+                }
+            };
+        }
+    };
+    const lintFile = createFileLinter(project.directory, true, parser);
+    for (const file of project.files) {
+        lintFile(file);
+    }
+    return lookups;
 }
 
 const parserModes = [
@@ -112,7 +143,7 @@ const ruleIds = new Set(
 function registerRuleCoverage(projectService: boolean): void {
     test('reports a violation from every enabled rule', async function () {
         await withBenchmarkProject(mochaWorkload.length, function ({ directory, files }) {
-            const messages = files.flatMap(createFileLinter(directory, projectService));
+            const messages = files.flatMap(createFileLinter(directory, projectService, typescriptParser));
             const reportedRuleIds = new Set(messages.map(function ({ ruleId }) {
                 return ruleId;
             }));
@@ -159,9 +190,17 @@ suite('all Mocha rules on imported test registrations', function () {
         });
     }
 
+    test('stays within the TypeScript lookup budget', async function () {
+        await withBenchmarkProject(mochaWorkload.length, function (project) {
+            const lookups = countTypeLookups(project);
+            const budget = 7;
+            assert.ok(lookups <= budget, `TypeScript lookups ${lookups} exceeded ${budget}`);
+        });
+    });
+
     test('reports a nested promise based on its TypeScript type', async function () {
         await withBenchmarkProject(mochaWorkload.length, function ({ directory, files }) {
-            const messages = files.flatMap(createFileLinter(directory, true));
+            const messages = files.flatMap(createFileLinter(directory, true, typescriptParser));
             const hasTypedViolation = messages.some(function ({ ruleId, messageId }) {
                 return ruleId === 'mocha/no-async-in-sync-tests' && messageId === 'unexpectedPromiseAsyncOperation';
             });

@@ -127,7 +127,7 @@ function findPromiseExpression(
     }
 
     return calls.find(function (call) {
-        return hasPromiseLikeType(parserServices, call);
+        return call !== expression && hasPromiseLikeType(parserServices, call);
     });
 }
 
