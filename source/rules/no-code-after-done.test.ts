@@ -43,6 +43,12 @@ ruleTester.run('no-code-after-done', noCodeAfterDoneRule, {
 
     invalid: [
         {
+            code: 'it("title", function(done) { let callbacks = { complete: done }; callbacks = { ' +
+                'complete: callbacks.complete, retries: 1 }; callbacks.complete(); work(); });',
+            errors: [ { message, line: 1, column: 146, endLine: 1, endColumn: 152 } ],
+            name: 'reports code after a completion through a container that is rebuilt from itself'
+        },
+        {
             code: 'it("title", function(done) { done(); while (check()) { work(); } });',
             errors: [
                 { message, line: 1, column: 45, endLine: 1, endColumn: 52 },

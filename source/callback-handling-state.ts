@@ -3,6 +3,7 @@ import { extractMemberExpressionPath, isConstantPath } from './ast/member-expres
 import { asRuleNode } from './ast/rule-node.ts';
 import { stripCallExpressions } from './mocha/name-details.ts';
 import {
+    clearTrackedBinding,
     cloneTrackedContainerProperties,
     collectTrackedCallbackObjectProperties,
     getTrackedBinding,
@@ -131,24 +132,6 @@ function getContainerPropertiesFromExpression(
     return trackedProperties.size > 0 ? trackedProperties : undefined;
 }
 
-function clearBindingReferenceState(
-    state: Readonly<CallbackReferenceState>,
-    target: TrackedBinding
-): CallbackReferenceState {
-    return {
-        aliasBindings: new Set(
-            Array.from(state.aliasBindings).filter(function (binding) {
-                return binding !== target;
-            })
-        ),
-        containerPropertiesByBinding: new Map(
-            Array.from(state.containerPropertiesByBinding).filter(function ([ binding ]) {
-                return binding !== target;
-            })
-        )
-    };
-}
-
 function addAliasBindingReferenceState(
     state: Readonly<CallbackReferenceState>,
     target: TrackedBinding
@@ -173,40 +156,27 @@ function addContainerPropertyReferenceState(
     };
 }
 
-function assignBindingReferenceState(
-    sourceCode: Readonly<Rule.RuleContext['sourceCode']>,
-    state: Readonly<CallbackReferenceState>,
-    source: Readonly<Rule.Node> | null,
-    target: TrackedBinding
-): CallbackReferenceState {
-    if (source === null) {
-        return cloneReferenceState(state);
-    }
-
-    if (isTrackedCallbackExpression(sourceCode, source, state)) {
-        return addAliasBindingReferenceState(state, target);
-    }
-
-    const trackedProperties = getContainerPropertiesFromExpression(sourceCode, source, state);
-
-    return trackedProperties === undefined
-        ? cloneReferenceState(state)
-        : addContainerPropertyReferenceState(state, target, trackedProperties);
-}
-
 function updateBindingReferenceState(
     sourceCode: Readonly<Rule.RuleContext['sourceCode']>,
     state: Readonly<CallbackReferenceState>,
     operation: Readonly<Extract<CallbackHandlingOperation, { readonly type: 'bindingAssignment'; }>>
 ): CallbackReferenceState {
-    const clearedState = clearBindingReferenceState(state, operation.target);
+    const { source, target } = operation;
+    const clearedState = clearTrackedBinding(state, target);
 
-    return assignBindingReferenceState(
-        sourceCode,
-        clearedState,
-        operation.source,
-        operation.target
-    );
+    if (source === null) {
+        return clearedState;
+    }
+
+    if (isTrackedCallbackExpression(sourceCode, source, state)) {
+        return addAliasBindingReferenceState(clearedState, target);
+    }
+
+    const trackedProperties = getContainerPropertiesFromExpression(sourceCode, source, state);
+
+    return trackedProperties === undefined
+        ? clearedState
+        : addContainerPropertyReferenceState(clearedState, target, trackedProperties);
 }
 
 function updateContainerPropertyReferenceState(

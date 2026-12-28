@@ -333,20 +333,40 @@ export function getTrackedContainerPropertiesFromExpression(
     return undefined;
 }
 
+export function clearTrackedBinding(
+    state: Readonly<TrackedReferenceState>,
+    target: TrackedBinding
+): TrackedReferenceState {
+    return {
+        aliasBindings: new Set(
+            Array.from(state.aliasBindings).filter(function (binding) {
+                return binding !== target;
+            })
+        ),
+        containerPropertiesByBinding: new Map(
+            Array.from(state.containerPropertiesByBinding).filter(function ([ binding ]) {
+                return binding !== target;
+            })
+        )
+    };
+}
+
 export function applyBindingSourceValue(
     sourceCode: Readonly<SourceCode>,
     state: Readonly<PendingPathState>,
     source: Readonly<Rule.Node> | null,
     target: TrackedBinding
 ): PendingPathState {
+    const clearedState = { ...state, ...clearTrackedBinding(state, target) };
+
     if (source === null) {
-        return clonePendingPathState(state);
+        return clearedState;
     }
 
     if (isTrackedCallbackExpression(sourceCode, source, state)) {
         return {
-            ...state,
-            aliasBindings: new Set([ ...state.aliasBindings, target ])
+            ...clearedState,
+            aliasBindings: new Set([ ...clearedState.aliasBindings, target ])
         };
     }
 
@@ -354,15 +374,15 @@ export function applyBindingSourceValue(
 
     if (containerProperties !== undefined) {
         return {
-            ...state,
+            ...clearedState,
             containerPropertiesByBinding: new Map([
-                ...state.containerPropertiesByBinding,
+                ...clearedState.containerPropertiesByBinding,
                 [ target, containerProperties ]
             ])
         };
     }
 
-    return clonePendingPathState(state);
+    return clearedState;
 }
 
 function nextPropertiesForAssignment(

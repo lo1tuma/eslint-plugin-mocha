@@ -71,28 +71,6 @@ function callFinishesPendingPaths(
     });
 }
 
-function applyBindingAssignment(
-    sourceCode: Readonly<SourceCode>,
-    state: Readonly<PendingPathState>,
-    operation: Extract<Operation, { readonly type: 'bindingAssignment'; }>
-): PendingPathState {
-    const nextState = {
-        ...state,
-        aliasBindings: new Set(
-            Array.from(state.aliasBindings).filter(function (binding) {
-                return binding !== operation.target;
-            })
-        ),
-        containerPropertiesByBinding: new Map(
-            Array.from(state.containerPropertiesByBinding).filter(function ([ binding ]) {
-                return binding !== operation.target;
-            })
-        )
-    };
-
-    return applyBindingSourceValue(sourceCode, nextState, operation.source, operation.target);
-}
-
 function applyOperation(
     sourceCode: Readonly<SourceCode>,
     state: Readonly<PendingPathState>,
@@ -103,7 +81,7 @@ function applyOperation(
     }
 
     if (operation.type === 'bindingAssignment') {
-        return applyBindingAssignment(sourceCode, state, operation);
+        return applyBindingSourceValue(sourceCode, state, operation.source, operation.target);
     }
 
     if (operation.type === 'call') {

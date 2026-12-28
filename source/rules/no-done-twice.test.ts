@@ -46,6 +46,12 @@ ruleTester.run('no-done-twice', noDoneTwiceRule, {
 
     invalid: [
         {
+            code: 'it("title", function(done) { let callbacks = { complete: done }; callbacks = { ' +
+                'complete: callbacks.complete, retries: 1 }; callbacks.complete(); callbacks.complete(); });',
+            errors: [ { message, line: 1, column: 146, endLine: 1, endColumn: 166 } ],
+            name: 'reports a repeated completion through a container that is rebuilt from itself'
+        },
+        {
             code: 'it("title", function(done) { done(); while (done()) { done(); } });',
             errors: [
                 { message, line: 1, column: 45, endLine: 1, endColumn: 51 },
