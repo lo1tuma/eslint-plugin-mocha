@@ -41,6 +41,11 @@ ruleTester.run('no-done-twice', noDoneTwiceRule, {
         {
             code: 'it("title", function(done) { load(function () { done(); }); done(); });',
             name: 'ignores completions inside nested callbacks'
+        },
+        {
+            code: 'it("title", function(done) { const finish = done; done = noop; while (check()) { ' +
+                'done(); } finish(); });',
+            name: 'ignores loop calls to a callback variable that was replaced before the loop'
         }
     ],
 

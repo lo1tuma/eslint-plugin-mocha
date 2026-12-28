@@ -228,7 +228,7 @@ suite('callback handling entry state helpers', function () {
         assert.deepStrictEqual(Array.from(initialState.unhandledReferences.aliasBindings), [ 'done' ]);
     });
 
-    test('createEntryState() merges previous states and missing predecessor fallbacks', function () {
+    test('createEntryState() ignores predecessors that were not visited yet', function () {
         const start = createSegment('start');
         const left = createSegment('left');
         const missing = createSegment('missing');
@@ -244,7 +244,7 @@ suite('callback handling entry state helpers', function () {
                         callbackHandled: true,
                         handledAliases: [ 'done' ],
                         handledContainerProperties: [],
-                        unhandledAliases: [ 'done', 'finish' ]
+                        unhandledAliases: [ 'finish' ]
                     })
                 ]
             ])
@@ -252,14 +252,6 @@ suite('callback handling entry state helpers', function () {
 
         assert.strictEqual(entryState.callbackHandled, true);
         assert.deepStrictEqual(Array.from(entryState.handledReferences.aliasBindings), [ 'done' ]);
-        assert.deepStrictEqual(
-            readStringBindings(entryState.unhandledReferences.aliasBindings).toSorted(function (
-                currentBinding,
-                nextBinding
-            ) {
-                return currentBinding.localeCompare(nextBinding);
-            }),
-            [ 'done', 'finish' ]
-        );
+        assert.deepStrictEqual(readStringBindings(entryState.unhandledReferences.aliasBindings), [ 'finish' ]);
     });
 });

@@ -396,8 +396,8 @@ export function createEntryState(
 
     return mergeIncomingPathStates(
         context.callbackBinding,
-        segment.prevSegments.map(function (previousSegment) {
-            return exitStatesBySegmentId.get(previousSegment.id) ?? createInitialPathState(context.callbackBinding);
+        segment.prevSegments.flatMap(function (previousSegment) {
+            return exitStatesBySegmentId.get(previousSegment.id) ?? [];
         })
     );
 }

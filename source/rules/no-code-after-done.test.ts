@@ -38,6 +38,11 @@ ruleTester.run('no-code-after-done', noCodeAfterDoneRule, {
         {
             code: 'it("title", function(done) { load(function () { done(); }); work(); });',
             name: 'allows code after registering a completing callback'
+        },
+        {
+            code: 'it("title", function(done) { const finish = done; done = noop; while (check()) { ' +
+                'done(); } finish(); });',
+            name: 'ignores loop calls to a callback variable that was replaced before the loop'
         }
     ],
 
