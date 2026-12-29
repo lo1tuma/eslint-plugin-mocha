@@ -10,6 +10,11 @@ const typescriptLanguageOptions = { parser: { meta, parseForESLint } };
 
 ruleTester.run('no-code-after-done', noCodeAfterDoneRule, {
     valid: [
+        {
+            code:
+                'it("title", function (done) { try { check(); done(); } catch (error) { log(error); throw error; } });',
+            name: 'allows code in a catch block after a completion that ends the try block'
+        },
         'it("title", function(done) { done(); });',
         'it("title", function(done) { return done(); });',
         'it("title", function(done) { const foo = done; foo(); });',

@@ -13,6 +13,8 @@ import {
     type PendingPathState,
     type TrackedBinding
 } from './tracked-callback-reference-state.ts';
+import type { PathSegment } from './path-steps.ts';
+import type { CompletionPath } from './try-completion-paths.ts';
 
 type CallExpressionNode = Readonly<Parameters<Exclude<Rule.RuleListener['CallExpression'], undefined>>[0]>;
 
@@ -39,7 +41,7 @@ type Operation =
 
 type AnalysisContext = {
     readonly callbackBinding: TrackedBinding;
-    readonly codePath: Readonly<Rule.CodePath>;
+    readonly codePath: CompletionPath;
     readonly operationsBySegmentId: ReadonlyMap<string, readonly Operation[]>;
     readonly sourceCode: Readonly<SourceCode>;
 };
@@ -110,7 +112,7 @@ function runOperations(
 function computeEntryState(
     callbackBinding: TrackedBinding,
     initialSegmentId: string,
-    segment: Readonly<Rule.CodePathSegment>,
+    segment: PathSegment,
     exitStatesBySegmentId: ReadonlyMap<string, Readonly<PendingPathState>>
 ): PendingPathState {
     if (segment.id === initialSegmentId) {
@@ -124,14 +126,14 @@ function computeEntryState(
 
 function segmentHasUnhandledReturnPath(
     exitStatesBySegmentId: ReadonlyMap<string, Readonly<PendingPathState>>,
-    segment: Readonly<Rule.CodePathSegment>
+    segment: PathSegment
 ): boolean {
     return (exitStatesBySegmentId.get(segment.id) ?? createHandledPendingPathState()).hasUnhandledPath;
 }
 
 function processPendingSegment(
     context: Readonly<AnalysisContext>,
-    segment: Readonly<Rule.CodePathSegment>,
+    segment: PathSegment,
     exitStatesBySegmentId: ReadonlyMap<string, Readonly<PendingPathState>>
 ): Readonly<PendingPathState> {
     const entryState = computeEntryState(
@@ -150,9 +152,9 @@ function processPendingSegment(
 
 function collectExitStates(context: Readonly<AnalysisContext>): ReadonlyMap<string, Readonly<PendingPathState>> {
     const exitStatesBySegmentId = new Map<string, Readonly<PendingPathState>>();
-    let pendingSegments: ReadonlySet<Rule.CodePathSegment> = new Set([ context.codePath.initialSegment ]);
+    let pendingSegments: ReadonlySet<PathSegment> = new Set([ context.codePath.initialSegment ]);
 
-    function updateExitState(segment: Readonly<Rule.CodePathSegment>): boolean {
+    function updateExitState(segment: PathSegment): boolean {
         const previousState = exitStatesBySegmentId.get(segment.id);
         const nextState = processPendingSegment(context, segment, exitStatesBySegmentId);
         exitStatesBySegmentId.set(segment.id, nextState);
