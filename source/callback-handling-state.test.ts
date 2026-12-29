@@ -470,7 +470,7 @@ suite('callback handling state helpers', function () {
                 );
                 const callbackHandledState = createPathState({
                     callbackHandled: true,
-                    unhandledContainerProperties: [ [ 'callbacks', [ '<dynamic>' ] ] ]
+                    handledContainerProperties: [ [ 'callbacks', [ '<dynamic>' ] ] ]
                 });
 
                 assert.deepStrictEqual(

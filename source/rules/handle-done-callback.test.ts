@@ -105,6 +105,15 @@ ruleTester.run('handle-done-callback', handleDoneCallbackRule, {
         {
             code: 'it("", function (done) { run({ ...options, onSuccess() { done(); } }); });',
             name: 'treats completing callbacks next to spread properties as handed off'
+        },
+        {
+            code: 'it("title", function(done) { let callbacks = { complete: done }; callbacks = { ' +
+                'complete: callbacks.complete, retries: 1 }; callbacks.complete(); });',
+            name: 'keeps the callback in a container that is rebuilt from itself'
+        },
+        {
+            code: 'it("title", function(done) { let finish = done; finish = finish; finish(); });',
+            name: 'keeps the callback in a variable that is assigned to itself'
         }
     ],
 

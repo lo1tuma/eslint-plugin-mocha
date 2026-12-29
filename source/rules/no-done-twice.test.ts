@@ -41,10 +41,30 @@ ruleTester.run('no-done-twice', noDoneTwiceRule, {
         {
             code: 'it("title", function(done) { load(function () { done(); }); done(); });',
             name: 'ignores completions inside nested callbacks'
+        },
+        {
+            code: 'it("title", function(done) { const finish = done; done = noop; while (check()) { ' +
+                'done(); } finish(); });',
+            name: 'ignores loop calls to a callback variable that was replaced before the loop'
+        },
+        {
+            code: 'it("title", function(done) { let next = noop; if (failed) { done(error); } else ' +
+                '{ next = done; } next(); });',
+            name: 'ignores an alias that only holds the callback on paths without a completion'
+        },
+        {
+            code: 'it("title", function(done) { let next = done; while (check()) { next(); next = noop; } });',
+            name: 'ignores an alias that is replaced after each completion in a loop'
         }
     ],
 
     invalid: [
+        {
+            code: 'it("title", function(done) { let callbacks = { complete: done }; callbacks = { ' +
+                'complete: callbacks.complete, retries: 1 }; callbacks.complete(); callbacks.complete(); });',
+            errors: [ { message, line: 1, column: 146, endLine: 1, endColumn: 166 } ],
+            name: 'reports a repeated completion through a container that is rebuilt from itself'
+        },
         {
             code: 'it("title", function(done) { done(); while (done()) { done(); } });',
             errors: [

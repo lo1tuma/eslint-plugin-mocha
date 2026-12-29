@@ -38,10 +38,27 @@ ruleTester.run('no-code-after-done', noCodeAfterDoneRule, {
         {
             code: 'it("title", function(done) { load(function () { done(); }); work(); });',
             name: 'allows code after registering a completing callback'
+        },
+        {
+            code: 'it("title", function(done) { const finish = done; done = noop; while (check()) { ' +
+                'done(); } finish(); });',
+            name: 'ignores loop calls to a callback variable that was replaced before the loop'
         }
     ],
 
     invalid: [
+        {
+            code: 'it("title", function(done) { let next = noop; if (failed) { done(error); } else ' +
+                '{ next = done; } next(); });',
+            errors: [ { message, line: 1, column: 98, endLine: 1, endColumn: 104 } ],
+            name: 'reports a call that no longer completes the test after an earlier completion'
+        },
+        {
+            code: 'it("title", function(done) { let callbacks = { complete: done }; callbacks = { ' +
+                'complete: callbacks.complete, retries: 1 }; callbacks.complete(); work(); });',
+            errors: [ { message, line: 1, column: 146, endLine: 1, endColumn: 152 } ],
+            name: 'reports code after a completion through a container that is rebuilt from itself'
+        },
         {
             code: 'it("title", function(done) { done(); while (check()) { work(); } });',
             errors: [
