@@ -14,7 +14,7 @@ By default, this rule looks for one of:
 
 - An asynchronous callback. Mocha uses the function's runtime arity, so a defaulted or rest first parameter does not count.
 - An async function provided to a mocha test statement.
-- A `return` statement within the function body of any mocha test statement.
+- A `return` statement with a value other than a literal or `undefined`, anywhere in the function body of any mocha test statement.
 
 If a test uses none of these patterns, the rule raises a warning.
 
@@ -23,6 +23,10 @@ The following patterns are considered warnings:
 ```js
 it('should do foo', function () {
     return;
+});
+
+it('should do foo', function () {
+    return undefined;
 });
 
 it('should do foo', function () {
@@ -47,6 +51,14 @@ it('should do foo', async function () {
 
 it('should do foo', function () {
     return promise;
+});
+
+it('should do foo', function () {
+    if (cached) {
+        return promise;
+    } else {
+        return otherPromise;
+    }
 });
 ```
 

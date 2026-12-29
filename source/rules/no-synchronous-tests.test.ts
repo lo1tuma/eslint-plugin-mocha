@@ -95,6 +95,14 @@ ruleTester.run('no-synchronous-tests', noSynchronousTestsRule, {
             name: 'allows async tests inside suites'
         },
         {
+            code: 'it("", function () { if (cached) { return load(); } else { return fetch(); } });',
+            name: 'allows returned promises inside branches'
+        },
+        {
+            code: 'it("", function () { try { return load(); } finally { cleanup(); } });',
+            name: 'allows a returned promise inside a try block'
+        },
+        {
             code: 'it("", function (this: Mocha.Context, done) { done(); });',
             languageOptions: { parser: { meta, parseForESLint } },
             name: 'allows a callback after a typed this parameter'
@@ -153,8 +161,11 @@ ruleTester.run('no-synchronous-tests', noSynchronousTestsRule, {
             name: 'reports a test that only throws'
         },
         ...[
+            'function () { return undefined; }',
+            '() => undefined',
             'function (done = noop) { check(); }',
-            'function (...args) { check(); }'
+            'function (...args) { check(); }',
+            'function () { items.map(function (item) { return item.id; }); }'
         ]
             .map(function (callback) {
                 return {
