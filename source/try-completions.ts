@@ -8,6 +8,7 @@ import {
     isFinalizer,
     isTryStatement
 } from './ast/try-statement.ts';
+import { getLastOrThrow } from './list.ts';
 import { expectBoundaryNode, type Segment, type SegmentTrace } from './segment-trace.ts';
 
 type Completion = 'normal' | 'return' | 'throw';
@@ -25,12 +26,11 @@ function endsBeforeHandler(trace: SegmentTrace, segment: Segment, handler: Rule.
 }
 
 function continuesNormally(trace: SegmentTrace, segment: Segment, finalizer: Rule.Node): boolean {
-    return segment.prevSegments.some(function (previous) {
-        const normalEntry = previous.nextSegments.find(function (next) {
-            return trace.startNodes.get(next) === finalizer;
-        });
-        return normalEntry === segment && endsBeforeHandler(trace, previous, finalizer);
+    const previous = getLastOrThrow(segment.prevSegments);
+    const normalEntry = previous.nextSegments.find(function (next) {
+        return trace.startNodes.get(next) === finalizer;
     });
+    return normalEntry === segment && endsBeforeHandler(trace, previous, finalizer);
 }
 
 function isEnteredByException(trace: SegmentTrace, segment: Segment, handler: Rule.Node): boolean {

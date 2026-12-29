@@ -53,6 +53,11 @@ ruleTester.run('no-code-after-done', noCodeAfterDoneRule, {
 
     invalid: [
         {
+            code: 'it("title", function (done) { try { done(); } catch { return; } finally { cleanup(); } });',
+            errors: [ { message, line: 1, column: 75, endLine: 1, endColumn: 84 } ],
+            name: 'reports code in a finally block after a catch block that returns'
+        },
+        {
             code: 'it("title", function(done) { let next = noop; if (failed) { done(error); } else ' +
                 '{ next = done; } next(); });',
             errors: [ { message, line: 1, column: 98, endLine: 1, endColumn: 104 } ],

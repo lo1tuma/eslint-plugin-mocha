@@ -11,6 +11,11 @@ const typescriptLanguageOptions = { parser: { meta, parseForESLint } };
 ruleTester.run('no-done-twice', noDoneTwiceRule, {
     valid: [
         {
+            code: 'it("title", function (done) { try { try { return done(); } finally { } } ' +
+                'catch (error) { done(error); } });',
+            name: 'allows a completion in a catch block after a try block that returns'
+        },
+        {
             code: 'it("title", function (done) { try { check(); done(); } catch (error) { while (retry()) { ' +
                 'wait(); } done(error); } });',
             name: 'allows completing after a loop in a catch block'

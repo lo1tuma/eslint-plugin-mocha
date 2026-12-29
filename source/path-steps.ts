@@ -37,10 +37,8 @@ function createStep<Operation>(id: string, end: number, operations: readonly Ope
 }
 
 export function linkSteps<Operation>(from: Step<Operation>, to: Step<Operation>): void {
-    if (!from.nextSegments.includes(to)) {
-        from.addNext(to);
-        to.addPrevious(from);
-    }
+    from.addNext(to);
+    to.addPrevious(from);
 }
 
 export function splitAtThrowPoints<Operation>(

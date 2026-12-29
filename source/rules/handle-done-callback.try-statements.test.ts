@@ -9,8 +9,12 @@ const message = 'Expected "done" callback to be handled.';
 ruleTester.run('handle-done-callback', handleDoneCallbackRule, {
     valid: [
         {
+            code: 'function load() { return 1; } it("title", function (done) { done(); });',
+            name: 'ignores a return in a function without a callback'
+        },
+        {
             code: 'it("title", function (done) { try { try { return; } finally { throw reason; } } ' +
-                'catch { log(); } finally { cleanup(); } done(); });',
+                'catch { } finally { cleanup(); } done(); });',
             name: 'allows completing after an exception that replaces a return'
         },
         {
@@ -44,6 +48,16 @@ ruleTester.run('handle-done-callback', handleDoneCallbackRule, {
     ],
 
     invalid: [
+        {
+            code: 'it("title", function (done) { try { try { throw reason; } finally { return; } } finally { } });',
+            errors: [ { message, line: 1, column: 23, endLine: 1, endColumn: 27 } ],
+            name: 'reports a return in a finally block that leaves another try statement'
+        },
+        {
+            code: 'it("title", function (done) { try { check(); } finally { cleanup(); } });',
+            errors: [ { message, line: 1, column: 23, endLine: 1, endColumn: 27 } ],
+            name: 'reports a test that only cleans up in a finally block'
+        },
         {
             code: 'it("title", function (done) { try { check(); done(); } catch (error) { log(error); } });',
             errors: [ { message, line: 1, column: 23, endLine: 1, endColumn: 27 } ],

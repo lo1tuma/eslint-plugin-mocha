@@ -4,12 +4,12 @@ import { asRuleNode } from './rule-node.ts';
 
 type TryStatement = Extract<Rule.Node, { readonly type: 'TryStatement'; }>;
 
-export function isTryStatement(node: Rule.Node | undefined): node is TryStatement {
-    return node?.type === 'TryStatement';
+export function isTryStatement(node: Rule.Node): node is TryStatement {
+    return node.type === 'TryStatement';
 }
 
 export function isFinalizer(node: Rule.Node): boolean {
-    const parent = node.type === 'BlockStatement' ? getParentNode(node) : undefined;
+    const parent = getParentNode(node);
     return isTryStatement(parent) && Object.is(parent.finalizer, node);
 }
 
@@ -17,13 +17,15 @@ export function isExceptionHandler(node: Rule.Node): boolean {
     return node.type === 'CatchClause' || isFinalizer(node);
 }
 
-function getHandlerOfTryPart(statement: Readonly<TryStatement>, part: Rule.Node): Rule.Node | null {
+function getHandlerOfTryPart(statement: Readonly<TryStatement>, part: Rule.Node): Rule.Node | undefined {
     const parts = [ statement.block, statement.handler, statement.finalizer ];
     const position = parts.findIndex(function (candidate) {
         return Object.is(candidate, part);
     });
-    const handler = parts.slice(position + 1).find(Boolean);
-    return handler === undefined || handler === null ? null : asRuleNode(handler);
+    const [ handler ] = parts.slice(position + 1).flatMap(function (candidate) {
+        return candidate ?? [];
+    });
+    return handler === undefined ? undefined : asRuleNode(handler);
 }
 
 export function findExceptionHandler(node: Rule.Node): Rule.Node | null {
@@ -31,7 +33,7 @@ export function findExceptionHandler(node: Rule.Node): Rule.Node | null {
         return null;
     }
     const parent = getParentNode(node);
-    const handler = isTryStatement(parent) ? getHandlerOfTryPart(parent, node) : null;
+    const handler = isTryStatement(parent) ? getHandlerOfTryPart(parent, node) : undefined;
     return handler ?? findExceptionHandler(parent);
 }
 
