@@ -12,7 +12,7 @@ Mocha treats a test as asynchronous when it accepts a callback, returns a promis
 
 By default, this rule looks for one of:
 
-- An asynchronous callback.
+- An asynchronous callback. Mocha uses the function's runtime arity, so a defaulted or rest first parameter does not count.
 - An async function provided to a mocha test statement.
 - A `return` statement within the function body of any mocha test statement.
 
@@ -26,6 +26,10 @@ it('should do foo', function () {
 });
 
 it('should do foo', function () {
+    callback();
+});
+
+it('should do foo', function (done = noop) {
     callback();
 });
 ```

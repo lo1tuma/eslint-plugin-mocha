@@ -1,3 +1,4 @@
+import { meta, parseForESLint } from '@typescript-eslint/parser';
 import {
     RuleTesterWithoutDuplicateDetection as RuleTester
 } from '../rule-tester-without-duplicate-detection.test-support.ts';
@@ -92,6 +93,11 @@ ruleTester.run('no-synchronous-tests', noSynchronousTestsRule, {
                 'describe("Some tests", function () {it("should do something", async function () {await Promise.resolve(true);});});',
             options: [ {} ],
             name: 'allows async tests inside suites'
+        },
+        {
+            code: 'it("", function (this: Mocha.Context, done) { done(); });',
+            languageOptions: { parser: { meta, parseForESLint } },
+            name: 'allows a callback after a typed this parameter'
         }
     ],
 
@@ -145,6 +151,23 @@ ruleTester.run('no-synchronous-tests', noSynchronousTestsRule, {
                 endColumn: 36
             } ],
             name: 'reports a test that only throws'
-        }
+        },
+        ...[
+            'function (done = noop) { check(); }',
+            'function (...args) { check(); }'
+        ]
+            .map(function (callback) {
+                return {
+                    code: `it("", ${callback});`,
+                    errors: [ {
+                        message: 'Unexpected synchronous test.',
+                        line: 1,
+                        column: 8,
+                        endLine: 1,
+                        endColumn: 8 + callback.length
+                    } ],
+                    name: `reports ${callback}`
+                };
+            })
     ]
 });

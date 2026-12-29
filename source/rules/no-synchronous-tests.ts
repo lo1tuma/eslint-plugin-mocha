@@ -1,6 +1,7 @@
 import type { Rule } from 'eslint';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
 import { type AnyFunction, type BlockStatement, isBlockStatement, isReturnStatement } from '../ast/node-types.ts';
+import { hasCallbackParameter } from '../mocha/callback-parameter.ts';
 import { getRuleOption, type InferSchemaOption } from '../rule-options.ts';
 
 const asyncMethods = [ 'async', 'callback', 'promise' ] as const;
@@ -26,10 +27,6 @@ type ResolvedOption = Option & { readonly allowedAsyncMethods: readonly AsyncMet
 const defaultOption: ResolvedOption = { allowedAsyncMethods: Array.from(asyncMethods) };
 type AsyncCheck = (functionExpression: Readonly<AnyFunction>) => boolean;
 
-function hasAsyncCallback(functionExpression: Readonly<AnyFunction>): boolean {
-    return functionExpression.params.length === 1;
-}
-
 function isAsyncFunction(functionExpression: Readonly<AnyFunction>): boolean {
     return functionExpression.async === true;
 }
@@ -46,7 +43,7 @@ function doesReturnPromise(functionExpression: Readonly<AnyFunction>): boolean {
 
 const asyncChecksByMethod: Readonly<Record<AsyncMethod, AsyncCheck>> = {
     async: isAsyncFunction,
-    callback: hasAsyncCallback,
+    callback: hasCallbackParameter,
     promise: doesReturnPromise
 };
 
