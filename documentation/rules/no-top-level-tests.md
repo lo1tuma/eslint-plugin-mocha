@@ -38,6 +38,10 @@ test('bar');
 it.only('foo');
 
 test.skip('bar');
+
+if (enabled) {
+    it('foo');
+}
 ```
 
 These patterns would not be considered problems:

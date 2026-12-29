@@ -38,6 +38,10 @@ ruleTester.run('no-top-level-tests', noTopLevelTestsRule, {
                 sourceType: 'module',
                 ecmaVersion: 6
             }
+        },
+        {
+            code: 'if (enabled) { describe("", function () { if (nested) { it(); } }); }',
+            name: 'ignores a test in a block inside a suite'
         }
     ],
 
@@ -128,6 +132,26 @@ ruleTester.run('no-top-level-tests', noTopLevelTestsRule, {
                 }
             ],
             name: 'wraps only the direct top-level test after a conditional test'
+        },
+        {
+            code: 'if (enabled) { it("first", () => {}); }',
+            errors: [
+                { message: expectedErrorMessage, line: 1, column: 16, endLine: 1, endColumn: 37, suggestions: [] }
+            ],
+            name: 'reports a test in a top-level block'
+        },
+        {
+            code: 'for (const title of titles) { it(title, () => {}); }',
+            errors: [
+                { message: expectedErrorMessage, line: 1, column: 31, endLine: 1, endColumn: 50, suggestions: [] }
+            ],
+            name: 'reports a test in a top-level loop'
+        },
+        {
+            code: 'it();',
+            languageOptions: { sourceType: 'commonjs' },
+            errors: [ { message: expectedErrorMessage, line: 1, column: 1, endLine: 1, endColumn: 5 } ],
+            name: 'reports a top-level test in a CommonJS file'
         }
     ]
 });

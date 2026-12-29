@@ -1,13 +1,10 @@
-import type { Rule, Scope } from 'eslint';
+import type { Rule } from 'eslint';
 import type { Program } from 'estree';
 import { asRuleNode } from '../ast/rule-node.ts';
+import { isTopLevelScope } from '../ast/scope.ts';
 import { getInterface } from '../settings.ts';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
 import { getMochaStatement, suggestWrappingStatements } from './mocha-structure-suggestion.ts';
-
-function isTopLevelScope(scope: Readonly<Scope.Scope>): boolean {
-    return scope.type === 'global' || scope.type === 'module';
-}
 
 type TopLevelTest = { readonly node: Rule.Node; readonly statement: Rule.Node | null; };
 
