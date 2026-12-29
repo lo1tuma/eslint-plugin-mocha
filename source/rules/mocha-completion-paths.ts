@@ -139,7 +139,7 @@ function getCallbackExpressions(
     const synchronousReturns = returned.filter(function (expression) {
         return !isPromiseValue(expression);
     });
-    return [ ...discarded, ...synchronousReturns ];
+    return synchronousReturns.length === 0 ? [] : [ ...discarded, ...synchronousReturns ];
 }
 
 export function trackMochaCompletionPaths(

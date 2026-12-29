@@ -8,6 +8,10 @@ const ruleTester = new RuleTester({ languageOptions: { sourceType: 'script' } })
 ruleTester.run('no-async-in-sync-tests', noAsyncInSyncTestsRule, {
     valid: [
         {
+            code: 'it("", () => (first().then(check), second().then(check)));',
+            name: 'ignores discarded promises when an arrow function returns a promise'
+        },
+        {
             code: 'it("", () => { setTimeout(work); return (log(), load().then(check)); });',
             name: 'allows a promise returned as the last sequence value'
         },
