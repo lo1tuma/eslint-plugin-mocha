@@ -18,6 +18,7 @@
         "!source/**/*.test-support.ts!"
     ],
     "ignoreDependencies": [
+        "@ls-lint/ls-lint",
         "c8",
         "coveralls",
         "eslint-doc-generator",

@@ -1,0 +1,9 @@
+ls:
+    source:
+        .dir: kebab-case
+        .ts: kebab-case
+        .test.ts: kebab-case
+    benchmarks:
+        .dir: kebab-case
+        .ts: kebab-case
+        .bench.ts: kebab-case
