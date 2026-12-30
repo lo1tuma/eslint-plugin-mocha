@@ -3,7 +3,12 @@ import type { Rule, SourceCode } from 'eslint';
 import { findConstantValue } from '../ast/constant-value.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 import type { CallbackHandlingContext, CallbackHandlingOperation } from '../callback-handling-state.ts';
-import { hasUnhandledReturnPath } from '../done-callback-paths.ts';
+import {
+    type CallbackFunction,
+    findCompletingFunctions,
+    selectCompletedOperations
+} from '../completing-functions.ts';
+import type { TrackedBinding } from '../tracked-callback-reference-state.ts';
 
 type CallExpression = Readonly<Parameters<Exclude<Rule.RuleListener['CallExpression'], undefined>>[0]>;
 type CallbackPaths = Pick<CallbackHandlingContext, 'callbackBinding' | 'codePath' | 'operationsBySegmentId'>;
@@ -43,49 +48,40 @@ function findCalledOrPassedValues(sourceCode: Readonly<SourceCode>, node: CallEx
 
 export function createCallbackHandoffs(sourceCode: Readonly<SourceCode>): CallbackHandoffs {
     const valuesByCall = new WeakMap<Rule.Node, readonly Rule.Node[]>();
-    const nestedFunctions = new WeakMap<Rule.Node, Readonly<NestedFunction>>();
-    const completingFunctions = new WeakMap<Rule.Node, boolean>();
+    const handedOffValues = new WeakSet<Rule.Node>();
+    const functionsByBinding = new Map<TrackedBinding, readonly CallbackFunction[]>();
 
-    function assumeRecursiveCallsComplete(functionNode: Rule.Node): void {
-        completingFunctions.set(functionNode, true);
+    function getFunctions(callbackBinding: TrackedBinding): readonly CallbackFunction[] {
+        return functionsByBinding.get(callbackBinding) ?? [];
     }
 
-    function findCompletedOperations(paths: Readonly<CallbackPaths>): CallbackPaths['operationsBySegmentId'] {
-        function determineCompletion(functionNode: Rule.Node, nestedFunction: Readonly<NestedFunction>): boolean {
-            assumeRecursiveCallsComplete(functionNode);
-            const operationsBySegmentId = findCompletedOperations(nestedFunction);
-            const completes = !hasUnhandledReturnPath({ ...nestedFunction, operationsBySegmentId, sourceCode });
-            completingFunctions.set(functionNode, completes);
-            return completes;
-        }
-
-        function alwaysCompletes(functionNode: Rule.Node): boolean {
-            const nestedFunction = nestedFunctions.get(functionNode);
-            if (nestedFunction?.callbackBinding !== paths.callbackBinding) {
-                return false;
-            }
-            return completingFunctions.get(functionNode) ?? determineCompletion(functionNode, nestedFunction);
-        }
-
-        function isCompleted(operation: Readonly<CallbackHandlingOperation>): boolean {
-            const values = operation.type === 'callbackHandoff' ? valuesByCall.get(operation.node) : undefined;
-            return values === undefined || values.some(alwaysCompletes);
-        }
-
-        return new Map(
-            Array.from(paths.operationsBySegmentId, function ([ segmentId, operations ]) {
-                return [ segmentId, operations.filter(isCompleted) ] as const;
-            })
-        );
+    function findHandedOffValues(operation: Readonly<CallbackHandlingOperation>): readonly Rule.Node[] | undefined {
+        return operation.type === 'callbackHandoff' ? valuesByCall.get(operation.node) : undefined;
     }
 
     return {
         recordCall(node) {
-            valuesByCall.set(node, findCalledOrPassedValues(sourceCode, node));
+            const values = findCalledOrPassedValues(sourceCode, node);
+            valuesByCall.set(node, values);
+            for (const value of values) {
+                handedOffValues.add(value);
+            }
         },
-        recordFunction(nestedFunction) {
-            nestedFunctions.set(nestedFunction.functionNode, nestedFunction);
+        recordFunction({ functionNode, callbackBinding, codePath, operationsBySegmentId }) {
+            functionsByBinding.set(callbackBinding, [
+                ...getFunctions(callbackBinding),
+                { functionNode, callbackBinding, codePath, operationsBySegmentId, sourceCode }
+            ]);
         },
-        findCompletedOperations
+        findCompletedOperations({ callbackBinding, operationsBySegmentId }) {
+            const handedOffFunctions = getFunctions(callbackBinding).filter(function ({ functionNode }) {
+                return handedOffValues.has(functionNode);
+            });
+            return selectCompletedOperations(
+                operationsBySegmentId,
+                findCompletingFunctions(handedOffFunctions, findHandedOffValues),
+                findHandedOffValues
+            );
+        }
     };
 }

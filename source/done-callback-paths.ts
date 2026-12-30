@@ -181,6 +181,13 @@ function collectExitStates(context: Readonly<AnalysisContext>): ReadonlyMap<stri
     return exitStatesBySegmentId;
 }
 
+export function reachesCallbackOrNeverReturns(context: Readonly<AnalysisContext>): boolean {
+    return context.codePath.returnedSegments.length === 0 ||
+        Array.from(collectExitStates(context).values()).some(function (state) {
+            return !state.hasUnhandledPath;
+        });
+}
+
 export function hasUnhandledReturnPath(context: Readonly<AnalysisContext>): boolean {
     const exitStatesBySegmentId = collectExitStates(context);
 
