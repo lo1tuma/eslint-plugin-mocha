@@ -1,10 +1,11 @@
 import type { Rule, SourceCode } from 'eslint';
 import {
+    carriesPromise,
     getParserServicesWithTypeInformation,
     hasPromiseLikeType,
     isKnownPromiseChain,
-    type ParserServicesWithTypeInformation,
-    promiseMethodNames
+    isPromiseMethodCall,
+    type ParserServicesWithTypeInformation
 } from '../ast/known-promise.ts';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
 import { type AnyFunction, isFunction } from '../ast/node-types.ts';
@@ -41,34 +42,6 @@ type Option = InferSchemaOption<typeof optionSchema>;
 type ResolvedOption = Option & { readonly allowedAsyncMethods: readonly string[]; };
 const defaultOption: ResolvedOption = { allowedAsyncMethods: [] };
 
-function unwrapChainExpression(node: Readonly<TraversableNode>): Readonly<TraversableNode> {
-    return node.type === 'ChainExpression' ? node.expression : node;
-}
-
-function getNamedPropertyName(
-    node: Readonly<Extract<TraversableNode, { readonly type: 'MemberExpression'; }>>
-): string | undefined {
-    return !node.computed && node.property.type === 'Identifier' ? node.property.name : undefined;
-}
-
-function getStaticPropertyName(node: Readonly<TraversableNode>): string | undefined {
-    if (node.type !== 'MemberExpression') {
-        return undefined;
-    }
-
-    if (node.property.type === 'Literal') {
-        return String(node.property.value);
-    }
-
-    return getNamedPropertyName(node);
-}
-
-function isPromiseMethodCall(node: Readonly<CallExpression>): boolean {
-    const callee = unwrapChainExpression(node.callee);
-
-    return promiseMethodNames.has(getStaticPropertyName(callee));
-}
-
 function collectCallExpressions(
     sourceCode: Readonly<SourceCode>,
     expression: Readonly<TraversableNode>
@@ -102,8 +75,7 @@ function isReturnedPromise(
     if (parserServices !== undefined) {
         return hasPromiseLikeType(parserServices, expression);
     }
-    const value = unwrapChainExpression(expression);
-    return isKnownPromiseChain(sourceCode, value) || value.type === 'CallExpression' && isPromiseMethodCall(value);
+    return carriesPromise(sourceCode, expression);
 }
 
 function createUnexpectedAsyncOperation(
