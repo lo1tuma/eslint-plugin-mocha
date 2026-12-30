@@ -84,6 +84,11 @@ ruleTester.run('no-async-in-sync-tests', noAsyncInSyncTestsRule, {
             name: 'reports a returned property of a promise'
         },
         {
+            code: 'it("", () => { load().then(check); return wait([ , ready ]); });',
+            errors: [ { messageId, line: 1, column: 16, endLine: 1, endColumn: 34, suggestions: [] } ],
+            name: 'reports a promise when a call that receives other values in an array is returned'
+        },
+        {
             code: 'it("", () => { let task; task = load().then(check); return other; });',
             errors: [ { messageId, line: 1, column: 33, endLine: 1, endColumn: 51, suggestions: [] } ],
             name: 'reports an assigned promise when another value is returned'
@@ -92,6 +97,11 @@ ruleTester.run('no-async-in-sync-tests', noAsyncInSyncTestsRule, {
             code: 'it("", () => { let task = 1, other = task; task = other; load().then(check); return task; });',
             errors: [ { messageId, line: 1, column: 58, endLine: 1, endColumn: 76, suggestions: [] } ],
             name: 'reports a promise when the returned variable only refers to itself'
+        },
+        {
+            code: 'it("", () => { let count = 0; load().then(check); count++; return count; });',
+            errors: [ { messageId, line: 1, column: 31, endLine: 1, endColumn: 49, suggestions: [] } ],
+            name: 'reports a promise when a counter is returned'
         }
     ]
 });

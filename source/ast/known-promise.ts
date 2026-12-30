@@ -74,69 +74,62 @@ export function isPromiseMethodCall(node: Readonly<TraversableNode>): boolean {
         promiseMethodNames.has(getStaticPropertyName(unwrapChainExpression(value.callee)));
 }
 
-function findArgumentValues(argument: Readonly<TraversableNode> | null): readonly TraversableNode[] {
+type PromiseCheck = (value: Readonly<TraversableNode>) => boolean;
+
+function hasPromiseInArgument(argument: Readonly<TraversableNode> | null, isPromise: PromiseCheck): boolean {
     if (argument === null) {
-        return [];
-    }
-    if (argument.type === 'SpreadElement') {
-        return findArgumentValues(argument.argument);
-    }
-    return argument.type === 'ArrayExpression' ? argument.elements.flatMap(findArgumentValues) : [ argument ];
-}
-
-function findReceivedValues(node: Readonly<TraversableNode>): readonly TraversableNode[] {
-    const value = unwrapChainExpression(node);
-    if (value.type === 'MemberExpression') {
-        return findReceivedValues(value.object);
-    }
-    return value.type === 'CallExpression'
-        ? [ ...value.arguments.flatMap(findArgumentValues), ...findReceivedValues(value.callee) ]
-        : [];
-}
-
-function findAssignedValues(
-    sourceCode: Readonly<SourceCode>,
-    identifier: Readonly<Identifier>
-): readonly TraversableNode[] {
-    const variable = findVariable(sourceCode.getScope(identifier), identifier.name);
-    return (variable?.references ?? []).flatMap(function ({ writeExpr }) {
-        return writeExpr ?? [];
-    });
-}
-
-function findPromiseSources(
-    sourceCode: Readonly<SourceCode>,
-    node: Readonly<TraversableNode>
-): readonly TraversableNode[] {
-    return isIdentifier(node) ? findAssignedValues(sourceCode, node) : findReceivedValues(node);
-}
-
-function containsPromise(
-    sourceCode: Readonly<SourceCode>,
-    values: readonly TraversableNode[],
-    visitedValues: ReadonlySet<TraversableNode>
-): boolean {
-    if (values.length === 0) {
         return false;
     }
-    const visited = new Set([ ...visitedValues, ...values ]);
-    const sources = values.flatMap(function (value) {
-        return findPromiseSources(sourceCode, value);
-    });
-    const hasPromise = values.some(function (value) {
-        return isPromiseMethodCall(value) || isKnownPromiseChain(sourceCode, value);
-    });
-    return hasPromise || containsPromise(
-        sourceCode,
-        sources.filter(function (source) {
-            return !visited.has(source);
-        }),
-        visited
+    if (argument.type === 'SpreadElement') {
+        return hasPromiseInArgument(argument.argument, isPromise);
+    }
+    return argument.type === 'ArrayExpression'
+        ? argument.elements.some(function (element) {
+            return hasPromiseInArgument(element, isPromise);
+        })
+        : isPromise(argument);
+}
+
+function receivesPromise(node: Readonly<TraversableNode>, isPromise: PromiseCheck): boolean {
+    const value = unwrapChainExpression(node);
+    if (value.type === 'MemberExpression') {
+        return receivesPromise(value.object, isPromise);
+    }
+    return value.type === 'CallExpression' && (
+        receivesPromise(value.callee, isPromise) ||
+        value.arguments.some(function (argument) {
+            return hasPromiseInArgument(argument, isPromise);
+        })
     );
 }
 
+function isAssignedPromise(
+    sourceCode: Readonly<SourceCode>,
+    identifier: Readonly<Identifier>,
+    isPromise: PromiseCheck
+): boolean {
+    const variable = findVariable(sourceCode.getScope(identifier), identifier.name);
+    return variable?.references.some(function ({ writeExpr }) {
+        return writeExpr !== undefined && writeExpr !== null && isPromise(writeExpr);
+    }) ?? false;
+}
+
 export function carriesPromise(sourceCode: Readonly<SourceCode>, expression: Readonly<TraversableNode>): boolean {
-    return containsPromise(sourceCode, [ expression ], new Set());
+    const checkedValues = new Set<Readonly<TraversableNode>>();
+
+    function isPromise(value: Readonly<TraversableNode>): boolean {
+        if (checkedValues.has(value)) {
+            return false;
+        }
+        checkedValues.add(value);
+        return isPromiseMethodCall(value) || isKnownPromiseChain(sourceCode, value) || (
+            isIdentifier(value)
+                ? isAssignedPromise(sourceCode, value, isPromise)
+                : receivesPromise(value, isPromise)
+        );
+    }
+
+    return isPromise(expression);
 }
 
 type TypeCheckerLike = {
