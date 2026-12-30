@@ -1,7 +1,9 @@
 import type { Rule } from 'eslint';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
+import { findThisOwner } from '../ast/scope.ts';
 import type { CallbackHandlingOperation } from '../callback-handling-state.ts';
 import { reduceWithArgs } from '../list.ts';
+import { isThisSkipCall } from '../mocha/skip-member.ts';
 import { createCallbackAssignmentVisitors } from './callback-assignments.ts';
 import { createCallbackHandoffs } from './callback-handoffs.ts';
 import {
@@ -82,6 +84,10 @@ export function createTrackedCallbackVisitors(
 
     function trackMochaCallback(node: Readonly<Rule.Node>): void {
         trackedCallbackNodes.add(node);
+    }
+
+    function skipsMochaCallback(node: Readonly<Rule.Node>): boolean {
+        return isThisSkipCall(node) && trackedCallbackNodes.has(findThisOwner(context.sourceCode, node));
     }
 
     return createMochaVisitors(context, {
@@ -179,7 +185,9 @@ export function createTrackedCallbackVisitors(
             recordThrowPoint(trackedFunctions.get(currentCodePath), node);
 
             if (callbackTrackingOptions.trackHandledCallbackArguments) {
-                callbackHandoffs.recordCall(node);
+                if (!skipsMochaCallback(node)) {
+                    callbackHandoffs.recordCall(node);
+                }
                 recordOperation({ node, type: 'callbackHandoff' });
             }
 

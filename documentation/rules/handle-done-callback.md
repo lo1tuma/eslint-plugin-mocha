@@ -74,6 +74,14 @@ it('foo', function (done) {
 });
 
 it('foo', function (done) {
+    if (ready) {
+        done();
+    } else {
+        this.skip();
+    }
+});
+
+it('foo', function (done) {
     asyncFunction({ callback: done });
 });
 
