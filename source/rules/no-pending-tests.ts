@@ -5,17 +5,14 @@ import { createMochaVisitors, type VisitorContext } from '../ast/mocha-visitors.
 import { expectNodeLocation } from '../ast/node-location.ts';
 import {
     type AnyFunction,
+    type CallExpression,
     expectCallExpression,
     expectMemberExpression,
     getParentNode,
-    isFunction,
-    isIdentifier,
-    isLiteral,
-    isMemberExpression,
-    type MemberExpression
+    isIdentifier
 } from '../ast/node-types.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
-import { type TraversableNode, visitChildNodes } from '../ast/visit-child-nodes.ts';
+import { isSkipMember, type SkipMember, visitThisSkipCalls } from '../mocha/skip-member.ts';
 import { getRuleOption, type InferSchemaOption } from '../rule-options.ts';
 import { removeMochaModifier } from './remove-mocha-modifier.ts';
 
@@ -34,50 +31,16 @@ type ResolvedOption = Option & { readonly allowSkippedWithComment: boolean; };
 type PendingRuleConfiguration = {
     readonly allowSkippedWithComment: boolean;
 };
-type CallExpression = Readonly<Extract<TraversableNode, { readonly type: 'CallExpression'; }>>;
-type RemovablePendingCallee = Extract<CallExpression['callee'], { readonly type: 'Identifier'; }> | PendingMemberCallee;
-type RemovablePendingCallExpression = CallExpression & { readonly callee: RemovablePendingCallee; };
+type RemovablePendingCallee = Extract<CallExpression['callee'], { readonly type: 'Identifier'; }> | SkipMember;
+type RemovablePendingCallExpression = Readonly<CallExpression> & { readonly callee: RemovablePendingCallee; };
 
 const defaultOption: ResolvedOption = {
     allowSkippedWithComment: false
 };
 
-type PendingMemberCallee = Extract<CallExpression['callee'], { readonly type: 'MemberExpression'; }>;
-
-function isCallbackMissing(node: CallExpression): boolean {
+function isCallbackMissing(node: Readonly<CallExpression>): boolean {
     const [ firstArgument ] = node.arguments;
     return firstArgument?.type === 'Literal' && node.arguments.length === 1;
-}
-
-function isNamedSkipProperty(property: Readonly<MemberExpression['property']>): boolean {
-    return isIdentifier(property) && property.name === 'skip';
-}
-
-function isLiteralSkipProperty(property: Readonly<MemberExpression['property']>): boolean {
-    return isLiteral(property) && property.value === 'skip';
-}
-
-function isPendingMemberExpression(
-    callee: Readonly<CallExpression['callee']>
-): callee is Extract<CallExpression['callee'], { readonly type: 'MemberExpression'; }> {
-    if (!isMemberExpression(callee)) {
-        return false;
-    }
-
-    const { property } = callee;
-
-    return !callee.computed && isNamedSkipProperty(property) ||
-        callee.computed && isLiteralSkipProperty(property);
-}
-
-function isThisSkipMemberExpression(
-    callee: Readonly<CallExpression['callee']>
-): callee is Extract<CallExpression['callee'], { readonly type: 'MemberExpression'; }> {
-    return isPendingMemberExpression(callee) && callee.object.type === 'ThisExpression';
-}
-
-function isThisSkipCall(node: Readonly<CallExpression>): boolean {
-    return isThisSkipMemberExpression(node.callee);
 }
 
 function fixPendingTest(
@@ -142,30 +105,12 @@ function canRemovePendingModifier(
         return isPendingGlobalWithActiveCounterpart(sourceCode.getScope(node), callee.name);
     }
 
-    return isPendingMemberExpression(callee) && !isThisSkipMemberExpression(callee);
-}
-
-function visitThisSkipCalls(
-    sourceCode: Readonly<SourceCode>,
-    node: TraversableNode,
-    visitor: (callExpression: Readonly<CallExpression>) => void
-): void {
-    if (node.type === 'CallExpression' && isThisSkipCall(node)) {
-        visitor(node);
-    }
-
-    if (isFunction(node) && node.type !== 'ArrowFunctionExpression') {
-        return;
-    }
-
-    visitChildNodes(sourceCode, node, function (childNode) {
-        visitThisSkipCalls(sourceCode, childNode, visitor);
-    });
+    return isSkipMember(callee) && callee.object.type !== 'ThisExpression';
 }
 
 function reportSkipped(
     context: Readonly<Rule.RuleContext>,
-    node: CallExpression,
+    node: Readonly<CallExpression>,
     messageId: 'unexpectedPendingTest' | 'unexpectedSkippedTestWithoutComment'
 ): void {
     const nodeToReport = node.callee.type === 'MemberExpression' ? node.callee.property : node.callee;
