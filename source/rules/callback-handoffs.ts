@@ -48,7 +48,6 @@ function findCalledOrPassedValues(sourceCode: Readonly<SourceCode>, node: CallEx
 
 export function createCallbackHandoffs(sourceCode: Readonly<SourceCode>): CallbackHandoffs {
     const valuesByCall = new WeakMap<Rule.Node, readonly Rule.Node[]>();
-    const handedOffValues = new WeakSet<Rule.Node>();
     const functionsByBinding = new Map<TrackedBinding, readonly CallbackFunction[]>();
 
     function getFunctions(callbackBinding: TrackedBinding): readonly CallbackFunction[] {
@@ -61,11 +60,7 @@ export function createCallbackHandoffs(sourceCode: Readonly<SourceCode>): Callba
 
     return {
         recordCall(node) {
-            const values = findCalledOrPassedValues(sourceCode, node);
-            valuesByCall.set(node, values);
-            for (const value of values) {
-                handedOffValues.add(value);
-            }
+            valuesByCall.set(node, findCalledOrPassedValues(sourceCode, node));
         },
         recordFunction({ functionNode, callbackBinding, codePath, operationsBySegmentId }) {
             functionsByBinding.set(callbackBinding, [
@@ -74,12 +69,9 @@ export function createCallbackHandoffs(sourceCode: Readonly<SourceCode>): Callba
             ]);
         },
         findCompletedOperations({ callbackBinding, operationsBySegmentId }) {
-            const handedOffFunctions = getFunctions(callbackBinding).filter(function ({ functionNode }) {
-                return handedOffValues.has(functionNode);
-            });
             return selectCompletedOperations(
                 operationsBySegmentId,
-                findCompletingFunctions(handedOffFunctions, findHandedOffValues),
+                findCompletingFunctions(getFunctions(callbackBinding), findHandedOffValues),
                 findHandedOffValues
             );
         }
