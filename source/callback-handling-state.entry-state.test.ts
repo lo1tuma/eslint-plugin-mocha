@@ -129,6 +129,14 @@ function createPathState(overrides: PathStateOptions): CallbackPathState {
         unhandledReferences: {
             aliasBindings: new Set(overrides.unhandledAliases),
             containerPropertiesByBinding: new Map()
+        },
+        sharedHandledReferences: {
+            aliasBindings: new Set(overrides.handledAliases),
+            containerPropertiesByBinding: new Map()
+        },
+        sharedReferences: {
+            aliasBindings: new Set(overrides.unhandledAliases),
+            containerPropertiesByBinding: new Map()
         }
     };
 }

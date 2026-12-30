@@ -4,7 +4,7 @@ import {
     type CallbackHandlingContext,
     type CallbackHandlingOperation,
     type CallbackPathState,
-    getCodeAfterCallbackHandlingNode
+    isRepeatedCallbackHandlingCall
 } from './callback-handling-state.ts';
 
 function getRepeatedCallbackHandlingNode(
@@ -26,11 +26,7 @@ function getRepeatedCallbackHandlingNode(
             return undefined;
         },
         call() {
-            if (!pathState.callbackHandled) {
-                return undefined;
-            }
-
-            return getCodeAfterCallbackHandlingNode(context.sourceCode, pathState, operation) === undefined
+            return pathState.callbackHandled && isRepeatedCallbackHandlingCall(context.sourceCode, pathState, operation)
                 ? operation.node
                 : undefined;
         }

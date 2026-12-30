@@ -11,7 +11,9 @@ import {
     haveSameTrackedContainerProperties,
     isTrackedCallbackCallee,
     isTrackedCallbackExpression,
-    type TrackedBinding
+    intersectReferenceStates,
+    type TrackedBinding,
+    type TrackedReferenceState
 } from './tracked-callback-reference-state.ts';
 import type { PathSegment } from './path-steps.ts';
 import type { CompletionPath } from './try-completion-paths.ts';
@@ -26,14 +28,12 @@ const knownSingleCallbackDelegates = new Set(
 );
 
 type CallExpressionNode = Readonly<Parameters<Exclude<Rule.RuleListener['CallExpression'], undefined>>[0]>;
-type CallbackReferenceState = {
-    readonly aliasBindings: ReadonlySet<TrackedBinding>;
-    readonly containerPropertiesByBinding: ReadonlyMap<TrackedBinding, ReadonlySet<string>>;
-};
 export type CallbackPathState = {
     readonly callbackHandled: boolean;
-    readonly handledReferences: CallbackReferenceState;
-    readonly unhandledReferences: CallbackReferenceState;
+    readonly handledReferences: TrackedReferenceState;
+    readonly unhandledReferences: TrackedReferenceState;
+    readonly sharedHandledReferences: TrackedReferenceState;
+    readonly sharedReferences: TrackedReferenceState;
 };
 
 export type CallbackHandlingOperation =
@@ -73,22 +73,25 @@ export type CallbackHandlingContext = {
     readonly sourceCode: Readonly<Rule.RuleContext['sourceCode']>;
 };
 
-function createEmptyReferenceState(): CallbackReferenceState {
+function createEmptyReferenceState(): TrackedReferenceState {
     return { aliasBindings: new Set(), containerPropertiesByBinding: new Map() };
 }
 
 function createInitialPathState(callbackBinding: TrackedBinding): CallbackPathState {
+    const initialReferences = {
+        aliasBindings: new Set([ callbackBinding ]),
+        containerPropertiesByBinding: new Map()
+    };
     return {
         callbackHandled: false,
         handledReferences: createEmptyReferenceState(),
-        unhandledReferences: {
-            aliasBindings: new Set([ callbackBinding ]),
-            containerPropertiesByBinding: new Map()
-        }
+        unhandledReferences: initialReferences,
+        sharedHandledReferences: createEmptyReferenceState(),
+        sharedReferences: initialReferences
     };
 }
 
-function cloneReferenceState(state: Readonly<CallbackReferenceState>): CallbackReferenceState {
+function cloneReferenceState(state: Readonly<TrackedReferenceState>): TrackedReferenceState {
     return {
         aliasBindings: new Set(state.aliasBindings),
         containerPropertiesByBinding: cloneTrackedContainerProperties(state.containerPropertiesByBinding)
@@ -99,13 +102,15 @@ export function clonePathState(state: Readonly<CallbackPathState>): CallbackPath
     return {
         callbackHandled: state.callbackHandled,
         handledReferences: cloneReferenceState(state.handledReferences),
-        unhandledReferences: cloneReferenceState(state.unhandledReferences)
+        unhandledReferences: cloneReferenceState(state.unhandledReferences),
+        sharedHandledReferences: cloneReferenceState(state.sharedHandledReferences),
+        sharedReferences: cloneReferenceState(state.sharedReferences)
     };
 }
 
 function areReferenceStatesSame(
-    left: Readonly<CallbackReferenceState>,
-    right: Readonly<CallbackReferenceState>
+    left: Readonly<TrackedReferenceState>,
+    right: Readonly<TrackedReferenceState>
 ): boolean {
     return haveSameTrackedBindings(left.aliasBindings, right.aliasBindings) &&
         haveSameTrackedContainerProperties(
@@ -120,13 +125,15 @@ export function arePathStatesSame(
 ): boolean {
     return left?.callbackHandled === right.callbackHandled &&
         areReferenceStatesSame(left.handledReferences, right.handledReferences) &&
-        areReferenceStatesSame(left.unhandledReferences, right.unhandledReferences);
+        areReferenceStatesSame(left.unhandledReferences, right.unhandledReferences) &&
+        areReferenceStatesSame(left.sharedHandledReferences, right.sharedHandledReferences) &&
+        areReferenceStatesSame(left.sharedReferences, right.sharedReferences);
 }
 
 function addAliasBindingReferenceState(
-    state: Readonly<CallbackReferenceState>,
+    state: Readonly<TrackedReferenceState>,
     target: TrackedBinding
-): CallbackReferenceState {
+): TrackedReferenceState {
     return {
         ...state,
         aliasBindings: new Set([ ...state.aliasBindings, target ])
@@ -134,10 +141,10 @@ function addAliasBindingReferenceState(
 }
 
 function addContainerPropertyReferenceState(
-    state: Readonly<CallbackReferenceState>,
+    state: Readonly<TrackedReferenceState>,
     target: TrackedBinding,
     trackedProperties: ReadonlySet<string>
-): CallbackReferenceState {
+): TrackedReferenceState {
     return {
         ...state,
         containerPropertiesByBinding: new Map([
@@ -149,9 +156,9 @@ function addContainerPropertyReferenceState(
 
 function updateBindingReferenceState(
     sourceCode: Readonly<Rule.RuleContext['sourceCode']>,
-    state: Readonly<CallbackReferenceState>,
+    state: Readonly<TrackedReferenceState>,
     operation: Readonly<Extract<CallbackHandlingOperation, { readonly type: 'bindingAssignment'; }>>
-): CallbackReferenceState {
+): TrackedReferenceState {
     const { source, target } = operation;
     const clearedState = clearTrackedBinding(state, target);
 
@@ -172,9 +179,9 @@ function updateBindingReferenceState(
 
 function updateContainerPropertyReferenceState(
     sourceCode: Readonly<Rule.RuleContext['sourceCode']>,
-    state: Readonly<CallbackReferenceState>,
+    state: Readonly<TrackedReferenceState>,
     operation: Readonly<Extract<CallbackHandlingOperation, { readonly type: 'containerPropertyAssignment'; }>>
-): CallbackReferenceState {
+): TrackedReferenceState {
     const nextState = cloneReferenceState(state);
     const trackedProperty = operation.propertyName ?? dynamicPropertyName;
     const nextProperties = new Set(nextState.containerPropertiesByBinding.get(operation.target));
@@ -221,7 +228,7 @@ function getNormalizedCallPath(
 function isKnownSingleCallbackDelegateCall(
     sourceCode: Readonly<Rule.RuleContext['sourceCode']>,
     node: Readonly<CallExpressionNode>,
-    state: Readonly<CallbackReferenceState>
+    state: Readonly<TrackedReferenceState>
 ): boolean {
     const normalizedCallPath = String(getNormalizedCallPath(sourceCode, asRuleNode(node.callee)));
 
@@ -238,13 +245,13 @@ function isKnownSingleCallbackDelegateCall(
 function isCallbackHandlingCall(
     sourceCode: Readonly<Rule.RuleContext['sourceCode']>,
     operation: Readonly<Extract<CallbackHandlingOperation, { readonly type: 'call'; }>>,
-    state: Readonly<CallbackReferenceState>
+    state: Readonly<TrackedReferenceState>
 ): boolean {
     return isTrackedCallbackCallee(sourceCode, asRuleNode(operation.node.callee), state) ||
         isKnownSingleCallbackDelegateCall(sourceCode, operation.node, state);
 }
 
-function mergeAliasBindings(states: readonly Readonly<CallbackReferenceState>[]): Set<TrackedBinding> {
+function mergeAliasBindings(states: readonly Readonly<TrackedReferenceState>[]): Set<TrackedBinding> {
     const aliasBindings = new Set<TrackedBinding>();
 
     for (const state of states) {
@@ -257,7 +264,7 @@ function mergeAliasBindings(states: readonly Readonly<CallbackReferenceState>[])
 }
 
 function mergeContainerProperties(
-    states: readonly Readonly<CallbackReferenceState>[]
+    states: readonly Readonly<TrackedReferenceState>[]
 ): Map<TrackedBinding, Set<string>> {
     const containerPropertiesByBinding = new Map<TrackedBinding, Set<string>>();
 
@@ -277,30 +284,60 @@ function mergeContainerProperties(
 }
 
 function mergeReferenceStates(
-    states: readonly Readonly<CallbackReferenceState>[]
-): CallbackReferenceState {
+    states: readonly Readonly<TrackedReferenceState>[]
+): TrackedReferenceState {
     return {
         aliasBindings: mergeAliasBindings(states),
         containerPropertiesByBinding: mergeContainerProperties(states)
     };
 }
 
-function markCallbackHandled(state: Readonly<CallbackPathState>): CallbackPathState {
+function intersectReferences(states: readonly Readonly<TrackedReferenceState>[]): TrackedReferenceState {
+    const [ firstState, ...otherStates ] = states;
+    return firstState === undefined
+        ? createEmptyReferenceState()
+        : intersectReferenceStates([ firstState, ...otherStates ]);
+}
+
+function markCallbackHandled(
+    state: Readonly<CallbackPathState>,
+    newlyHandledReferences: Readonly<TrackedReferenceState>
+): CallbackPathState {
     return {
         callbackHandled: true,
         handledReferences: mergeReferenceStates([
             state.handledReferences,
             state.unhandledReferences
         ]),
-        unhandledReferences: cloneReferenceState(state.unhandledReferences)
+        unhandledReferences: cloneReferenceState(state.unhandledReferences),
+        sharedHandledReferences: intersectReferences(
+            state.callbackHandled
+                ? [ state.sharedHandledReferences, newlyHandledReferences ]
+                : [ newlyHandledReferences ]
+        ),
+        sharedReferences: cloneReferenceState(state.sharedReferences)
     };
+}
+
+function applyCall(
+    sourceCode: Readonly<Rule.RuleContext['sourceCode']>,
+    state: Readonly<CallbackPathState>,
+    operation: Readonly<Extract<CallbackHandlingOperation, { readonly type: 'call'; }>>
+): CallbackPathState {
+    if (isCallbackHandlingCall(sourceCode, operation, state.sharedReferences)) {
+        return markCallbackHandled(state, state.sharedReferences);
+    }
+
+    return isCallbackHandlingCall(sourceCode, operation, state.unhandledReferences)
+        ? markCallbackHandled(state, state.unhandledReferences)
+        : clonePathState(state);
 }
 
 function applyReferenceAssignment(
     sourceCode: Readonly<Rule.RuleContext['sourceCode']>,
-    state: Readonly<CallbackReferenceState>,
+    state: Readonly<TrackedReferenceState>,
     operation: Readonly<ReferenceAssignment>
-): CallbackReferenceState {
+): TrackedReferenceState {
     if (operation.type === 'bindingAssignment') {
         return updateBindingReferenceState(sourceCode, state, operation);
     }
@@ -318,28 +355,36 @@ export function updatePathState(
     operation: Readonly<CallbackHandlingOperation>
 ): CallbackPathState {
     if (operation.type === 'callbackHandoff') {
-        return markCallbackHandled(state);
+        return markCallbackHandled(state, state.sharedReferences);
     }
 
     if (operation.type === 'call') {
-        return isCallbackHandlingCall(sourceCode, operation, state.unhandledReferences)
-            ? markCallbackHandled(state)
-            : clonePathState(state);
+        return applyCall(sourceCode, state, operation);
     }
 
     return {
         callbackHandled: state.callbackHandled,
         handledReferences: applyReferenceAssignment(sourceCode, state.handledReferences, operation),
-        unhandledReferences: applyReferenceAssignment(sourceCode, state.unhandledReferences, operation)
+        unhandledReferences: applyReferenceAssignment(sourceCode, state.unhandledReferences, operation),
+        sharedHandledReferences: applyReferenceAssignment(sourceCode, state.sharedHandledReferences, operation),
+        sharedReferences: applyReferenceAssignment(sourceCode, state.sharedReferences, operation)
     };
 }
 
-function isRepeatedCallbackHandlingCall(
+export function isRepeatedCallbackHandlingCall(
     sourceCode: Readonly<Rule.RuleContext['sourceCode']>,
     state: Readonly<CallbackPathState>,
     operation: Readonly<CallbackHandlingOperation>
 ): boolean {
     return operation.type === 'call' && isCallbackHandlingCall(sourceCode, operation, state.handledReferences);
+}
+
+function repeatsCallbackOnEveryHandledPath(
+    sourceCode: Readonly<Rule.RuleContext['sourceCode']>,
+    state: Readonly<CallbackPathState>,
+    operation: Readonly<CallbackHandlingOperation>
+): boolean {
+    return operation.type === 'call' && isCallbackHandlingCall(sourceCode, operation, state.sharedHandledReferences);
 }
 
 export function getCodeAfterCallbackHandlingNode(
@@ -351,21 +396,28 @@ export function getCodeAfterCallbackHandlingNode(
         return undefined;
     }
 
-    return state.callbackHandled && !isRepeatedCallbackHandlingCall(sourceCode, state, operation)
+    return state.callbackHandled && !repeatsCallbackOnEveryHandledPath(sourceCode, state, operation)
         ? operation.node
         : undefined;
 }
 
 export function mergePathStates(states: readonly Readonly<CallbackPathState>[]): CallbackPathState {
+    const handledStates = states.filter(function (state) {
+        return state.callbackHandled;
+    });
     return {
-        callbackHandled: states.some(function (state) {
-            return state.callbackHandled;
-        }),
+        callbackHandled: handledStates.length > 0,
         handledReferences: mergeReferenceStates(states.map(function (state) {
             return state.handledReferences;
         })),
         unhandledReferences: mergeReferenceStates(states.map(function (state) {
             return state.unhandledReferences;
+        })),
+        sharedHandledReferences: intersectReferences(handledStates.map(function (state) {
+            return state.sharedHandledReferences;
+        })),
+        sharedReferences: intersectReferences(states.map(function (state) {
+            return state.sharedReferences;
         }))
     };
 }
