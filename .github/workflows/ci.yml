@@ -34,12 +34,12 @@ jobs:
             contents: read # required for actions/checkout to read the repository source
             pull-requests: read # required to read release PR files and metadata
         steps:
-            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            - uses: actions/checkout@v7.0.1
               with:
                   fetch-depth: 0
                   persist-credentials: false
             - name: Use Node.js
-              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              uses: actions/setup-node@v7.2.0
               with:
                   node-version: ${{ matrix.node }}
             - name: Install dependencies
@@ -52,7 +52,7 @@ jobs:
               run: npx just test
               timeout-minutes: 20
             - name: Coveralls
-              uses: coverallsapp/github-action@8d6379e14d29928660c4ba802d8e85393440b329 # v2.3.8
+              uses: coverallsapp/github-action@v2.3.8
               with:
                   fail-on-error: false
                   github-token: ${{ secrets.GITHUB_TOKEN }}
@@ -66,12 +66,12 @@ jobs:
             contents: read # required for actions/checkout to read the repository source
             pull-requests: read # required to read release PR files and metadata
         steps:
-            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            - uses: actions/checkout@v7.0.1
               with:
                   fetch-depth: 0
                   persist-credentials: false
             - name: Use Node.js
-              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              uses: actions/setup-node@v7.2.0
               with:
                   node-version: 26
             - name: Install dependencies
@@ -87,13 +87,21 @@ jobs:
             contents: read # required for actions/checkout to read the workflow source
             security-events: write # required by zizmor-action to upload SARIF to code scanning
         steps:
-            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            - uses: actions/checkout@v7.0.1
               with:
                   persist-credentials: false
+            - name: Install Actions lockfile verifier
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: gh extension install github/gh-actions-lock --pin v0.4.1
+            - name: Verify Actions lockfile
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: gh actions-lock --verify
             - name: Install zizmor
               run: |
                   python -m venv "$RUNNER_TEMP/zizmor-venv"
-                  "$RUNNER_TEMP/zizmor-venv/bin/python" -m pip install zizmor==1.28.0
+                  "$RUNNER_TEMP/zizmor-venv/bin/python" -m pip install zizmor==1.33.1
             - name: Run zizmor
               env:
                   GH_TOKEN: ${{ github.token }}
@@ -108,7 +116,7 @@ jobs:
                       --no-exit-codes \
                       .github > "$SARIF_FILE"
             - name: Upload zizmor SARIF
-              uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+              uses: github/codeql-action/upload-sarif@v4.39.7
               with:
                   sarif_file: ${{ runner.temp }}/zizmor.sarif
                   category: zizmor
@@ -139,11 +147,11 @@ jobs:
             contents: read # required for actions/checkout to read the repository source
             pull-requests: read # required to read release PR files and metadata
         steps:
-            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            - uses: actions/checkout@v7.0.1
               with:
                   persist-credentials: false
             - name: Use Node.js
-              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              uses: actions/setup-node@v7.2.0
               with:
                   node-version: 26
             - name: Install dependencies
@@ -160,11 +168,11 @@ jobs:
         permissions:
             contents: read # required for actions/checkout to read the repository source
         steps:
-            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            - uses: actions/checkout@v7.0.1
               with:
                   persist-credentials: false
             - name: Use Node.js
-              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              uses: actions/setup-node@v7.2.0
               with:
                   node-version: 26
             - name: Install dependencies
@@ -182,7 +190,7 @@ jobs:
                 github.event_name == 'push' ||
                 (github.event_name == 'workflow_dispatch' && inputs.release_pull_request_number != '')
             )
-        uses: ./.github/workflows/release-publish.yml
+        uses: $/.github/workflows/release-publish.yml
         permissions:
             contents: write # required to create release tags and GitHub releases
             id-token: write # required by npm trusted publishing to mint the OIDC token
@@ -213,13 +221,13 @@ jobs:
             pull-requests: write # required to create, update, and close release PRs
             statuses: write # required to mirror dispatched release PR CI results
         steps:
-            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            - uses: actions/checkout@v7.0.1
               with:
                   ref: main
                   fetch-depth: 0
                   persist-credentials: true
             - name: Use Node.js
-              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              uses: actions/setup-node@v7.2.0
               with:
                   node-version: 26
             - name: Install dependencies
@@ -236,7 +244,7 @@ jobs:
             contents: read # required by coverallsapp/github-action to read repository metadata
         steps:
             - name: Coveralls Finished
-              uses: coverallsapp/github-action@8d6379e14d29928660c4ba802d8e85393440b329 # v2.3.8
+              uses: coverallsapp/github-action@v2.3.8
               with:
                   fail-on-error: false
                   github-token: ${{ secrets.GITHUB_TOKEN }}
