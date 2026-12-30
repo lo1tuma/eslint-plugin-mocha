@@ -11,6 +11,10 @@ const typescriptLanguageOptions = { parser: { meta, parseForESLint } };
 ruleTester.run('no-code-after-done', noCodeAfterDoneRule, {
     valid: [
         {
+            code: 'it("title", function (done) { done(); done(); done(); });',
+            name: 'ignores every repeated call of done'
+        },
+        {
             code: 'it("title", function (done) { let next = done; if (first) { next = done; } next(); next(); });',
             name: 'ignores a repeated call through a name that refers to done on every path'
         },

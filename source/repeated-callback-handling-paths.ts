@@ -12,27 +12,9 @@ function getRepeatedCallbackHandlingNode(
     pathState: Readonly<CallbackPathState>,
     operation: Readonly<CallbackHandlingOperation>
 ): Rule.Node | undefined {
-    const repeatedNodeByOperationType = {
-        callbackHandoff() {
-            return undefined;
-        },
-        bindingAssignment() {
-            return undefined;
-        },
-        containerPropertyAssignment() {
-            return undefined;
-        },
-        destructuringAssignment() {
-            return undefined;
-        },
-        call() {
-            return pathState.callbackHandled && isRepeatedCallbackHandlingCall(context.sourceCode, pathState, operation)
-                ? operation.node
-                : undefined;
-        }
-    } as const;
-
-    return repeatedNodeByOperationType[operation.type]();
+    return pathState.callbackHandled && isRepeatedCallbackHandlingCall(context.sourceCode, pathState, operation)
+        ? operation.node
+        : undefined;
 }
 
 export function collectRepeatedCallbackHandlingNodes(
