@@ -1,18 +1,11 @@
 import type { Rule, SourceCode } from 'eslint';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
-import {
-    type AnyFunction,
-    type BlockStatement,
-    isBlockStatement,
-    isReturnStatement,
-    type ReturnStatement
-} from '../ast/node-types.ts';
+import { type AnyFunction, isBlockStatement } from '../ast/node-types.ts';
 import { isExplicitUndefined } from '../ast/return-statement.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
-import { visitWithoutNestedFunctions } from '../ast/visit-child-nodes.ts';
 import { hasCallbackParameter } from '../mocha/callback-parameter.ts';
 import { getRuleOption, type InferSchemaOption } from '../rule-options.ts';
-import { isLiteralOrUndefinedReturn } from './mocha-return-rule.ts';
+import { findReturnsWithResult } from './mocha-returned-results.ts';
 
 const asyncMethods = [ 'async', 'callback', 'promise' ] as const;
 const optionSchema = {
@@ -41,21 +34,10 @@ function isAsyncFunction(functionExpression: Readonly<AnyFunction>): boolean {
     return functionExpression.async === true;
 }
 
-function returnsPossiblePromise(body: Readonly<BlockStatement>, sourceCode: Readonly<SourceCode>): boolean {
-    const returns: ReturnStatement[] = [];
-    visitWithoutNestedFunctions(sourceCode, body, function (node) {
-        const statement = asRuleNode(node);
-        if (isReturnStatement(statement) && !isLiteralOrUndefinedReturn(statement)) {
-            returns.push(statement);
-        }
-    });
-    return returns.length > 0;
-}
-
 function doesReturnPromise(functionExpression: Readonly<AnyFunction>, sourceCode: Readonly<SourceCode>): boolean {
     const { body } = functionExpression;
     return isBlockStatement(body)
-        ? returnsPossiblePromise(body, sourceCode)
+        ? findReturnsWithResult(sourceCode, body).length > 0
         : body.type !== 'Literal' && !isExplicitUndefined(asRuleNode(body));
 }
 

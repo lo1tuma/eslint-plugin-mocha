@@ -1,6 +1,6 @@
 import type { Rule } from 'eslint';
 import type { Except } from 'type-fest';
-import { type BlockStatement, isIdentifier, isReturnStatement, type ReturnStatement } from './node-types.ts';
+import { isIdentifier, type ReturnStatement } from './node-types.ts';
 
 export function isExplicitUndefined(
     node: Readonly<Except<Rule.Node, 'parent'>> | undefined
@@ -25,8 +25,4 @@ export function expectReturnedExpression(
     }
 
     return argument;
-}
-
-export function findReturnStatement(nodes: Readonly<BlockStatement['body']>): Readonly<ReturnStatement | undefined> {
-    return nodes.find(isReturnStatement);
 }

@@ -1,11 +1,11 @@
 import type { Rule } from 'eslint';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
 import { type AnyFunction, isCallExpression, isIdentifier, type ReturnStatement } from '../ast/node-types.ts';
-import { expectReturnedExpression, findReturnStatement } from '../ast/return-statement.ts';
+import { expectReturnedExpression } from '../ast/return-statement.ts';
 import type { TraversableNode } from '../ast/visit-child-nodes.ts';
 import { getIdentifierCallbackParameter } from '../mocha/callback-parameter.ts';
 import { prepareReturnEdit } from './mocha-return-suggestion.ts';
-import { isLiteralOrUndefinedReturn } from './mocha-return-rule.ts';
+import { findReturnsWithResult, isReturnOfSkip } from './mocha-returned-results.ts';
 
 function isIdentifierWithName(node: Readonly<TraversableNode>, name: string): boolean {
     return isIdentifier(node) && node.name === name;
@@ -16,11 +16,7 @@ function isFunctionCallWithName(node: Readonly<TraversableNode>, name: string): 
 }
 
 function isAllowedReturnStatement(node: Readonly<ReturnStatement>, callbackName: string): boolean {
-    if (isLiteralOrUndefinedReturn(node)) {
-        return true;
-    }
-
-    return isFunctionCallWithName(expectReturnedExpression(node), callbackName);
+    return isReturnOfSkip(node) || isFunctionCallWithName(expectReturnedExpression(node), callbackName);
 }
 
 function usesCallback(node: Readonly<TraversableNode>, name: string): boolean {
@@ -64,14 +60,15 @@ function checkNodeForReturnAndDone(context: Readonly<Rule.RuleContext>, node: Re
         });
         return;
     }
-    const returnStatement = findReturnStatement(node.body.body);
 
-    if (returnStatement !== undefined && !isAllowedReturnStatement(returnStatement, callbackParameter.name)) {
-        context.report({
-            node: returnStatement,
-            messageId: 'unexpectedReturnWithCallback',
-            suggest: suggestCallbackCompletion(context, node, returnStatement, callbackParameter.name)
-        });
+    for (const returnStatement of findReturnsWithResult(context.sourceCode, node.body)) {
+        if (!isAllowedReturnStatement(returnStatement, callbackParameter.name)) {
+            context.report({
+                node: returnStatement,
+                messageId: 'unexpectedReturnWithCallback',
+                suggest: suggestCallbackCompletion(context, node, returnStatement, callbackParameter.name)
+            });
+        }
     }
 }
 
