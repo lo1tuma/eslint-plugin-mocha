@@ -94,6 +94,14 @@ function createPathState(): CallbackPathState {
         unhandledReferences: {
             aliasBindings: new Set([ 'done' ]),
             containerPropertiesByBinding: new Map()
+        },
+        sharedHandledReferences: {
+            aliasBindings: new Set([ 'done' ]),
+            containerPropertiesByBinding: new Map()
+        },
+        sharedReferences: {
+            aliasBindings: new Set([ 'done' ]),
+            containerPropertiesByBinding: new Map()
         }
     };
 }

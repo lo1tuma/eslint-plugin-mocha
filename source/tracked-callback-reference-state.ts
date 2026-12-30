@@ -38,6 +38,7 @@ type ContainerPropertyAssignment = {
     readonly target: TrackedBinding;
 };
 type NonEmptyPendingPathStates = readonly [Readonly<PendingPathState>, ...Readonly<PendingPathState>[]];
+type NonEmptyReferenceStates = readonly [Readonly<TrackedReferenceState>, ...Readonly<TrackedReferenceState>[]];
 
 function findAliasedVariable(
     sourceCode: Readonly<SourceCode>,
@@ -203,7 +204,7 @@ export function haveSamePendingPathStates(
         );
 }
 
-function intersectBindingSets(states: NonEmptyPendingPathStates): Set<TrackedBinding> {
+function intersectBindingSets(states: NonEmptyReferenceStates): Set<TrackedBinding> {
     const [ firstState, ...otherStates ] = states;
     const bindings = new Set(firstState.aliasBindings);
 
@@ -223,7 +224,7 @@ function intersectBindingSets(states: NonEmptyPendingPathStates): Set<TrackedBin
 function sharedPropertiesForBinding(
     binding: TrackedBinding,
     firstProperties: ReadonlySet<string>,
-    otherStates: readonly Readonly<PendingPathState>[]
+    otherStates: readonly Readonly<TrackedReferenceState>[]
 ): Set<string> {
     const sharedProperties = new Set(firstProperties);
 
@@ -241,7 +242,7 @@ function sharedPropertiesForBinding(
 }
 
 function intersectTrackedContainerPropertiesByBinding(
-    states: NonEmptyPendingPathStates
+    states: NonEmptyReferenceStates
 ): Map<TrackedBinding, Set<string>> {
     const [ firstState, ...otherStates ] = states;
     const sharedPropertiesByBinding = new Map<TrackedBinding, Set<string>>();
@@ -257,6 +258,13 @@ function intersectTrackedContainerPropertiesByBinding(
     return sharedPropertiesByBinding;
 }
 
+export function intersectReferenceStates(states: NonEmptyReferenceStates): TrackedReferenceState {
+    return {
+        aliasBindings: intersectBindingSets(states),
+        containerPropertiesByBinding: intersectTrackedContainerPropertiesByBinding(states)
+    };
+}
+
 export function mergeIncomingPendingPathStates(
     previousStates: readonly Readonly<PendingPathState>[]
 ): PendingPathState {
@@ -268,11 +276,7 @@ export function mergeIncomingPendingPathStates(
         return createHandledPendingPathState();
     }
 
-    return {
-        aliasBindings: intersectBindingSets(unhandledStates),
-        containerPropertiesByBinding: intersectTrackedContainerPropertiesByBinding(unhandledStates),
-        hasUnhandledPath: true
-    };
+    return { ...intersectReferenceStates(unhandledStates), hasUnhandledPath: true };
 }
 
 function getContainerProperties(

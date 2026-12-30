@@ -172,18 +172,16 @@ function createReferenceState(
 }
 
 function createPathState(overrides: Readonly<Partial<PathStateOverrides>> = {}): CallbackPathState {
-    const resolvedOverrides = { ...defaultPathStateOverrides, ...overrides };
+    const values = { ...defaultPathStateOverrides, ...overrides };
+    const handledReferences = createReferenceState(values.handledAliases, values.handledContainerProperties);
+    const unhandledReferences = createReferenceState(values.unhandledAliases, values.unhandledContainerProperties);
 
     return {
-        callbackHandled: resolvedOverrides.callbackHandled,
-        handledReferences: createReferenceState(
-            resolvedOverrides.handledAliases,
-            resolvedOverrides.handledContainerProperties
-        ),
-        unhandledReferences: createReferenceState(
-            resolvedOverrides.unhandledAliases,
-            resolvedOverrides.unhandledContainerProperties
-        )
+        callbackHandled: values.callbackHandled,
+        handledReferences,
+        unhandledReferences,
+        sharedHandledReferences: handledReferences,
+        sharedReferences: unhandledReferences
     };
 }
 

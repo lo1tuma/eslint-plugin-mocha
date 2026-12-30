@@ -11,6 +11,22 @@ const typescriptLanguageOptions = { parser: { meta, parseForESLint } };
 ruleTester.run('no-code-after-done', noCodeAfterDoneRule, {
     valid: [
         {
+            code: 'it("title", function (done) { done(); done(); done(); });',
+            name: 'ignores every repeated call of done'
+        },
+        {
+            code: 'it("title", function (done) { let next = done; if (first) { next = done; } next(); next(); });',
+            name: 'ignores a repeated call through a name that refers to done on every path'
+        },
+        {
+            code: 'it("title", function (done) { let next = noop; if (first) { next = done; } next(); next(); });',
+            name: 'ignores a repeated call through a name that refers to done on the completed path'
+        },
+        {
+            code: 'it("title", function (done) { let next = noop; if (first) { next = done; done(); } next(); });',
+            name: 'ignores a call that only repeats done on the completed path'
+        },
+        {
             code:
                 'it("title", function (done) { try { check(); done(); } catch (error) { log(error); throw error; } });',
             name: 'allows code in a catch block after a completion that ends the try block'
@@ -52,6 +68,29 @@ ruleTester.run('no-code-after-done', noCodeAfterDoneRule, {
     ],
 
     invalid: [
+        {
+            code:
+                'it("title", function (done) { let next = noop; if (first) { next = done; done(); } else { done(); } next(); });',
+            errors: [ { message, line: 1, column: 101, endLine: 1, endColumn: 107 } ],
+            name: 'reports a call that repeats done on only one of two completed paths'
+        },
+        {
+            code:
+                'it("title", function (done) { let next = noop; if (first) { done(); } else { next = done; } next(); });',
+            errors: [ { message, line: 1, column: 93, endLine: 1, endColumn: 99 } ],
+            name: 'reports a call that completes one path and follows done on another one'
+        },
+        {
+            code: 'it("title", function (done) { let next = noop; if (first) { next = done; } done(); next(); });',
+            errors: [ { message, line: 1, column: 84, endLine: 1, endColumn: 90 } ],
+            name: 'reports a call after done when the name refers to done on some paths'
+        },
+        {
+            code:
+                'it("title", function (done) { const callbacks = {}; if (first) { callbacks.next = done; } done(); callbacks.next(); });',
+            errors: [ { message, line: 1, column: 99, endLine: 1, endColumn: 115 } ],
+            name: 'reports a call after done when the property refers to done on some paths'
+        },
         {
             code: 'it("title", function (done) { try { done(); } catch { return; } finally { cleanup(); } });',
             errors: [ { message, line: 1, column: 75, endLine: 1, endColumn: 84 } ],

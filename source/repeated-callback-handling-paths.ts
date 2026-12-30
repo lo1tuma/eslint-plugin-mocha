@@ -4,7 +4,7 @@ import {
     type CallbackHandlingContext,
     type CallbackHandlingOperation,
     type CallbackPathState,
-    getCodeAfterCallbackHandlingNode
+    isRepeatedCallbackHandlingCall
 } from './callback-handling-state.ts';
 
 function getRepeatedCallbackHandlingNode(
@@ -12,31 +12,9 @@ function getRepeatedCallbackHandlingNode(
     pathState: Readonly<CallbackPathState>,
     operation: Readonly<CallbackHandlingOperation>
 ): Rule.Node | undefined {
-    const repeatedNodeByOperationType = {
-        callbackHandoff() {
-            return undefined;
-        },
-        bindingAssignment() {
-            return undefined;
-        },
-        containerPropertyAssignment() {
-            return undefined;
-        },
-        destructuringAssignment() {
-            return undefined;
-        },
-        call() {
-            if (!pathState.callbackHandled) {
-                return undefined;
-            }
-
-            return getCodeAfterCallbackHandlingNode(context.sourceCode, pathState, operation) === undefined
-                ? operation.node
-                : undefined;
-        }
-    } as const;
-
-    return repeatedNodeByOperationType[operation.type]();
+    return pathState.callbackHandled && isRepeatedCallbackHandlingCall(context.sourceCode, pathState, operation)
+        ? operation.node
+        : undefined;
 }
 
 export function collectRepeatedCallbackHandlingNodes(
