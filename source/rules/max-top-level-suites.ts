@@ -1,6 +1,7 @@
-import type { Rule, Scope } from 'eslint';
+import type { Rule } from 'eslint';
 import { getInterface } from '../settings.ts';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
+import { isTopLevelScope } from '../ast/scope.ts';
 import { getRuleOption, type InferSchemaOption } from '../rule-options.ts';
 import { getMochaStatement, suggestWrappingStatements } from './mocha-structure-suggestion.ts';
 
@@ -18,10 +19,6 @@ const optionSchema = {
 type Option = InferSchemaOption<typeof optionSchema>;
 type ResolvedOption = Option & { readonly limit: number; };
 const defaultOption: ResolvedOption = { limit: defaultSuiteLimit };
-
-function isTopLevelScope(scope: Readonly<Scope.Scope>): boolean {
-    return scope.type === 'module' || scope.upper === null;
-}
 
 export const maxTopLevelSuitesRule: Readonly<Rule.RuleModule> = {
     meta: {

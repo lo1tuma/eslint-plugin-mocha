@@ -52,6 +52,7 @@ export async function measureMedianDuration(task: Task, count: number): Promise<
 }
 
 const garbageCollectionPasses = 3;
+const thoroughGarbageCollection = { flavor: 'last-resort', type: 'major' } as const;
 const compiledCodeSpaces: ReadonlySet<string> = new Set([
     'code_space',
     'code_large_object_space',
@@ -76,7 +77,7 @@ async function measureRetainedMemory(readMemory: ReadMemory): Promise<number> {
 
     for (let pass = 0; pass < garbageCollectionPasses; pass += 1) {
         await waitForPendingCallbacks();
-        globalThis.gc();
+        globalThis.gc(thoroughGarbageCollection);
     }
 
     return readMemory();
