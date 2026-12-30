@@ -1,6 +1,7 @@
 import type { Rule, Scope, SourceCode } from 'eslint';
 import { type DynamicPath, extractMemberExpressionPath } from './member-expression.ts';
 import { getParentNode } from './node-types.ts';
+import { asRuleNode } from './rule-node.ts';
 
 export type Reference = {
     readonly node: Rule.Node;
@@ -47,7 +48,6 @@ export function initialReferenceToResolvedReference(
     reference: Scope.Reference,
     sourceCode: SourceCode
 ): Readonly<ResolvedReference> {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- due to the bad typing of eslint core, the type is missing the parent property but it has this property
-    const { node, path } = findParentNodeAndPathForIdentifier(sourceCode, reference.identifier as Rule.Node);
+    const { node, path } = findParentNodeAndPathForIdentifier(sourceCode, asRuleNode(reference.identifier));
     return { node, path, resolvedPath: path };
 }

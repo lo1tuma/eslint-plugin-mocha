@@ -6,6 +6,7 @@ import { getUniqueBaseNames } from '../mocha/path.ts';
 import { isRecord } from '../record.ts';
 import { type DynamicPath, isConstantPath } from './member-expression.ts';
 import { getParentNode } from './node-types.ts';
+import { asRuleNode } from './rule-node.ts';
 import { findParentNodeAndPathForIdentifier, type ResolvedReference } from './resolved-reference.ts';
 
 function isLiteralWithValue(node: Except<Rule.Node, 'parent'>, expectedValue: string | null): boolean {
@@ -63,8 +64,7 @@ function getAllNamedImportBindingVariables(
 }
 
 function isNonAssignmentReference(reference: Readonly<Scope.Reference>): boolean {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- bad eslint core typings
-    const node = reference.identifier as Rule.Node;
+    const node = asRuleNode(reference.identifier);
     const parent = getParentNode(node);
 
     return parent.type !== 'AssignmentExpression' ||
@@ -94,8 +94,7 @@ function resolveImportPathWithOriginalName(
     sourceCode: Readonly<SourceCode>,
     originalName: string
 ): Readonly<ResolvedReference> {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- bad eslint core typings
-    const { node, path } = findParentNodeAndPathForIdentifier(sourceCode, reference.identifier as Rule.Node);
+    const { node, path } = findParentNodeAndPathForIdentifier(sourceCode, asRuleNode(reference.identifier));
 
     return {
         node,
