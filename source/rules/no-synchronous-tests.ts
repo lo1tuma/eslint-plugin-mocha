@@ -1,7 +1,18 @@
-import type { Rule } from 'eslint';
+import type { Rule, SourceCode } from 'eslint';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
-import { type AnyFunction, type BlockStatement, isBlockStatement, isReturnStatement } from '../ast/node-types.ts';
+import {
+    type AnyFunction,
+    type BlockStatement,
+    isBlockStatement,
+    isReturnStatement,
+    type ReturnStatement
+} from '../ast/node-types.ts';
+import { isExplicitUndefined } from '../ast/return-statement.ts';
+import { asRuleNode } from '../ast/rule-node.ts';
+import { visitWithoutNestedFunctions } from '../ast/visit-child-nodes.ts';
+import { hasCallbackParameter } from '../mocha/callback-parameter.ts';
 import { getRuleOption, type InferSchemaOption } from '../rule-options.ts';
+import { isLiteralOrUndefinedReturn } from './mocha-return-rule.ts';
 
 const asyncMethods = [ 'async', 'callback', 'promise' ] as const;
 const optionSchema = {
@@ -24,29 +35,33 @@ type Option = InferSchemaOption<typeof optionSchema>;
 type AsyncMethod = typeof asyncMethods[number];
 type ResolvedOption = Option & { readonly allowedAsyncMethods: readonly AsyncMethod[]; };
 const defaultOption: ResolvedOption = { allowedAsyncMethods: Array.from(asyncMethods) };
-type AsyncCheck = (functionExpression: Readonly<AnyFunction>) => boolean;
-
-function hasAsyncCallback(functionExpression: Readonly<AnyFunction>): boolean {
-    return functionExpression.params.length === 1;
-}
+type AsyncCheck = (functionExpression: Readonly<AnyFunction>, sourceCode: Readonly<SourceCode>) => boolean;
 
 function isAsyncFunction(functionExpression: Readonly<AnyFunction>): boolean {
     return functionExpression.async === true;
 }
 
-function mayReturnPromise(statement: Readonly<BlockStatement['body'][number]>): boolean {
-    const returned = isReturnStatement(statement) ? statement.argument ?? null : null;
-    return returned !== null && returned.type !== 'Literal';
+function returnsPossiblePromise(body: Readonly<BlockStatement>, sourceCode: Readonly<SourceCode>): boolean {
+    const returns: ReturnStatement[] = [];
+    visitWithoutNestedFunctions(sourceCode, body, function (node) {
+        const statement = asRuleNode(node);
+        if (isReturnStatement(statement) && !isLiteralOrUndefinedReturn(statement)) {
+            returns.push(statement);
+        }
+    });
+    return returns.length > 0;
 }
 
-function doesReturnPromise(functionExpression: Readonly<AnyFunction>): boolean {
+function doesReturnPromise(functionExpression: Readonly<AnyFunction>, sourceCode: Readonly<SourceCode>): boolean {
     const { body } = functionExpression;
-    return isBlockStatement(body) ? body.body.some(mayReturnPromise) : body.type !== 'Literal';
+    return isBlockStatement(body)
+        ? returnsPossiblePromise(body, sourceCode)
+        : body.type !== 'Literal' && !isExplicitUndefined(asRuleNode(body));
 }
 
 const asyncChecksByMethod: Readonly<Record<AsyncMethod, AsyncCheck>> = {
     async: isAsyncFunction,
-    callback: hasAsyncCallback,
+    callback: hasCallbackParameter,
     promise: doesReturnPromise
 };
 
@@ -78,7 +93,7 @@ export const noSynchronousTestsRule: Readonly<Rule.RuleModule> = {
                 }
 
                 for (const checkAsync of asyncChecks) {
-                    if (checkAsync(visitorContext.node)) {
+                    if (checkAsync(visitorContext.node, context.sourceCode)) {
                         return;
                     }
                 }
