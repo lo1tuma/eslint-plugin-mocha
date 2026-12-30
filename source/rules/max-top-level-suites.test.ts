@@ -112,6 +112,30 @@ ruleTester.run('max-top-level-suites', maxTopLevelSuitesRule, {
 
     invalid: [
         {
+            code: 'if (enabled) { describe("first", function () {}); } { describe("second", function () {}); }',
+            errors: [ {
+                message: 'The number of top-level suites is more than 1.',
+                line: 1,
+                column: 55,
+                endLine: 1,
+                endColumn: 89,
+                suggestions: []
+            } ],
+            name: 'counts suites in top-level blocks'
+        },
+        {
+            code: 'describe("first", function () {}); describe.only("second", function () {});',
+            languageOptions: { sourceType: 'commonjs' },
+            errors: [ {
+                message: 'The number of top-level suites is more than 1.',
+                line: 1,
+                column: 36,
+                endLine: 1,
+                endColumn: 75
+            } ],
+            name: 'counts suites in a CommonJS file'
+        },
+        {
             code: 'describe("this is a test", function () { });' +
                 'describe("this is a different test", function () { });',
             errors: [
