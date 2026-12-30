@@ -1,16 +1,17 @@
 import { findVariable } from '@eslint-community/eslint-utils';
 import type { Rule, Scope, SourceCode } from 'eslint';
-import type { Comment as EstreeComment } from 'estree';
+import { hasAdjacentLeadingComment } from '../ast/leading-comment.ts';
 import { createMochaVisitors, type VisitorContext } from '../ast/mocha-visitors.ts';
-import { expectNodeLocation } from '../ast/node-location.ts';
 import {
     type AnyFunction,
     type CallExpression,
     expectCallExpression,
     expectMemberExpression,
     getParentNode,
-    isIdentifier
+    isIdentifier,
+    isStringExpression
 } from '../ast/node-types.ts';
+import { isExplicitUndefined } from '../ast/return-statement.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 import { isSkipMember, type SkipMember, visitThisSkipCalls } from '../mocha/skip-member.ts';
 import { getRuleOption, type InferSchemaOption } from '../rule-options.ts';
@@ -39,8 +40,10 @@ const defaultOption: ResolvedOption = {
 };
 
 function isCallbackMissing(node: Readonly<CallExpression>): boolean {
-    const [ firstArgument ] = node.arguments;
-    return firstArgument?.type === 'Literal' && node.arguments.length === 1;
+    const [ title, callback ] = node.arguments;
+    const hasTitle = title !== undefined && (title.type === 'Literal' || isStringExpression(title));
+
+    return hasTitle && (callback === undefined || isExplicitUndefined(callback));
 }
 
 function fixPendingTest(
@@ -53,28 +56,6 @@ function fixPendingTest(
     }
 
     return removeMochaModifier(sourceCode, fixer, expectMemberExpression(asRuleNode(node.callee)));
-}
-
-function isAdjacentToComment(comment: Readonly<EstreeComment>, node: Readonly<Rule.Node>): boolean {
-    return expectNodeLocation(node).start.line - expectNodeLocation(comment).end.line <= 1;
-}
-
-function isStandaloneLeadingComment(sourceCode: Readonly<SourceCode>, comment: Readonly<EstreeComment>): boolean {
-    const tokenBeforeComment = sourceCode.getTokenBefore(comment, { includeComments: true });
-
-    return tokenBeforeComment === null ||
-        expectNodeLocation(tokenBeforeComment).end.line < expectNodeLocation(comment).start.line;
-}
-
-function hasAdjacentLeadingComment(
-    sourceCode: Readonly<SourceCode>,
-    node: Readonly<Rule.Node>
-): boolean {
-    const lastComment = sourceCode.getCommentsBefore(node).at(-1);
-
-    return lastComment !== undefined &&
-        isAdjacentToComment(lastComment, node) &&
-        isStandaloneLeadingComment(sourceCode, lastComment);
 }
 
 function shouldAllowSkippedWithComment(

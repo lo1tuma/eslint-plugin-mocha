@@ -30,12 +30,14 @@ This rule supports the following options:
 
 ## Rule Details
 
-This rule looks for `it`, `test`, and `specify` function calls with only one argument, where the argument is a string literal.
+This rule looks for `it`, `test`, and `specify` function calls with a title but without a callback. The title must be recognizable as a string: a string literal, a template literal, or a concatenation with one of them. A callback of `undefined` counts as missing.
 
 The following patterns are considered warnings:
 
 ```js
 it('foo');
+it(`foo ${bar}`);
+it('foo', undefined);
 specify('foo');
 test('foo');
 
