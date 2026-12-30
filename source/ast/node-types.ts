@@ -127,6 +127,14 @@ export function isLiteral(node: Except<Rule.Node, 'parent'>): node is Literal {
     return node.type === 'Literal';
 }
 
+export function isStringExpression(node: Except<Rule.Node, 'parent'>): boolean {
+    if (node.type === 'BinaryExpression') {
+        return node.operator === '+' && (isStringExpression(node.left) || isStringExpression(node.right));
+    }
+
+    return node.type === 'TemplateLiteral' || isLiteral(node) && typeof node.value === 'string';
+}
+
 export type Program = NodeType<'Program'>;
 
 export function isProgram(node: Except<Rule.Node, 'parent'>): node is Program {

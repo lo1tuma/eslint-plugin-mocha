@@ -6,9 +6,41 @@ import { noPendingTestsRule } from './no-pending-tests.ts';
 const ruleTester = new RuleTester({ languageOptions: { sourceType: 'script' } });
 
 ruleTester.run('no-pending-tests', noPendingTestsRule, {
-    valid: [],
+    valid: [
+        'it(first + second)',
+        'it("a" - title)',
+        'it(1 + title)',
+        'it("should run", callback)',
+        'it("should run", ...callbacks)',
+        'it(title, undefined)'
+    ],
 
     invalid: [
+        {
+            code: 'it(`is pending`)',
+            errors: [ { message: 'Unexpected pending mocha test.', line: 1, column: 1, endLine: 1, endColumn: 17 } ],
+            name: 'reports a pending test with a template literal title'
+        },
+        {
+            code: 'it("is " + state)',
+            errors: [ { message: 'Unexpected pending mocha test.', line: 1, column: 1, endLine: 1, endColumn: 18 } ],
+            name: 'reports a pending test with a title that starts with a string'
+        },
+        {
+            code: 'it(count + 1 + " is pending")',
+            errors: [ { message: 'Unexpected pending mocha test.', line: 1, column: 1, endLine: 1, endColumn: 30 } ],
+            name: 'reports a pending test with a title that ends with a string'
+        },
+        {
+            code: 'it("is pending", undefined)',
+            errors: [ { message: 'Unexpected pending mocha test.', line: 1, column: 1, endLine: 1, endColumn: 28 } ],
+            name: 'reports a pending test with an undefined callback'
+        },
+        {
+            code: 'it(404)',
+            errors: [ { message: 'Unexpected pending mocha test.', line: 1, column: 1, endLine: 1, endColumn: 8 } ],
+            name: 'reports a pending test with a title that is not a string'
+        },
         {
             code: 'xit("works", function() {})',
             languageOptions: { globals: { it: 'readonly', xit: 'readonly' } },
