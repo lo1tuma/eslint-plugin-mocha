@@ -14,6 +14,11 @@ const typescriptLanguageOptions = { parser: { meta, parseForESLint } };
 
 ruleTester.run('no-async-and-done', noAsyncAndDoneRule, {
     valid: [
+        {
+            code: 'describe("title", async function(done) {});',
+            languageOptions: es6LanguageOptions,
+            name: 'ignores suites'
+        },
         'it("test", async (done = undefined) => {});',
         'it("test", async (...args) => {});',
         'it("title", function(done) {});',

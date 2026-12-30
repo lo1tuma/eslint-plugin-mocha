@@ -1,6 +1,6 @@
 import type { Rule, Scope, SourceCode } from 'eslint';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
-import { type AnyFunction, isFunction, isFunctionExpression } from '../ast/node-types.ts';
+import { type AnyFunction, isFunctionExpression } from '../ast/node-types.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 import { type TraversableNode, visitChildNodes, visitWithoutNestedFunctions } from '../ast/visit-child-nodes.ts';
 import { getIdentifierCallbackParameter, hasCallbackParameter } from '../mocha/callback-parameter.ts';
@@ -134,8 +134,8 @@ export const noAsyncAndDoneRule: Readonly<Rule.RuleModule> = {
     },
     create(context) {
         return createMochaVisitors(context, {
-            anyTestEntityCallback({ node }) {
-                if (isFunction(node) && node.async === true && hasCallbackParameter(node)) {
+            anyTestEntityCallback({ node, type }) {
+                if (type !== 'suite' && node.async === true && hasCallbackParameter(node)) {
                     context.report({
                         node,
                         messageId: 'unexpectedAsyncAndDone',
