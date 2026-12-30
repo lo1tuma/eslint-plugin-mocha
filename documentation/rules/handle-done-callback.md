@@ -86,6 +86,13 @@ it('foo', function (done) {
 });
 
 it('foo', function (done) {
+    request.onload = () => {
+        done();
+    };
+    request.send();
+});
+
+it('foo', function (done) {
     const finish = () => {
         cleanup();
         done();

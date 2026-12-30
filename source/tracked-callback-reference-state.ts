@@ -320,13 +320,21 @@ function findMethodOwner(
         : null;
 }
 
+export function findBoundFunction(sourceCode: Readonly<SourceCode>, node: Readonly<Rule.Node>): Rule.Node | null {
+    return node.type === 'CallExpression'
+        ? findMethodOwner(sourceCode, asRuleNode(node.callee), bindingMethodNames)
+        : null;
+}
+
+export function findInvokedFunction(sourceCode: Readonly<SourceCode>, callee: Readonly<Rule.Node>): Rule.Node | null {
+    return findMethodOwner(sourceCode, callee, callingMethodNames);
+}
+
 function getReferencedValue(sourceCode: Readonly<SourceCode>, node: Readonly<Rule.Node>): Readonly<Rule.Node> {
     if (node.type === 'SequenceExpression') {
         return getReferencedValue(sourceCode, asRuleNode(getLastOrThrow(node.expressions)));
     }
-    const boundFunction = node.type === 'CallExpression'
-        ? findMethodOwner(sourceCode, asRuleNode(node.callee), bindingMethodNames)
-        : null;
+    const boundFunction = findBoundFunction(sourceCode, node);
     return boundFunction === null ? node : getReferencedValue(sourceCode, boundFunction);
 }
 
@@ -348,7 +356,7 @@ export function isTrackedCallbackCallee(
     callee: Readonly<Rule.Node>,
     state: Readonly<TrackedReferenceState>
 ): boolean {
-    const calledFunction = findMethodOwner(sourceCode, callee, callingMethodNames);
+    const calledFunction = findInvokedFunction(sourceCode, callee);
     return isTrackedCallbackExpression(sourceCode, callee, state) ||
         calledFunction !== null && isTrackedCallbackExpression(sourceCode, calledFunction, state);
 }

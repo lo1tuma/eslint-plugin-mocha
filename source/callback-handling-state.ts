@@ -58,6 +58,10 @@ export type CallbackHandlingOperation =
         readonly node: Rule.Node;
         readonly type: 'callbackHandoff';
     } |
+    {
+        readonly node: Rule.Node;
+        readonly type: 'valueHandoff';
+    } |
     DestructuringAssignment & {
         readonly node: Rule.Node;
         readonly type: 'destructuringAssignment';
@@ -354,7 +358,7 @@ export function updatePathState(
     state: Readonly<CallbackPathState>,
     operation: Readonly<CallbackHandlingOperation>
 ): CallbackPathState {
-    if (operation.type === 'callbackHandoff') {
+    if (operation.type === 'callbackHandoff' || operation.type === 'valueHandoff') {
         return markCallbackHandled(state, state.sharedReferences);
     }
 
@@ -392,7 +396,7 @@ export function getCodeAfterCallbackHandlingNode(
     state: Readonly<CallbackPathState>,
     operation: Readonly<CallbackHandlingOperation>
 ): Rule.Node | undefined {
-    if (operation.type === 'callbackHandoff') {
+    if (operation.type === 'callbackHandoff' || operation.type === 'valueHandoff') {
         return undefined;
     }
 

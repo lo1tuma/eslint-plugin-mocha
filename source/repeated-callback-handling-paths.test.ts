@@ -239,10 +239,13 @@ function callOperation(
     };
 }
 
-function callbackHandoff(
+const handoffTypes = [ 'callbackHandoff', 'valueHandoff' ] as const;
+
+function createHandoff(
+    type: typeof handoffTypes[number],
     node: Readonly<Rule.Node>
-): Extract<CallbackHandlingOperation, { readonly type: 'callbackHandoff'; }> {
-    return { node, type: 'callbackHandoff' };
+): CallbackHandlingOperation {
+    return { node, type };
 }
 
 function analyzeOperations(
@@ -458,21 +461,23 @@ suite('repeated callback handling path helpers', function () {
             assert.deepStrictEqual(result, []);
         });
 
-        test('collectRepeatedCallbackHandlingNodes() ignores callback handoffs as repeats', function () {
-            const start = createStartSegment();
+        for (const type of handoffTypes) {
+            test(`collectRepeatedCallbackHandlingNodes() ignores a ${type} as repeat`, function () {
+                const start = createStartSegment();
 
-            const operationsBySegmentId: ReadonlyMap<string, CallbackHandlingOperation[]> = new Map([ [
-                'start',
-                [
-                    callOperation(identifier('done'), []),
-                    callbackHandoff(identifier('callbackArgument'))
-                ]
-            ] ]);
+                const operationsBySegmentId: ReadonlyMap<string, CallbackHandlingOperation[]> = new Map([ [
+                    'start',
+                    [
+                        callOperation(identifier('done'), []),
+                        createHandoff(type, identifier('callbackArgument'))
+                    ]
+                ] ]);
 
-            const result = analyzeOperations(operationsBySegmentId, createCodePath(start, [ start ]));
+                const result = analyzeOperations(operationsBySegmentId, createCodePath(start, [ start ]));
 
-            assert.deepStrictEqual(result, []);
-        });
+                assert.deepStrictEqual(result, []);
+            });
+        }
 
         test('collectRepeatedCallbackHandlingNodes() seeds segments without predecessors from the callback binding', function () {
             const segments = createSegmentGraph(
