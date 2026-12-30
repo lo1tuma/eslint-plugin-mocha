@@ -26,15 +26,25 @@ function getMemberName(member: Readonly<MemberExpression>): string | null {
     return !member.computed && isIdentifier(member.property) ? member.property.name : null;
 }
 
-function getContextConfigName(callee: Readonly<CallExpression['callee']>): MochaConfigCall | undefined {
-    if (!isMemberExpression(callee) || callee.object.type !== 'ThisExpression') {
-        return undefined;
-    }
-
+function getConfigName(callee: Readonly<MemberExpression>): MochaConfigCall | undefined {
     const memberName = getMemberName(callee);
     return configCallNames.find(function (configName) {
         return configName === memberName;
     });
+}
+
+function findChainStart(node: Readonly<TraversableNode>): Readonly<TraversableNode> {
+    if (!isCallExpression(node) || node.arguments.length === 0 || !isMemberExpression(node.callee)) {
+        return node;
+    }
+
+    return getConfigName(node.callee) === undefined ? node : findChainStart(node.callee.object);
+}
+
+function getContextConfigName(callee: Readonly<CallExpression['callee']>): MochaConfigCall | undefined {
+    return isMemberExpression(callee) && findChainStart(callee.object).type === 'ThisExpression'
+        ? getConfigName(callee)
+        : undefined;
 }
 
 export function isSuiteConfigCall(node: Readonly<TraversableNode>): boolean {

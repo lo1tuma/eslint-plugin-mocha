@@ -75,6 +75,11 @@ ruleTester.run('limit-retries', limitRetriesRule, {
 
     invalid: [
         {
+            code: 'it("works", function () { this.timeout(50).retries(60); });',
+            errors: [ { message: unexpectedRetries, line: 1, column: 27, endLine: 1, endColumn: 55 } ],
+            name: 'reports a call that is chained to another configuration call'
+        },
+        {
             code: 'it("works", function () {}).retries(2);',
             errors: [ { message: unexpectedRetries, line: 1, column: 1, endLine: 1, endColumn: 39 } ]
         },

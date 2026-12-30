@@ -12,7 +12,7 @@ Mocha lets suites, tests, and hooks override their timeout with `this.timeout(..
 
 This rule applies to:
 
-- `this.timeout(...)` inside suite, test, and hook callbacks
+- `this.timeout(...)` inside suite, test, and hook callbacks, also when chained as in `this.slow(...).timeout(...)`
 - `describe(...).timeout(...)`, `it(...).timeout(...)`, and hook variants
 - TDD interface equivalents such as `suite(...).timeout(...)` and `test(...).timeout(...)`
 - Equivalent configured custom names

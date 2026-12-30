@@ -12,7 +12,7 @@ Mocha lets suites, tests, and hooks configure retries with `this.retries(...)` o
 
 This rule applies to:
 
-- `this.retries(...)` inside suite, test, and hook callbacks
+- `this.retries(...)` inside suite, test, and hook callbacks, also when chained as in `this.timeout(...).retries(...)`
 - `describe(...).retries(...)`, `it(...).retries(...)`, and hook variants
 - TDD interface equivalents such as `suite(...).retries(...)` and `test(...).retries(...)`
 - Equivalent configured custom names

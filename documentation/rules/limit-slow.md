@@ -12,7 +12,7 @@ Mocha lets suites, tests, and hooks configure the slow threshold with `this.slow
 
 This rule applies to:
 
-- `this.slow(...)` inside suite, test, and hook callbacks
+- `this.slow(...)` inside suite, test, and hook callbacks, also when chained as in `this.timeout(...).slow(...)`
 - `describe(...).slow(...)`, `it(...).slow(...)`, and hook variants
 - TDD interface equivalents such as `suite(...).slow(...)` and `test(...).slow(...)`
 - Equivalent configured custom names
