@@ -78,6 +78,14 @@ it('foo', function (done) {
 });
 
 it('foo', function (done) {
+    const finish = () => {
+        cleanup();
+        done();
+    };
+    asyncFunction(finish);
+});
+
+it('foo', function (done) {
     loadData()
         .then(function () {
             done();
@@ -95,7 +103,7 @@ before(function (done) {
 });
 ```
 
-Declaring a nested function that calls `done` does not count unless the current path actually calls or hands off the callback.
+Declaring a nested function that calls `done` does not count unless the current path calls that function or hands it off.
 
 When linting TypeScript, a typed `this` parameter is not treated as a `done` callback:
 

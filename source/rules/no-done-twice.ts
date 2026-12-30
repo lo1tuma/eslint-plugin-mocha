@@ -1,10 +1,7 @@
 import type { Rule } from 'eslint';
 import { collectRepeatedCallbackHandlingNodes } from '../repeated-callback-handling-paths.ts';
-import {
-    createTrackedCallbackVisitors,
-    type DirectTrackedCallbackFunction,
-    isDirectTrackedCallbackFunction
-} from './callback-tracking.ts';
+import { createTrackedCallbackVisitors } from './callback-tracking.ts';
+import { type DirectTrackedCallbackFunction, isDirectTrackedCallbackFunction } from './tracked-callback-function.ts';
 
 function reportDoneTwice(
     context: Readonly<Rule.RuleContext>,

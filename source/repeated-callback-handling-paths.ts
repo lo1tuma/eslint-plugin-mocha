@@ -22,6 +22,9 @@ function getRepeatedCallbackHandlingNode(
         containerPropertyAssignment() {
             return undefined;
         },
+        destructuringAssignment() {
+            return undefined;
+        },
         call() {
             if (!pathState.callbackHandled) {
                 return undefined;
