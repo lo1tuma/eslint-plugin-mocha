@@ -39,25 +39,23 @@ function findContainedValues(sourceCode: Readonly<SourceCode>, node: Rule.Node):
     return node.type === 'ObjectExpression' ? getPropertyValues(node) : [ findBoundFunction(sourceCode, node) ];
 }
 
-function collectValues(
+function addContainedValues(
     sourceCode: Readonly<SourceCode>,
-    values: readonly Rule.Node[],
-    knownValues: readonly Rule.Node[]
+    values: readonly Rule.Node[]
 ): readonly Rule.Node[] {
-    if (values.length === 0) {
-        return knownValues;
-    }
-    const nextKnownValues = [ ...knownValues, ...values ];
-    const containedValues = values.flatMap(function (value) {
-        return findContainedValues(sourceCode, value).flatMap(function selectUnknownValue(contained) {
-            return contained === null || nextKnownValues.includes(contained) ? [] : [ contained ];
+    const containedValues = values
+        .flatMap(function (value) {
+            return findContainedValues(sourceCode, value);
+        })
+        .filter(function isKnownValue(value) {
+            return value !== null;
         });
-    });
-    return collectValues(sourceCode, containedValues, nextKnownValues);
+    const knownValues = Array.from(new Set([ ...values, ...containedValues ]));
+    return knownValues.length === values.length ? values : addContainedValues(sourceCode, knownValues);
 }
 
 export function findHandedOffValues(sourceCode: Readonly<SourceCode>, value: Rule.Node): readonly Rule.Node[] {
-    return collectValues(sourceCode, [ value ], []);
+    return addContainedValues(sourceCode, [ value ]);
 }
 
 export function findCalledOrPassedValues(
@@ -66,7 +64,7 @@ export function findCalledOrPassedValues(
 ): readonly Rule.Node[] {
     const callee = asRuleNode(node.callee);
     const calledFunction = findInvokedFunction(sourceCode, callee) ?? callee;
-    return collectValues(sourceCode, [ calledFunction, ...node.arguments.map(asRuleNode) ], []);
+    return addContainedValues(sourceCode, [ calledFunction, ...node.arguments.map(asRuleNode) ]);
 }
 
 export function getConstructorArguments(node: NewExpression): readonly Rule.Node[] {
@@ -94,12 +92,11 @@ function findOutermostCondition(node: Rule.Node): Rule.Node {
 }
 
 export function isHandedOffInPlace(sourceCode: Readonly<SourceCode>, node: Rule.Node): boolean {
-    const value = findOutermostCondition(node);
-    const { parent } = value;
+    const { parent } = findOutermostCondition(node);
     if (parent?.type === 'AssignmentExpression') {
         return assignsToOtherObject(sourceCode, parent);
     }
-    return value !== node && callTypes.has(parent?.type);
+    return callTypes.has(parent?.type);
 }
 
 export function createValueHandoffVisitors(

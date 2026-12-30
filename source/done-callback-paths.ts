@@ -87,11 +87,11 @@ function handsOffCallback(
     operation: Readonly<Extract<Operation, { readonly type: 'call' | 'callbackHandoff' | 'valueHandoff'; }>>,
     state: Readonly<PendingPathState>
 ): boolean {
-    if (operation.type === 'call') {
-        return callFinishesPendingPaths(sourceCode, operation.node, state);
+    if (operation.type === 'valueHandoff') {
+        return isHandledHandoffExpression(sourceCode, operation.node, state);
     }
 
-    return operation.type === 'callbackHandoff' || isHandledHandoffExpression(sourceCode, operation.node, state);
+    return operation.type === 'callbackHandoff' || callFinishesPendingPaths(sourceCode, operation.node, state);
 }
 
 function applyOperation(

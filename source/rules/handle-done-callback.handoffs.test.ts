@@ -56,6 +56,10 @@ ruleTester.run('handle-done-callback', handleDoneCallbackRule, {
             name: 'allows passing a completing value in every branch of a condition'
         },
         {
+            code: createTest('new Task(first ? done : () => { done(); });'),
+            name: 'allows passing a completing value to a constructor in every branch of a condition'
+        },
+        {
             code: createTest('request.onload = first ? done : () => { done(); };'),
             name: 'allows assigning a completing value in every branch of a condition'
         },
