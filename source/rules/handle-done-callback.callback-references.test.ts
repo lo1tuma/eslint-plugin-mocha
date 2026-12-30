@@ -17,6 +17,10 @@ ruleTester.run('handle-done-callback', handleDoneCallbackRule, {
             name: 'allows completing through an array with a hole'
         },
         {
+            code: 'it("title", function (done) { let result; done(result); });',
+            name: 'allows completing with a variable that has no value'
+        },
+        {
             code: 'it("title", function (done) { for (const [ name ] of entries) { log(name); } done(); });',
             name: 'allows completing after destructuring the entries of a loop'
         },
@@ -24,6 +28,32 @@ ruleTester.run('handle-done-callback', handleDoneCallbackRule, {
             code:
                 'it("title", function (done) { const { nested: { value }, ...rest } = input; log(value, rest); done(); });',
             name: 'allows completing after nested and rest destructuring'
+        },
+        {
+            code: 'it("title", function (done) { function poll() { if (ready) { done(); } else { ' +
+                'setTimeout(poll, 10); } } poll(); });',
+            name: 'allows a function that repeats itself until it completes'
+        },
+        {
+            code: 'it("title", function (done) { const finish = () => { done(); }; run(finish); });',
+            name: 'allows handing off a named function that completes'
+        },
+        {
+            code: 'it("title", function (done) { run(finish); function finish() { done(); } });',
+            name: 'allows handing off a function that is declared later'
+        },
+        {
+            code: 'it("title", function (done) { const finish = () => { done(); }; run({ callback: finish }); });',
+            name: 'allows handing off a named function in an object'
+        },
+        {
+            code: 'it("title", function (done) { const finish = () => { done(); }; finish(); });',
+            name: 'allows calling a local function that completes'
+        },
+        {
+            code: 'it("title", function (done) { const first = () => { second(); }; const second = () => { ' +
+                'done(); }; run(first); });',
+            name: 'allows a local function that completes through another one'
         },
         {
             code: 'it("title", function (done) { const next = done; run(function () { next(); }); });',
@@ -74,6 +104,42 @@ ruleTester.run('handle-done-callback', handleDoneCallbackRule, {
     ],
 
     invalid: [
+        {
+            code: 'it("title", function (done) { function finish() { done(); } function finish() { } run(finish); });',
+            errors: [ { message, line: 1, column: 23, endLine: 1, endColumn: 27 } ],
+            name: 'reports a named function that is declared again'
+        },
+        {
+            code: 'it("title", function (done) { const { name } = () => { done(); }; run(name); });',
+            errors: [ { message, line: 1, column: 23, endLine: 1, endColumn: 27 } ],
+            name: 'reports handing off a property of a function that completes'
+        },
+        {
+            code: 'it("title", function (done) { const finish = () => { if (ready) { done(); } }; run(finish); ' +
+                'run(finish); });',
+            errors: [ { message, line: 1, column: 23, endLine: 1, endColumn: 27 } ],
+            name: 'reports handing off a function twice that does not always complete'
+        },
+        {
+            code: 'it("title", function (done) { const finish = () => { if (ready) { done(); } }; run(finish); });',
+            errors: [ { message, line: 1, column: 23, endLine: 1, endColumn: 27 } ],
+            name: 'reports a named function that does not always complete'
+        },
+        {
+            code: 'it("title", function (done) { const finish = () => { done(); }; });',
+            errors: [ { message, line: 1, column: 23, endLine: 1, endColumn: 27 } ],
+            name: 'reports a named function that is never used'
+        },
+        {
+            code: 'it("title", function (done) { let finish = () => { done(); }; finish = noop; run(finish); });',
+            errors: [ { message, line: 1, column: 23, endLine: 1, endColumn: 27 } ],
+            name: 'reports a named function that was replaced'
+        },
+        {
+            code: 'it("title", function (done) { const finish = done; const next = () => { finish; }; run(next); });',
+            errors: [ { message, line: 1, column: 23, endLine: 1, endColumn: 27 } ],
+            name: 'reports a named function that does not call its alias'
+        },
         {
             code: 'it("title", function (done) { let next = done; next = noop; run(function () { next(); }); });',
             errors: [ { message, line: 1, column: 23, endLine: 1, endColumn: 27 } ],

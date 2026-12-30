@@ -1,10 +1,9 @@
 import type { Rule } from 'eslint';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
-import { asRuleNode } from '../ast/rule-node.ts';
 import type { CallbackHandlingOperation } from '../callback-handling-state.ts';
-import { hasUnhandledReturnPath } from '../done-callback-paths.ts';
 import { reduceWithArgs } from '../list.ts';
 import { createCallbackAssignmentVisitors } from './callback-assignments.ts';
+import { createCallbackHandoffs } from './callback-handoffs.ts';
 import {
     createTrackedCallbackFunction,
     isDirectTrackedCallbackFunction,
@@ -48,21 +47,12 @@ function recordThrowPoint(trackedFunction: Readonly<TrackedCallbackFunction> | u
     });
 }
 
-function isHandledCallbackObjectArgument(
-    node: Readonly<Rule.Node>,
-    handledCallbackNodes: Readonly<WeakSet<Rule.Node>>
-): boolean {
-    return node.type === 'ObjectExpression' && node.properties.some(function (property) {
-        return property.type === 'Property' && handledCallbackNodes.has(asRuleNode(property.value));
-    });
-}
-
 export function createTrackedCallbackVisitors(
     context: Readonly<Rule.RuleContext>,
     callbackTrackingOptions: Readonly<CallbackTrackingOptions>
 ): Readonly<Rule.RuleListener> {
     const trackedCallbackNodes = new WeakSet<Rule.Node>();
-    const handledCallbackNodes = new WeakSet<Rule.Node>();
+    const callbackHandoffs = createCallbackHandoffs(context.sourceCode);
     const trackedFunctions = new Map<Rule.CodePath | null, TrackedCallbackFunction | undefined>();
     let currentCodePath: Rule.CodePath | null = null;
 
@@ -92,35 +82,6 @@ export function createTrackedCallbackVisitors(
 
     function trackMochaCallback(node: Readonly<Rule.Node>): void {
         trackedCallbackNodes.add(node);
-    }
-
-    function trackHandledCallbackNode(trackedFunction: Readonly<TrackedCallbackFunction>): void {
-        if (
-            callbackTrackingOptions.trackHandledCallbackArguments &&
-            !isDirectTrackedCallbackFunction(trackedFunction) &&
-            !hasUnhandledReturnPath({
-                callbackBinding: trackedFunction.callbackBinding,
-                codePath: trackedFunction.codePath,
-                operationsBySegmentId: trackedFunction.operationsBySegmentId,
-                sourceCode: context.sourceCode
-            })
-        ) {
-            handledCallbackNodes.add(trackedFunction.functionNode);
-        }
-    }
-
-    function hasHandledCallbackArgument(
-        node: Readonly<Parameters<Exclude<Rule.RuleListener['CallExpression'], undefined>>[0]>
-    ): boolean {
-        return node.arguments.some(function (argument) {
-            const candidate = argument.type === 'SpreadElement' ? argument.argument : argument;
-
-            if (handledCallbackNodes.has(asRuleNode(candidate))) {
-                return true;
-            }
-
-            return isHandledCallbackObjectArgument(asRuleNode(candidate), handledCallbackNodes);
-        });
     }
 
     return createMochaVisitors(context, {
@@ -161,8 +122,15 @@ export function createTrackedCallbackVisitors(
                         trackedFunction.operationsBySegmentId
                     )
                 };
-                trackHandledCallbackNode(completedFunction);
-                callbackTrackingOptions.onTrackedFunctionEnd(completedFunction);
+                callbackHandoffs.recordFunction(completedFunction);
+                callbackTrackingOptions.onTrackedFunctionEnd(
+                    isDirectTrackedCallbackFunction(completedFunction) ?
+                        {
+                            ...completedFunction,
+                            operationsBySegmentId: callbackHandoffs.findCompletedOperations(completedFunction)
+                        } :
+                        completedFunction
+                );
             }
         },
 
@@ -210,7 +178,8 @@ export function createTrackedCallbackVisitors(
         'CallExpression:exit'(node) {
             recordThrowPoint(trackedFunctions.get(currentCodePath), node);
 
-            if (hasHandledCallbackArgument(node)) {
+            if (callbackTrackingOptions.trackHandledCallbackArguments) {
+                callbackHandoffs.recordCall(node);
                 recordOperation({ node, type: 'callbackHandoff' });
             }
 
