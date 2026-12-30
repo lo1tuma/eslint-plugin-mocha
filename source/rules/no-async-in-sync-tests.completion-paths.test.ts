@@ -27,6 +27,17 @@ ruleTester.run('no-async-in-sync-tests', noAsyncInSyncTestsRule, {
 
     invalid: [
         {
+            code: 'it("", () => (setTimeout(work), log()));',
+            errors: [ {
+                messageId: 'unexpectedScheduledAsyncOperation',
+                line: 1,
+                column: 15,
+                endLine: 1,
+                endColumn: 31
+            } ],
+            name: 'reports discarded work when an arrow function returns no promise'
+        },
+        {
             code: 'it("", () => { while (flag) { setTimeout(work); } });',
             errors: [ {
                 messageId: 'unexpectedScheduledAsyncOperation',
