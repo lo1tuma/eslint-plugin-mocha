@@ -22,6 +22,7 @@
         "@enormora/eslint-config-node": "0.0.57",
         "@enormora/eslint-config-typescript": "0.0.96",
         "@enormora/tsconfig-node": "0.0.3",
+        "@ls-lint/ls-lint": "2.3.2",
         "@packtory/cli": "0.0.132",
         "@stryker-mutator/core": "10.2.0",
         "@stryker-mutator/mocha-runner": "10.2.0",

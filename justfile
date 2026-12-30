@@ -8,6 +8,9 @@ eslint *options:
 
 eslint-fix: (eslint '--fix')
 
+lint-filename:
+    ls-lint
+
 lint-dependencies:
     depcruise --config dependency-cruiser.config.js './source/**/*.ts' './benchmarks/**/*.ts' './*.js' './*.cjs'
 
@@ -20,7 +23,7 @@ lint-duplication *options:
 
 lint-eslint-docs: (update-eslint-docs '--check')
 
-lint: lint-eslint-docs eslint lint-dependencies lint-unused-code lint-duplication
+lint: lint-eslint-docs eslint lint-filename lint-dependencies lint-unused-code lint-duplication
 
 lint-fix: eslint-fix
 
