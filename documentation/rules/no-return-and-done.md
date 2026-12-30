@@ -12,7 +12,7 @@ Mocha's tests or hooks (like `before`) may be asynchronous by either returning a
 
 ## Rule Details
 
-This rule looks for every test and hook (`before`, `after`, `beforeEach` and `afterEach`) and reports when the function takes a parameter and returns a value. Returning a non-Promise value is fine from Mocha's perspective, though it is ignored, but helps the linter catch more error cases.
+This rule looks for every test and hook (`before`, `after`, `beforeEach` and `afterEach`) and reports when the function takes a parameter and returns a value on any path. `return this.skip()` is allowed, because `skip()` throws and never returns a value. Returning a non-Promise value is fine from Mocha's perspective, though it is ignored, but helps the linter catch more error cases.
 
 The following patterns are considered warnings:
 

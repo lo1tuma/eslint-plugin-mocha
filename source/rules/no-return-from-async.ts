@@ -1,10 +1,10 @@
 import type { Rule } from 'eslint';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
 import type { AnyFunction, ReturnStatement } from '../ast/node-types.ts';
-import { expectReturnedExpression, findReturnStatement } from '../ast/return-statement.ts';
+import { expectReturnedExpression } from '../ast/return-statement.ts';
 import type { TraversableNode } from '../ast/visit-child-nodes.ts';
 import { prepareReturnEdit } from './mocha-return-suggestion.ts';
-import { isLiteralOrUndefinedReturn } from './mocha-return-rule.ts';
+import { findReturnsWithResult, isReturnOfSkip } from './mocha-returned-results.ts';
 
 function isAwaitableExpression(expression: Readonly<TraversableNode>): boolean {
     return expression.type === 'CallExpression' || expression.type === 'AwaitExpression';
@@ -41,14 +41,15 @@ function checkNodeForReturnFromAsync(context: Readonly<Rule.RuleContext>, node: 
         });
         return;
     }
-    const returnStatement = findReturnStatement(node.body.body);
 
-    if (returnStatement !== undefined && !isLiteralOrUndefinedReturn(returnStatement)) {
-        context.report({
-            node: returnStatement,
-            messageId: 'unexpectedReturnWithAsync',
-            suggest: suggestAwaitingResult(context, node, returnStatement)
-        });
+    for (const returnStatement of findReturnsWithResult(context.sourceCode, node.body)) {
+        if (!isReturnOfSkip(returnStatement)) {
+            context.report({
+                node: returnStatement,
+                messageId: 'unexpectedReturnWithAsync',
+                suggest: suggestAwaitingResult(context, node, returnStatement)
+            });
+        }
     }
 }
 
