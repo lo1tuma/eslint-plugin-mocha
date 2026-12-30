@@ -342,11 +342,11 @@ function applyReferenceAssignment(
         return updateBindingReferenceState(sourceCode, state, operation);
     }
 
-    if (operation.type === 'destructuringAssignment') {
-        return applyDestructuredValue(sourceCode, state, operation);
+    if (operation.type === 'containerPropertyAssignment') {
+        return updateContainerPropertyReferenceState(sourceCode, state, operation);
     }
 
-    return updateContainerPropertyReferenceState(sourceCode, state, operation);
+    return applyDestructuredValue(sourceCode, state, operation);
 }
 
 export function updatePathState(
