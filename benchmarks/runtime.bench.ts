@@ -6,7 +6,12 @@ import { clearCaches, meta, parseForESLint } from '@typescript-eslint/parser';
 import { Linter } from 'eslint';
 import { suite, test } from 'mocha';
 import mochaPlugin from '../source/plugin.ts';
-import { cpuSpeed, measureMedianDuration, measureMedianMemoryGrowth } from './measure.ts';
+import {
+    cpuSpeed,
+    getHeapMemoryWithoutCompiledCode,
+    measureMedianDuration,
+    measureMedianMemoryGrowth
+} from './measure.ts';
 import { mochaWorkload } from './mocha-workload.ts';
 
 type BenchmarkFile = {
@@ -169,9 +174,13 @@ function registerPerformanceTests(projectService: boolean, workload: Readonly<Be
         await withBenchmarkProject(fileCount, async function (project) {
             const budget = 187_500;
             lintProject(project, projectService);
-            const growth = await measureMedianMemoryGrowth(function () {
-                lintProject(project, projectService);
-            }, iterations);
+            const growth = await measureMedianMemoryGrowth(
+                function () {
+                    lintProject(project, projectService);
+                },
+                iterations,
+                getHeapMemoryWithoutCompiledCode
+            );
 
             assert.ok(growth < budget, `Expected median retained memory growth ${growth} bytes below ${budget} bytes`);
         });

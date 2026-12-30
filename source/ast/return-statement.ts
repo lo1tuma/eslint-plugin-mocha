@@ -2,7 +2,7 @@ import type { Rule } from 'eslint';
 import type { Except } from 'type-fest';
 import { type BlockStatement, isIdentifier, isReturnStatement, type ReturnStatement } from './node-types.ts';
 
-function isExplicitUndefined(
+export function isExplicitUndefined(
     node: Readonly<Except<Rule.Node, 'parent'>> | undefined
 ): boolean {
     return node !== undefined && isIdentifier(node) && node.name === 'undefined';
