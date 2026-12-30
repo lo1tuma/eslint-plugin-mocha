@@ -30,6 +30,10 @@ type Operation =
         readonly type: 'callbackHandoff';
     } |
     {
+        readonly node: Readonly<Rule.Node>;
+        readonly type: 'valueHandoff';
+    } |
+    {
         readonly propertyName: string | undefined;
         readonly source: Readonly<Rule.Node> | null;
         readonly target: TrackedBinding;
@@ -78,15 +82,23 @@ function callFinishesPendingPaths(
     });
 }
 
+function handsOffCallback(
+    sourceCode: Readonly<SourceCode>,
+    operation: Readonly<Extract<Operation, { readonly type: 'call' | 'callbackHandoff' | 'valueHandoff'; }>>,
+    state: Readonly<PendingPathState>
+): boolean {
+    if (operation.type === 'call') {
+        return callFinishesPendingPaths(sourceCode, operation.node, state);
+    }
+
+    return operation.type === 'callbackHandoff' || isHandledHandoffExpression(sourceCode, operation.node, state);
+}
+
 function applyOperation(
     sourceCode: Readonly<SourceCode>,
     state: Readonly<PendingPathState>,
     operation: Operation
 ): PendingPathState {
-    if (operation.type === 'callbackHandoff') {
-        return createHandledPendingPathState();
-    }
-
     if (operation.type === 'bindingAssignment') {
         return applyBindingSourceValue(sourceCode, state, operation.source, operation.target);
     }
@@ -95,13 +107,13 @@ function applyOperation(
         return { ...state, ...applyDestructuredValue(sourceCode, state, operation) };
     }
 
-    if (operation.type === 'call') {
-        return callFinishesPendingPaths(sourceCode, operation.node, state)
-            ? createHandledPendingPathState()
-            : clonePendingPathState(state);
+    if (operation.type === 'containerPropertyAssignment') {
+        return applyTrackedContainerPropertyAssignment(sourceCode, state, operation);
     }
 
-    return applyTrackedContainerPropertyAssignment(sourceCode, state, operation);
+    return handsOffCallback(sourceCode, operation, state)
+        ? createHandledPendingPathState()
+        : clonePendingPathState(state);
 }
 
 function runOperations(

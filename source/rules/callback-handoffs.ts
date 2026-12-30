@@ -1,7 +1,4 @@
-import { findVariable } from '@eslint-community/eslint-utils';
 import type { Rule, SourceCode } from 'eslint';
-import { findConstantValue } from '../ast/constant-value.ts';
-import { asRuleNode } from '../ast/rule-node.ts';
 import type { CallbackHandlingContext, CallbackHandlingOperation } from '../callback-handling-state.ts';
 import {
     type CallbackFunction,
@@ -9,58 +6,43 @@ import {
     selectCompletedOperations
 } from '../completing-functions.ts';
 import type { TrackedBinding } from '../tracked-callback-reference-state.ts';
+import { findCalledOrPassedValues, findHandedOffValues } from './handed-off-values.ts';
 
 type CallExpression = Readonly<Parameters<Exclude<Rule.RuleListener['CallExpression'], undefined>>[0]>;
 type CallbackPaths = Pick<CallbackHandlingContext, 'callbackBinding' | 'codePath' | 'operationsBySegmentId'>;
 type NestedFunction = CallbackPaths & { readonly functionNode: Rule.Node; };
 
 export type CallbackHandoffs = {
-    readonly recordCall: (node: CallExpression) => void;
+    readonly handOffCall: (node: CallExpression) => CallbackHandlingOperation;
+    readonly handOffValue: (value: Rule.Node) => CallbackHandlingOperation;
     readonly recordFunction: (nestedFunction: Readonly<NestedFunction>) => void;
     readonly findCompletedOperations: (paths: Readonly<CallbackPaths>) => CallbackPaths['operationsBySegmentId'];
 };
 
-function resolveConstantValue(sourceCode: Readonly<SourceCode>, node: Rule.Node): Rule.Node {
-    const variable = node.type === 'Identifier' ? findVariable(sourceCode.getScope(node), node.name) : null;
-    return variable === null ? node : findConstantValue(variable) ?? node;
-}
-
-function getPossibleCallbacks(argument: Rule.Node): readonly Rule.Node[] {
-    if (argument.type === 'SpreadElement') {
-        return getPossibleCallbacks(asRuleNode(argument.argument));
-    }
-    if (argument.type !== 'ObjectExpression') {
-        return [ argument ];
-    }
-    return argument.properties.map(function (property) {
-        return asRuleNode(property.type === 'Property' ? property.value : property.argument);
-    });
-}
-
-function findCalledOrPassedValues(sourceCode: Readonly<SourceCode>, node: CallExpression): readonly Rule.Node[] {
-    return [ node.callee, ...node.arguments ]
-        .map(asRuleNode)
-        .flatMap(getPossibleCallbacks)
-        .map(function (candidate) {
-            return resolveConstantValue(sourceCode, candidate);
-        });
-}
-
 export function createCallbackHandoffs(sourceCode: Readonly<SourceCode>): CallbackHandoffs {
-    const valuesByCall = new WeakMap<Rule.Node, readonly Rule.Node[]>();
+    const valuesByOperation = new WeakMap<Readonly<CallbackHandlingOperation>, readonly Rule.Node[]>();
     const functionsByBinding = new Map<TrackedBinding, readonly CallbackFunction[]>();
 
     function getFunctions(callbackBinding: TrackedBinding): readonly CallbackFunction[] {
         return functionsByBinding.get(callbackBinding) ?? [];
     }
 
-    function findHandedOffValues(operation: Readonly<CallbackHandlingOperation>): readonly Rule.Node[] | undefined {
-        return operation.type === 'callbackHandoff' ? valuesByCall.get(operation.node) : undefined;
+    function getHandedOffValues(operation: Readonly<CallbackHandlingOperation>): readonly Rule.Node[] | undefined {
+        return valuesByOperation.get(operation);
+    }
+
+    function createHandoff(node: Rule.Node, values: readonly Rule.Node[]): CallbackHandlingOperation {
+        const operation = { node, type: 'callbackHandoff' } as const;
+        valuesByOperation.set(operation, values);
+        return operation;
     }
 
     return {
-        recordCall(node) {
-            valuesByCall.set(node, findCalledOrPassedValues(sourceCode, node));
+        handOffCall(node) {
+            return createHandoff(node, findCalledOrPassedValues(sourceCode, node));
+        },
+        handOffValue(value) {
+            return createHandoff(value, findHandedOffValues(sourceCode, value));
         },
         recordFunction({ functionNode, callbackBinding, codePath, operationsBySegmentId }) {
             functionsByBinding.set(callbackBinding, [
@@ -71,8 +53,8 @@ export function createCallbackHandoffs(sourceCode: Readonly<SourceCode>): Callba
         findCompletedOperations({ callbackBinding, operationsBySegmentId }) {
             return selectCompletedOperations(
                 operationsBySegmentId,
-                findCompletingFunctions(getFunctions(callbackBinding), findHandedOffValues),
-                findHandedOffValues
+                findCompletingFunctions(getFunctions(callbackBinding), getHandedOffValues),
+                getHandedOffValues
             );
         }
     };

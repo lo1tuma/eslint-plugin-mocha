@@ -6,6 +6,7 @@ import { reduceWithArgs } from '../list.ts';
 import { isThisSkipCall } from '../mocha/skip-member.ts';
 import { createCallbackAssignmentVisitors } from './callback-assignments.ts';
 import { createCallbackHandoffs } from './callback-handoffs.ts';
+import { createValueHandoffVisitors, getConstructorArguments, isHandedOffInPlace } from './handed-off-values.ts';
 import {
     createTrackedCallbackFunction,
     isDirectTrackedCallbackFunction,
@@ -82,6 +83,13 @@ export function createTrackedCallbackVisitors(
         });
     }
 
+    function recordValueHandoff(value: Rule.Node): void {
+        if (callbackTrackingOptions.trackHandledCallbackArguments) {
+            recordOperation(callbackHandoffs.handOffValue(value));
+            recordOperation({ node: value, type: 'valueHandoff' });
+        }
+    }
+
     function trackMochaCallback(node: Readonly<Rule.Node>): void {
         trackedCallbackNodes.add(node);
     }
@@ -116,7 +124,7 @@ export function createTrackedCallbackVisitors(
             currentCodePath = codePath;
         },
 
-        onCodePathEnd(codePath) {
+        onCodePathEnd(codePath, node) {
             const trackedFunction = trackedFunctions.get(codePath);
             currentCodePath = codePath.upper;
 
@@ -137,6 +145,10 @@ export function createTrackedCallbackVisitors(
                         } :
                         completedFunction
                 );
+            }
+
+            if (isHandedOffInPlace(context.sourceCode, node)) {
+                recordValueHandoff(node);
             }
         },
 
@@ -175,6 +187,7 @@ export function createTrackedCallbackVisitors(
 
         'NewExpression:exit'(node) {
             recordThrowPoint(trackedFunctions.get(currentCodePath), node);
+            getConstructorArguments(node).forEach(recordValueHandoff);
         },
 
         'ImportExpression:exit'(node) {
@@ -185,15 +198,17 @@ export function createTrackedCallbackVisitors(
             recordThrowPoint(trackedFunctions.get(currentCodePath), node);
 
             if (callbackTrackingOptions.trackHandledCallbackArguments) {
-                if (!skipsMochaCallback(node)) {
-                    callbackHandoffs.recordCall(node);
-                }
-                recordOperation({ node, type: 'callbackHandoff' });
+                recordOperation(
+                    skipsMochaCallback(node)
+                        ? { node, type: 'callbackHandoff' }
+                        : callbackHandoffs.handOffCall(node)
+                );
             }
 
             recordOperation({ node, type: 'call' });
         },
 
-        ...createCallbackAssignmentVisitors(context.sourceCode, recordOperation)
+        ...createCallbackAssignmentVisitors(context.sourceCode, recordOperation),
+        ...createValueHandoffVisitors(context.sourceCode, recordValueHandoff)
     });
 }
