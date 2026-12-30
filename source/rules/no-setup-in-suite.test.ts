@@ -28,6 +28,7 @@ ruleTester.run('no-setup-in-suite', noSetupInSuiteRule, {
         'describe.only("", function () { it(); })',
         'describe["only"]("", function () { it(); })',
         'describe("", function () { this.slow(1); it(); })',
+        'describe("", function () { this.timeout(1).slow(1).retries(1); it(); })',
         'describe("", function () { this.timeout(1); it(); })',
         'describe("", function () { this.retries(1); it(); })',
         'describe("", function () { this["retries"](1); it(); })',
@@ -138,6 +139,26 @@ ruleTester.run('no-setup-in-suite', noSetupInSuiteRule, {
     ],
 
     invalid: [
+        {
+            code: 'describe("", function () { this.timeout(1).custom(1); it(); })',
+            errors: [
+                {
+                    message: 'Unexpected function call in suite block.',
+                    line: 1,
+                    column: 28,
+                    endLine: 1,
+                    endColumn: 50
+                },
+                {
+                    message: memberExpressionError,
+                    line: 1,
+                    column: 28,
+                    endLine: 1,
+                    endColumn: 50
+                }
+            ],
+            name: 'reports an unknown call that is chained to a configuration call'
+        },
         {
             code: 'describe(makeTitle(), () => { describe(makeNestedTitle(), () => { setup(); }); });',
             errors: [

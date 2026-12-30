@@ -90,6 +90,11 @@ ruleTester.run('limit-slow', limitSlowRule, {
 
     invalid: [
         {
+            code: 'it("works", function () { this.timeout(50).slow(60); });',
+            errors: [ { message: unexpectedSlow, line: 1, column: 27, endLine: 1, endColumn: 52 } ],
+            name: 'reports a call that is chained to another configuration call'
+        },
+        {
             code: 'it("works", function () {}).slow(200);',
             errors: [ { message: unexpectedSlow, line: 1, column: 1, endLine: 1, endColumn: 38 } ]
         },

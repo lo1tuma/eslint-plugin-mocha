@@ -60,6 +60,12 @@ suite('config call helpers', function () {
         const fixtures = [
             { code: 'this.timeout(5000);', expected: true },
             { code: 'this["timeout"](5000);', expected: true },
+            { code: 'this.timeout(5000).retries(2);', expected: true },
+            { code: 'this.timeout(5000).slow(50).retries(2);', expected: true },
+            { code: 'this.timeout().retries(2);', expected: false },
+            { code: 'this.custom(5000).retries(2);', expected: false },
+            { code: 'timeout(5000).retries(2);', expected: false },
+            { code: 'runner.timeout(5000).retries(2);', expected: false },
             { code: 'timeout(5000);', expected: false },
             { code: 'it("works", function () {}).timeout(5000);', expected: false },
             { code: 'this[timeout](5000);', expected: false },

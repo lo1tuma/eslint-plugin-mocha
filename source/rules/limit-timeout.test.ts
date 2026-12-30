@@ -95,6 +95,11 @@ ruleTester.run('limit-timeout', limitTimeoutRule, {
 
     invalid: [
         {
+            code: 'it("works", function () { this.slow(50).timeout(60); });',
+            errors: [ { message: unexpectedTimeout, line: 1, column: 27, endLine: 1, endColumn: 52 } ],
+            name: 'reports a call that is chained to another configuration call'
+        },
+        {
             code: 'it("works", function () {}).timeout(5000);',
             errors: [ { message: unexpectedTimeout, line: 1, column: 1, endLine: 1, endColumn: 42 } ]
         },
