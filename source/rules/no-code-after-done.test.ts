@@ -10,6 +10,11 @@ const typescriptLanguageOptions = { parser: { meta, parseForESLint } };
 
 ruleTester.run('no-code-after-done', noCodeAfterDoneRule, {
     valid: [
+        {
+            code:
+                'it("title", function (done) { try { check(); done(); } catch (error) { log(error); throw error; } });',
+            name: 'allows code in a catch block after a completion that ends the try block'
+        },
         'it("title", function(done) { done(); });',
         'it("title", function(done) { return done(); });',
         'it("title", function(done) { const foo = done; foo(); });',
@@ -47,6 +52,11 @@ ruleTester.run('no-code-after-done', noCodeAfterDoneRule, {
     ],
 
     invalid: [
+        {
+            code: 'it("title", function (done) { try { done(); } catch { return; } finally { cleanup(); } });',
+            errors: [ { message, line: 1, column: 75, endLine: 1, endColumn: 84 } ],
+            name: 'reports code in a finally block after a catch block that returns'
+        },
         {
             code: 'it("title", function(done) { let next = noop; if (failed) { done(error); } else ' +
                 '{ next = done; } next(); });',

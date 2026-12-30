@@ -12,6 +12,8 @@ import {
     isTrackedCallbackExpression,
     type TrackedBinding
 } from './tracked-callback-reference-state.ts';
+import type { PathSegment } from './path-steps.ts';
+import type { CompletionPath } from './try-completion-paths.ts';
 
 const dynamicPropertyName = '<dynamic>';
 const knownSingleCallbackDelegates = new Set(
@@ -58,7 +60,7 @@ export type CallbackHandlingOperation =
 
 export type CallbackHandlingContext = {
     readonly callbackBinding: TrackedBinding;
-    readonly codePath: Readonly<Rule.CodePath>;
+    readonly codePath: CompletionPath;
     readonly operationsBySegmentId: ReadonlyMap<string, readonly CallbackHandlingOperation[]>;
     readonly sourceCode: Readonly<Rule.RuleContext['sourceCode']>;
 };
@@ -384,7 +386,7 @@ function mergeIncomingPathStates(
 
 export function createEntryState(
     context: Readonly<CallbackHandlingContext>,
-    segment: Readonly<Rule.CodePathSegment>,
+    segment: PathSegment,
     exitStatesBySegmentId: ReadonlyMap<string, Readonly<CallbackPathState>>
 ): CallbackPathState {
     if (segment.id === context.codePath.initialSegment.id) {

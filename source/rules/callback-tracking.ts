@@ -11,11 +11,17 @@ import {
     getTrackedBinding,
     type TrackedBinding
 } from '../tracked-callback-reference-state.ts';
+import {
+    type CompletionPath,
+    createTryCompletionRecorder,
+    type TryCompletionRecorder
+} from '../try-completion-paths.ts';
 
 type TrackedCallbackFunctionBase = {
     readonly callbackBinding: TrackedBinding;
     readonly functionNode: Readonly<AnyFunction>;
-    readonly codePath: Readonly<Rule.CodePath>;
+    readonly codePath: CompletionPath;
+    readonly tryCompletions: TryCompletionRecorder;
     readonly currentSegments: ReadonlySet<Rule.CodePathSegment>;
     readonly operationsBySegmentId: ReadonlyMap<string, readonly CallbackHandlingOperation[]>;
 };
@@ -86,6 +92,7 @@ function createTrackedCallbackFunction(
             callbackName: callbackParameter.name,
             callbackNode: asRuleNode(callbackParameter),
             codePath,
+            tryCompletions: createTryCompletionRecorder(),
             currentSegments: new Set(),
             operationsBySegmentId: new Map()
         };
@@ -101,6 +108,7 @@ function createTrackedCallbackFunction(
         callbackName: undefined,
         callbackNode: undefined,
         codePath,
+        tryCompletions: createTryCompletionRecorder(),
         currentSegments: new Set(),
         operationsBySegmentId: new Map()
     };
@@ -124,6 +132,18 @@ function recordMemberPropertyAssignment(
         source: null,
         target: bindingAndProperty.binding,
         type: 'containerPropertyAssignment'
+    });
+}
+
+function recordThrowPoint(trackedFunction: Readonly<TrackedCallbackFunction> | undefined, node: Rule.Node): void {
+    if (trackedFunction === undefined) {
+        return;
+    }
+
+    const { currentSegments, operationsBySegmentId, tryCompletions } = trackedFunction;
+    Array.from(currentSegments).forEach(function (segment, parallelPath) {
+        const precedingOperations = operationsBySegmentId.get(segment.id)?.length ?? 0;
+        tryCompletions.recordThrowPoint(segment, { node, parallelPath, precedingOperations });
     });
 }
 
@@ -239,12 +259,20 @@ export function createTrackedCallbackVisitors(
             currentCodePath = codePath.upper;
 
             if (trackedFunction !== undefined) {
-                trackHandledCallbackNode(trackedFunction);
-                callbackTrackingOptions.onTrackedFunctionEnd(trackedFunction);
+                const completedFunction = {
+                    ...trackedFunction,
+                    ...trackedFunction.tryCompletions.separateCompletions(
+                        codePath,
+                        trackedFunction.operationsBySegmentId
+                    )
+                };
+                trackHandledCallbackNode(completedFunction);
+                callbackTrackingOptions.onTrackedFunctionEnd(completedFunction);
             }
         },
 
-        onCodePathSegmentStart(segment) {
+        onCodePathSegmentStart(segment, node) {
+            trackedFunctions.get(currentCodePath)?.tryCompletions.recordStart(segment, node);
             updateCurrentTrackedFunction(function (trackedFunction) {
                 return {
                     ...trackedFunction,
@@ -253,7 +281,8 @@ export function createTrackedCallbackVisitors(
             });
         },
 
-        onCodePathSegmentEnd(segment) {
+        onCodePathSegmentEnd(segment, node) {
+            trackedFunctions.get(currentCodePath)?.tryCompletions.recordEnd(segment, node);
             updateCurrentTrackedFunction(function (trackedFunction) {
                 return {
                     ...trackedFunction,
@@ -266,7 +295,26 @@ export function createTrackedCallbackVisitors(
             });
         },
 
+        'ReturnStatement:exit'() {
+            const trackedFunction = trackedFunctions.get(currentCodePath);
+            trackedFunction?.currentSegments.forEach(trackedFunction.tryCompletions.recordReturn);
+        },
+
+        'MemberExpression:exit'(node) {
+            recordThrowPoint(trackedFunctions.get(currentCodePath), node);
+        },
+
+        'NewExpression:exit'(node) {
+            recordThrowPoint(trackedFunctions.get(currentCodePath), node);
+        },
+
+        'ImportExpression:exit'(node) {
+            recordThrowPoint(trackedFunctions.get(currentCodePath), node);
+        },
+
         'CallExpression:exit'(node) {
+            recordThrowPoint(trackedFunctions.get(currentCodePath), node);
+
             if (hasHandledCallbackArgument(node)) {
                 recordOperation({ node, type: 'callbackHandoff' });
             }

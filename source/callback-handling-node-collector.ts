@@ -10,17 +10,18 @@ import {
     updatePathState
 } from './callback-handling-state.ts';
 import { enqueueNextSegments } from './segment-queue.ts';
+import type { PathSegment } from './path-steps.ts';
 
 type PathState = CallbackPathState;
 type PendingSegmentCollection = {
     readonly exitStatesBySegmentId: ReadonlyMap<string, PathState>;
-    readonly pendingSegments: readonly Rule.CodePathSegment[];
+    readonly pendingSegments: readonly PathSegment[];
     readonly queuedSegmentIds: ReadonlySet<string>;
     readonly reportedNodeSet: WeakSet<Rule.Node>;
     readonly reportedNodes: readonly Rule.Node[];
 };
 type PendingSegmentCollectionWithPendingSegments = PendingSegmentCollection & {
-    readonly pendingSegments: readonly [Rule.CodePathSegment, ...readonly Rule.CodePathSegment[]];
+    readonly pendingSegments: readonly [PathSegment, ...readonly PathSegment[]];
 };
 type ReportedNodeSelector = (
     context: Readonly<CallbackHandlingContext>,
@@ -31,7 +32,7 @@ type ReportedNodeSelector = (
 function collectSegmentReportedNodes(
     context: Readonly<CallbackHandlingContext>,
     entryState: PathState,
-    segment: Readonly<Rule.CodePathSegment>,
+    segment: PathSegment,
     selectReportedNode: ReportedNodeSelector
 ): readonly [Rule.Node[], PathState] {
     const reportedNodes: Rule.Node[] = [];
@@ -71,7 +72,7 @@ function recordReportedNodes(
 function processPendingSegment(
     context: Readonly<CallbackHandlingContext>,
     collection: Readonly<PendingSegmentCollection>,
-    segment: Readonly<Rule.CodePathSegment>,
+    segment: PathSegment,
     selectReportedNode: ReportedNodeSelector
 ): PendingSegmentCollection {
     const entryState = createEntryState(context, segment, collection.exitStatesBySegmentId);
@@ -127,7 +128,7 @@ function createPendingSegmentCollection(
 }
 
 function dropPendingSegment(collection: Readonly<PendingSegmentCollectionWithPendingSegments>): readonly [
-    Rule.CodePathSegment,
+    PathSegment,
     PendingSegmentCollection
 ] {
     const [ segment, ...pendingSegments ] = collection.pendingSegments;

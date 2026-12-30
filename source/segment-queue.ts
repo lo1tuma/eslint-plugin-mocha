@@ -1,10 +1,10 @@
-import type { Rule } from 'eslint';
+import type { PathSegment } from './path-steps.ts';
 
 export function enqueueNextSegments(
-    nextSegments: readonly Readonly<Rule.CodePathSegment>[],
-    pendingSegments: readonly Rule.CodePathSegment[],
+    nextSegments: readonly PathSegment[],
+    pendingSegments: readonly PathSegment[],
     queuedSegmentIds: ReadonlySet<string>
-): readonly [readonly Rule.CodePathSegment[], ReadonlySet<string>] {
+): readonly [readonly PathSegment[], ReadonlySet<string>] {
     let nextPendingSegments = pendingSegments;
     let nextQueuedSegmentIds = queuedSegmentIds;
 

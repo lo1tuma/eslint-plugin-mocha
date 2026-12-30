@@ -10,6 +10,35 @@ const typescriptLanguageOptions = { parser: { meta, parseForESLint } };
 
 ruleTester.run('no-done-twice', noDoneTwiceRule, {
     valid: [
+        {
+            code: 'it("title", function (done) { try { try { return done(); } finally { } } ' +
+                'catch (error) { done(error); } });',
+            name: 'allows a completion in a catch block after a try block that returns'
+        },
+        {
+            code: 'it("title", function (done) { try { check(); done(); } catch (error) { while (retry()) { ' +
+                'wait(); } done(error); } });',
+            name: 'allows completing after a loop in a catch block'
+        },
+        {
+            code: 'it("title", function (done) { try { check(); done(); } catch (error) { done(error); } });',
+            name: 'allows completing in a catch block after a completion that ends the try block'
+        },
+        {
+            code:
+                'it("title", function (done) { try { if (ready) { done(); } else { done(reason); } } catch (error) { done(error); } });',
+            name: 'allows completing in a catch block after branches that end the try block'
+        },
+        {
+            code:
+                'it("title", function (done) { try { check(); done(); } catch (error) { done(error); } finally { cleanup(); } });',
+            name: 'allows completing in a catch block before a finally block'
+        },
+        {
+            code:
+                'it("title", function (done) { try { try { check(); } finally { cleanup(); } done(); } catch (error) { log(error); done(error); } });',
+            name: 'allows completing in an outer catch block'
+        },
         'it("title", function(done) { done(); });',
         'it("title", function(done) { const foo = done; foo(); });',
         'it("title", function(finish) { finish(); });',
@@ -59,6 +88,43 @@ ruleTester.run('no-done-twice', noDoneTwiceRule, {
     ],
 
     invalid: [
+        {
+            code: 'it("title", function (done) { try { done(); new Cleanup; } catch (error) { done(error); } });',
+            errors: [ { message, line: 1, column: 76, endLine: 1, endColumn: 87 } ],
+            name: 'reports a completion in a catch block when a constructor after the first completion can throw'
+        },
+        {
+            code: 'it("title", function (done) { try { done(); import(name); } catch (error) { done(error); } });',
+            errors: [ { message, line: 1, column: 77, endLine: 1, endColumn: 88 } ],
+            name: 'reports a completion in a catch block when a dynamic import after the first completion can throw'
+        },
+        {
+            code: 'it("title", function (done) { try { prepare(); try { if (ready) { return done(); } } finally { ' +
+                'cleanup(); } } catch (error) { done(error); } });',
+            errors: [ { message, line: 1, column: 127, endLine: 1, endColumn: 138 } ],
+            name: 'reports a completion in a catch block when a finally block throws after a returned completion'
+        },
+        {
+            code: 'it("title", function (done) { try { done(); check(); } catch (error) { done(error); } });',
+            errors: [ { message, line: 1, column: 72, endLine: 1, endColumn: 83 } ],
+            name: 'reports a completion in a catch block when code after the first completion can throw'
+        },
+        {
+            code:
+                'it("title", function (done) { try { done(); if (value.ready) { stop = true; } } catch (error) { done(error); } });',
+            errors: [ { message, line: 1, column: 97, endLine: 1, endColumn: 108 } ],
+            name: 'reports a completion in a catch block when a property access after the first completion can throw'
+        },
+        {
+            code: 'it("title", function (done) { try { done(); throw reason; } catch (error) { done(error); } });',
+            errors: [ { message, line: 1, column: 77, endLine: 1, endColumn: 88 } ],
+            name: 'reports a completion in a catch block after a completed try block throws'
+        },
+        {
+            code: 'it("title", function (done) { try { check(); return done(); } finally { done(); } });',
+            errors: [ { message, line: 1, column: 73, endLine: 1, endColumn: 79 } ],
+            name: 'reports a completion in a finally block after a returned completion'
+        },
         {
             code: 'it("title", function(done) { let callbacks = { complete: done }; callbacks = { ' +
                 'complete: callbacks.complete, retries: 1 }; callbacks.complete(); callbacks.complete(); });',
