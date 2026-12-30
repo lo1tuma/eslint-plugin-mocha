@@ -11,7 +11,8 @@ import { asRuleNode } from '../ast/rule-node.ts';
 import type { TraversableNode } from '../ast/visit-child-nodes.ts';
 import { collectCodeAfterCallbackHandlingNodes } from '../callback-handling-paths.ts';
 import { getLastOrThrow } from '../list.ts';
-import { createTrackedCallbackVisitors, type TrackedCallbackFunction } from './callback-tracking.ts';
+import { createTrackedCallbackVisitors } from './callback-tracking.ts';
+import type { TrackedCallbackFunction } from './tracked-callback-function.ts';
 
 type Statement = Readonly<BlockStatement['body'][number]>;
 

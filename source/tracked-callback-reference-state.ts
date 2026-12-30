@@ -1,6 +1,8 @@
 import { findVariable, getStringIfConstant } from '@eslint-community/eslint-utils';
 import type { Rule, Scope, SourceCode } from 'eslint';
+import { findConstantValue, isNeverReassigned } from './ast/constant-value.ts';
 import { asRuleNode } from './ast/rule-node.ts';
+import { getLastOrThrow } from './list.ts';
 
 type MemberExpressionNode = Readonly<Parameters<Exclude<Rule.RuleListener['MemberExpression'], undefined>>[0]>;
 type PropertyNode = Readonly<Parameters<Exclude<Rule.RuleListener['Property'], undefined>>[0]>;
@@ -12,6 +14,8 @@ type PropertyLike = Readonly<Pick<PropertyNode, 'computed' | 'key' | 'type'>>;
 type PropertyKeyNode = Readonly<MemberExpressionLike['property'] | PropertyLike['key']>;
 
 const dynamicPropertyName = '<dynamic>';
+const bindingMethodNames: ReadonlySet<string | undefined> = new Set([ 'bind' ]);
+const callingMethodNames: ReadonlySet<string | undefined> = new Set([ 'apply', 'call' ]);
 
 export type TrackedBinding = Readonly<Scope.Variable> | string;
 export type TrackedReferenceState = {
@@ -35,8 +39,31 @@ type ContainerPropertyAssignment = {
 };
 type NonEmptyPendingPathStates = readonly [Readonly<PendingPathState>, ...Readonly<PendingPathState>[]];
 
+function findAliasedVariable(
+    sourceCode: Readonly<SourceCode>,
+    variable: Readonly<Scope.Variable>
+): Scope.Variable | null {
+    const value = findConstantValue(variable);
+    const aliased = value?.type === 'Identifier' ? findVariable(sourceCode.getScope(value), value.name) : null;
+    return aliased !== null && isNeverReassigned(aliased) ? aliased : null;
+}
+
+function resolveConstantAlias(
+    sourceCode: Readonly<SourceCode>,
+    variable: Readonly<Scope.Variable>
+): Readonly<Scope.Variable> {
+    const visited = new Set<Readonly<Scope.Variable>>();
+    let current: Readonly<Scope.Variable> | null = variable;
+    while (current !== null && !visited.has(current)) {
+        visited.add(current);
+        current = findAliasedVariable(sourceCode, current);
+    }
+    return getLastOrThrow(Array.from(visited));
+}
+
 export function getTrackedBinding(sourceCode: Readonly<SourceCode>, node: IdentifierLike): TrackedBinding {
-    return findVariable(sourceCode.getScope(asRuleNode(node)), node.name) ?? node.name;
+    const variable = findVariable(sourceCode.getScope(asRuleNode(node)), node.name);
+    return variable === null ? node.name : resolveConstantAlias(sourceCode, variable);
 }
 
 function hasPendingPathStates(
@@ -73,7 +100,7 @@ function getNamedPropertyName(node: MemberExpressionLike | PropertyLike): string
     return undefined;
 }
 
-function getStaticPropertyName(
+export function getStaticPropertyName(
     sourceCode: Readonly<SourceCode>,
     node: MemberExpressionLike | PropertyLike
 ): string | undefined {
@@ -279,19 +306,50 @@ function isTrackedPropertyAccess(
     return properties.has(bindingAndProperty.propertyName);
 }
 
+function findMethodOwner(
+    sourceCode: Readonly<SourceCode>,
+    node: Readonly<Rule.Node>,
+    methodNames: ReadonlySet<string | undefined>
+): Rule.Node | null {
+    return node.type === 'MemberExpression' && methodNames.has(getStaticPropertyName(sourceCode, node))
+        ? asRuleNode(node.object)
+        : null;
+}
+
+function getReferencedValue(sourceCode: Readonly<SourceCode>, node: Readonly<Rule.Node>): Readonly<Rule.Node> {
+    if (node.type === 'SequenceExpression') {
+        return getReferencedValue(sourceCode, asRuleNode(getLastOrThrow(node.expressions)));
+    }
+    const boundFunction = node.type === 'CallExpression'
+        ? findMethodOwner(sourceCode, asRuleNode(node.callee), bindingMethodNames)
+        : null;
+    return boundFunction === null ? node : getReferencedValue(sourceCode, boundFunction);
+}
+
 export function isTrackedCallbackExpression(
     sourceCode: Readonly<SourceCode>,
     node: Readonly<Rule.Node>,
     state: Readonly<TrackedReferenceState>
 ): boolean {
-    if (node.type === 'Identifier') {
-        return state.aliasBindings.has(getTrackedBinding(sourceCode, node));
+    const value = getReferencedValue(sourceCode, node);
+    if (value.type === 'Identifier') {
+        return state.aliasBindings.has(getTrackedBinding(sourceCode, value));
     }
 
-    return node.type === 'MemberExpression' && isTrackedPropertyAccess(sourceCode, node, state);
+    return value.type === 'MemberExpression' && isTrackedPropertyAccess(sourceCode, value, state);
 }
 
-export function collectTrackedCallbackObjectProperties(
+export function isTrackedCallbackCallee(
+    sourceCode: Readonly<SourceCode>,
+    callee: Readonly<Rule.Node>,
+    state: Readonly<TrackedReferenceState>
+): boolean {
+    const calledFunction = findMethodOwner(sourceCode, callee, callingMethodNames);
+    return isTrackedCallbackExpression(sourceCode, callee, state) ||
+        calledFunction !== null && isTrackedCallbackExpression(sourceCode, calledFunction, state);
+}
+
+function collectTrackedCallbackObjectProperties(
     sourceCode: Readonly<SourceCode>,
     node: Readonly<ObjectExpressionNode>,
     state: Readonly<TrackedReferenceState>
@@ -313,10 +371,34 @@ export function collectTrackedCallbackObjectProperties(
     return trackedProperties;
 }
 
+function collectTrackedCallbackElements(
+    sourceCode: Readonly<SourceCode>,
+    node: Extract<Readonly<Rule.Node>, { readonly type: 'ArrayExpression'; }>,
+    state: Readonly<TrackedReferenceState>
+): Set<string> {
+    const positions = node.elements.flatMap(function (element, index) {
+        const isTracked = element !== null && isTrackedCallbackExpression(sourceCode, asRuleNode(element), state);
+        return isTracked ? String(index) : [];
+    });
+    return new Set(positions);
+}
+
+function collectTrackedCallbackProperties(
+    sourceCode: Readonly<SourceCode>,
+    node: Readonly<Rule.Node>,
+    state: Readonly<TrackedReferenceState>
+): Set<string> {
+    if (node.type === 'ObjectExpression') {
+        return collectTrackedCallbackObjectProperties(sourceCode, node, state);
+    }
+
+    return node.type === 'ArrayExpression' ? collectTrackedCallbackElements(sourceCode, node, state) : new Set();
+}
+
 export function getTrackedContainerPropertiesFromExpression(
     sourceCode: Readonly<SourceCode>,
     node: Readonly<Rule.Node>,
-    state: Readonly<PendingPathState>
+    state: Readonly<TrackedReferenceState>
 ): Set<string> | undefined {
     if (node.type === 'Identifier') {
         const properties = getContainerProperties(state, getTrackedBinding(sourceCode, node));
@@ -324,13 +406,8 @@ export function getTrackedContainerPropertiesFromExpression(
         return properties === undefined ? undefined : new Set(properties);
     }
 
-    if (node.type === 'ObjectExpression') {
-        const trackedProperties = collectTrackedCallbackObjectProperties(sourceCode, node, state);
-
-        return trackedProperties.size > 0 ? trackedProperties : undefined;
-    }
-
-    return undefined;
+    const trackedProperties = collectTrackedCallbackProperties(sourceCode, node, state);
+    return trackedProperties.size > 0 ? trackedProperties : undefined;
 }
 
 export function clearTrackedBinding(

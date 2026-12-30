@@ -89,6 +89,27 @@ ruleTester.run('no-done-twice', noDoneTwiceRule, {
 
     invalid: [
         {
+            code: 'it("title", function (done) { done(); done.call(null); });',
+            errors: [ { message, line: 1, column: 39, endLine: 1, endColumn: 54 } ],
+            name: 'reports a repeated completion with call()'
+        },
+        {
+            code: 'it("title", function (done) { done(); setTimeout(done.bind(null), 0); });',
+            errors: [ { message, line: 1, column: 39, endLine: 1, endColumn: 69 } ],
+            name: 'reports scheduling a bound callback after a completion'
+        },
+        {
+            code: 'it("title", function (done) { const [ finish ] = [ done ]; done(); finish(); });',
+            errors: [ { message, line: 1, column: 68, endLine: 1, endColumn: 76 } ],
+            name: 'reports a repeated completion through array destructuring'
+        },
+        {
+            code: 'it("title", function (done) { const callbacks = { finish: done }; const { finish } = ' +
+                'callbacks; done(); finish(); });',
+            errors: [ { message, line: 1, column: 105, endLine: 1, endColumn: 113 } ],
+            name: 'reports a repeated completion through object destructuring'
+        },
+        {
             code: 'it("title", function (done) { try { done(); new Cleanup; } catch (error) { done(error); } });',
             errors: [ { message, line: 1, column: 76, endLine: 1, endColumn: 87 } ],
             name: 'reports a completion in a catch block when a constructor after the first completion can throw'

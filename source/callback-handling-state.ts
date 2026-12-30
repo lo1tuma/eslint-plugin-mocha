@@ -2,13 +2,14 @@ import type { Rule } from 'eslint';
 import { extractMemberExpressionPath, isConstantPath } from './ast/member-expression.ts';
 import { asRuleNode } from './ast/rule-node.ts';
 import { stripCallExpressions } from './mocha/name-details.ts';
+import { applyDestructuredValue, type DestructuringAssignment } from './destructured-bindings.ts';
 import {
     clearTrackedBinding,
     cloneTrackedContainerProperties,
-    collectTrackedCallbackObjectProperties,
-    getTrackedBinding,
+    getTrackedContainerPropertiesFromExpression,
     haveSameTrackedBindings,
     haveSameTrackedContainerProperties,
+    isTrackedCallbackCallee,
     isTrackedCallbackExpression,
     type TrackedBinding
 } from './tracked-callback-reference-state.ts';
@@ -56,8 +57,15 @@ export type CallbackHandlingOperation =
     {
         readonly node: Rule.Node;
         readonly type: 'callbackHandoff';
+    } |
+    DestructuringAssignment & {
+        readonly node: Rule.Node;
+        readonly type: 'destructuringAssignment';
     };
 
+type ReferenceAssignment = Extract<CallbackHandlingOperation, {
+    readonly type: 'bindingAssignment' | 'containerPropertyAssignment' | 'destructuringAssignment';
+}>;
 export type CallbackHandlingContext = {
     readonly callbackBinding: TrackedBinding;
     readonly codePath: CompletionPath;
@@ -115,25 +123,6 @@ export function arePathStatesSame(
         areReferenceStatesSame(left.unhandledReferences, right.unhandledReferences);
 }
 
-function getContainerPropertiesFromExpression(
-    sourceCode: Readonly<Rule.RuleContext['sourceCode']>,
-    node: Readonly<Rule.Node>,
-    state: Readonly<CallbackReferenceState>
-): Set<string> | undefined {
-    if (node.type === 'Identifier') {
-        const trackedProperties = state.containerPropertiesByBinding.get(getTrackedBinding(sourceCode, node));
-
-        return trackedProperties === undefined ? undefined : new Set(trackedProperties);
-    }
-
-    if (node.type !== 'ObjectExpression') {
-        return undefined;
-    }
-
-    const trackedProperties = collectTrackedCallbackObjectProperties(sourceCode, node, state);
-    return trackedProperties.size > 0 ? trackedProperties : undefined;
-}
-
 function addAliasBindingReferenceState(
     state: Readonly<CallbackReferenceState>,
     target: TrackedBinding
@@ -174,7 +163,7 @@ function updateBindingReferenceState(
         return addAliasBindingReferenceState(clearedState, target);
     }
 
-    const trackedProperties = getContainerPropertiesFromExpression(sourceCode, source, state);
+    const trackedProperties = getTrackedContainerPropertiesFromExpression(sourceCode, source, state);
 
     return trackedProperties === undefined
         ? clearedState
@@ -251,7 +240,7 @@ function isCallbackHandlingCall(
     operation: Readonly<Extract<CallbackHandlingOperation, { readonly type: 'call'; }>>,
     state: Readonly<CallbackReferenceState>
 ): boolean {
-    return isTrackedCallbackExpression(sourceCode, asRuleNode(operation.node.callee), state) ||
+    return isTrackedCallbackCallee(sourceCode, asRuleNode(operation.node.callee), state) ||
         isKnownSingleCallbackDelegateCall(sourceCode, operation.node, state);
 }
 
@@ -307,6 +296,22 @@ function markCallbackHandled(state: Readonly<CallbackPathState>): CallbackPathSt
     };
 }
 
+function applyReferenceAssignment(
+    sourceCode: Readonly<Rule.RuleContext['sourceCode']>,
+    state: Readonly<CallbackReferenceState>,
+    operation: Readonly<ReferenceAssignment>
+): CallbackReferenceState {
+    if (operation.type === 'bindingAssignment') {
+        return updateBindingReferenceState(sourceCode, state, operation);
+    }
+
+    if (operation.type === 'destructuringAssignment') {
+        return applyDestructuredValue(sourceCode, state, operation);
+    }
+
+    return updateContainerPropertyReferenceState(sourceCode, state, operation);
+}
+
 export function updatePathState(
     sourceCode: Readonly<Rule.RuleContext['sourceCode']>,
     state: Readonly<CallbackPathState>,
@@ -316,27 +321,17 @@ export function updatePathState(
         return markCallbackHandled(state);
     }
 
-    if (operation.type === 'bindingAssignment') {
-        return {
-            callbackHandled: state.callbackHandled,
-            handledReferences: updateBindingReferenceState(sourceCode, state.handledReferences, operation),
-            unhandledReferences: updateBindingReferenceState(sourceCode, state.unhandledReferences, operation)
-        };
+    if (operation.type === 'call') {
+        return isCallbackHandlingCall(sourceCode, operation, state.unhandledReferences)
+            ? markCallbackHandled(state)
+            : clonePathState(state);
     }
 
-    if (operation.type === 'containerPropertyAssignment') {
-        return {
-            callbackHandled: state.callbackHandled,
-            handledReferences: updateContainerPropertyReferenceState(sourceCode, state.handledReferences, operation),
-            unhandledReferences: updateContainerPropertyReferenceState(sourceCode, state.unhandledReferences, operation)
-        };
-    }
-
-    if (!isCallbackHandlingCall(sourceCode, operation, state.unhandledReferences)) {
-        return clonePathState(state);
-    }
-
-    return markCallbackHandled(state);
+    return {
+        callbackHandled: state.callbackHandled,
+        handledReferences: applyReferenceAssignment(sourceCode, state.handledReferences, operation),
+        unhandledReferences: applyReferenceAssignment(sourceCode, state.unhandledReferences, operation)
+    };
 }
 
 function isRepeatedCallbackHandlingCall(

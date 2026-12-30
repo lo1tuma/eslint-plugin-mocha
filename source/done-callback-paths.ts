@@ -1,5 +1,6 @@
 import type { Rule, SourceCode } from 'eslint';
 import { asRuleNode } from './ast/rule-node.ts';
+import { applyDestructuredValue, type DestructuringAssignment } from './destructured-bindings.ts';
 import {
     applyBindingSourceValue,
     applyContainerPropertyAssignment as applyTrackedContainerPropertyAssignment,
@@ -8,6 +9,7 @@ import {
     createInitialPendingPathState,
     getTrackedContainerPropertiesFromExpression,
     haveSamePendingPathStates,
+    isTrackedCallbackCallee,
     isTrackedCallbackExpression,
     mergeIncomingPendingPathStates,
     type PendingPathState,
@@ -37,6 +39,9 @@ type Operation =
         readonly source: Readonly<Rule.Node> | null;
         readonly target: TrackedBinding;
         readonly type: 'bindingAssignment';
+    } |
+    DestructuringAssignment & {
+        readonly type: 'destructuringAssignment';
     };
 
 type AnalysisContext = {
@@ -63,7 +68,7 @@ function callFinishesPendingPaths(
     node: Readonly<CallExpressionNode>,
     state: Readonly<PendingPathState>
 ): boolean {
-    if (isTrackedCallbackExpression(sourceCode, asRuleNode(node.callee), state)) {
+    if (isTrackedCallbackCallee(sourceCode, asRuleNode(node.callee), state)) {
         return true;
     }
 
@@ -84,6 +89,10 @@ function applyOperation(
 
     if (operation.type === 'bindingAssignment') {
         return applyBindingSourceValue(sourceCode, state, operation.source, operation.target);
+    }
+
+    if (operation.type === 'destructuringAssignment') {
+        return { ...state, ...applyDestructuredValue(sourceCode, state, operation) };
     }
 
     if (operation.type === 'call') {

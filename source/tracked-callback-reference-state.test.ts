@@ -4,7 +4,6 @@ import { suite, test } from 'mocha';
 import {
     applyBindingSourceValue,
     applyContainerPropertyAssignment,
-    collectTrackedCallbackObjectProperties,
     getTrackedContainerPropertiesFromExpression,
     haveSamePendingPathStates,
     haveSameTrackedBindings,
@@ -100,27 +99,42 @@ suite('tracked callback reference state', function () {
         assert.deepStrictEqual(nextState.containerPropertiesByBinding, new Map());
     });
 
-    test('getTrackedContainerPropertiesFromExpression() returns undefined for untracked identifiers', function () {
-        assert.strictEqual(
-            getTrackedContainerPropertiesFromExpression(
-                createSourceCode(),
-                identifier('callbacks'),
-                pendingPathState(true)
-            ),
-            undefined
-        );
-    });
+    suite('callback containers', function () {
+        test('getTrackedContainerPropertiesFromExpression() returns undefined for an array without callbacks', function () {
+            const array = { elements: [ identifier('noop') ], type: 'ArrayExpression' } as unknown as Rule.Node;
 
-    test('getTrackedContainerPropertiesFromExpression() returns undefined for callback containers without tracked properties', function () {
-        const callbackContainer = objectExpression([ property(identifier('done'), identifier('done'), 'get') ]);
-        assert.strictEqual(
-            getTrackedContainerPropertiesFromExpression(
-                createSourceCode(),
-                callbackContainer,
-                pendingPathState(true, [ 'done' ])
-            ),
-            undefined
-        );
+            assert.strictEqual(
+                getTrackedContainerPropertiesFromExpression(
+                    createSourceCode(),
+                    array,
+                    pendingPathState(true, [ 'done' ])
+                ),
+                undefined
+            );
+        });
+
+        test('getTrackedContainerPropertiesFromExpression() returns undefined for untracked identifiers', function () {
+            assert.strictEqual(
+                getTrackedContainerPropertiesFromExpression(
+                    createSourceCode(),
+                    identifier('callbacks'),
+                    pendingPathState(true)
+                ),
+                undefined
+            );
+        });
+
+        test('getTrackedContainerPropertiesFromExpression() returns undefined for callback containers without tracked properties', function () {
+            const callbackContainer = objectExpression([ property(identifier('done'), identifier('done'), 'get') ]);
+            assert.strictEqual(
+                getTrackedContainerPropertiesFromExpression(
+                    createSourceCode(),
+                    callbackContainer,
+                    pendingPathState(true, [ 'done' ])
+                ),
+                undefined
+            );
+        });
     });
 
     test('applyBindingSourceValue() ignores identifier sources without tracked container properties', function () {
@@ -134,8 +148,8 @@ suite('tracked callback reference state', function () {
         assert.deepStrictEqual(nextState.containerPropertiesByBinding, new Map());
     });
 
-    test('collectTrackedCallbackObjectProperties() ignores spread entries even when they look initialized', function () {
-        const trackedProperties = collectTrackedCallbackObjectProperties(
+    test('getTrackedContainerPropertiesFromExpression() ignores spread entries even when they look initialized', function () {
+        const trackedProperties = getTrackedContainerPropertiesFromExpression(
             createSourceCode(),
             objectExpression([ {
                 argument: identifier('rest'),
@@ -145,7 +159,7 @@ suite('tracked callback reference state', function () {
             pendingPathState(true, [ 'done' ])
         );
 
-        assert.deepStrictEqual(trackedProperties, new Set());
+        assert.strictEqual(trackedProperties, undefined);
     });
 
     suite('container property assignments', function () {
@@ -198,8 +212,8 @@ suite('tracked callback reference state', function () {
         });
     });
 
-    test('collectTrackedCallbackObjectProperties() ignores non-property entries even when they look initialized', function () {
-        const trackedProperties = collectTrackedCallbackObjectProperties(
+    test('getTrackedContainerPropertiesFromExpression() ignores non-property entries even when they look initialized', function () {
+        const trackedProperties = getTrackedContainerPropertiesFromExpression(
             createSourceCode(),
             objectExpression([ {
                 argument: identifier('rest'),
@@ -209,7 +223,7 @@ suite('tracked callback reference state', function () {
             pendingPathState(true, [ 'done' ])
         );
 
-        assert.deepStrictEqual(trackedProperties, new Set());
+        assert.strictEqual(trackedProperties, undefined);
     });
 
     test('haveSameTrackedBindings() detects different binding counts', function () {

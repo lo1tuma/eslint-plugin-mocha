@@ -1,11 +1,8 @@
 import type { Rule } from 'eslint';
 import { hasUnhandledReturnPath } from '../done-callback-paths.ts';
 import { getRuleOption, type InferSchemaOption } from '../rule-options.ts';
-import {
-    createTrackedCallbackVisitors,
-    type DirectTrackedCallbackFunction,
-    isDirectTrackedCallbackFunction
-} from './callback-tracking.ts';
+import { createTrackedCallbackVisitors } from './callback-tracking.ts';
+import { type DirectTrackedCallbackFunction, isDirectTrackedCallbackFunction } from './tracked-callback-function.ts';
 
 const optionSchema = {
     type: 'object',
