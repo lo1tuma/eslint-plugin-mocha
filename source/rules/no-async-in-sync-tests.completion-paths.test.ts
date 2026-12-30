@@ -8,6 +8,10 @@ const ruleTester = new RuleTester({ languageOptions: { sourceType: 'script' } })
 ruleTester.run('no-async-in-sync-tests', noAsyncInSyncTestsRule, {
     valid: [
         {
+            code: 'it("", () => (first().then(check), second().then(check)));',
+            name: 'ignores discarded promises when an arrow function returns a promise'
+        },
+        {
             code: 'it("", () => { setTimeout(work); return (log(), load().then(check)); });',
             name: 'allows a promise returned as the last sequence value'
         },
@@ -22,6 +26,17 @@ ruleTester.run('no-async-in-sync-tests', noAsyncInSyncTestsRule, {
     ],
 
     invalid: [
+        {
+            code: 'it("", () => (setTimeout(work), log()));',
+            errors: [ {
+                messageId: 'unexpectedScheduledAsyncOperation',
+                line: 1,
+                column: 15,
+                endLine: 1,
+                endColumn: 31
+            } ],
+            name: 'reports discarded work when an arrow function returns no promise'
+        },
         {
             code: 'it("", () => { while (flag) { setTimeout(work); } });',
             errors: [ {
