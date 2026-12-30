@@ -8,6 +8,7 @@ import {
     isMemberExpression,
     type MemberExpression
 } from './node-types.ts';
+import { asRuleNode } from './rule-node.ts';
 
 const dynamicMemberSymbol = Symbol('dynamic member access symbol');
 
@@ -61,14 +62,12 @@ export function extractMemberExpressionPath(sourceCode: Readonly<SourceCode>, no
     function appendPathSegment(currentNode: Readonly<Rule.Node> | null): void {
         if (currentNode !== null) {
             if (isMemberExpression(currentNode)) {
-                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- bad typing in eslint core
-                appendPathSegment(currentNode.object as Rule.Node);
+                appendPathSegment(asRuleNode(currentNode.object));
 
                 const propertyName = extractPropertyName(currentNode, sourceCode);
                 path.push(formatName(propertyName, currentNode));
             } else if (isCallExpression(currentNode)) {
-                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- bad typing in eslint core
-                appendPathSegment(currentNode.callee as Rule.Node);
+                appendPathSegment(asRuleNode(currentNode.callee));
             } else if (isIdentifier(currentNode)) {
                 path.push(formatName(currentNode.name, currentNode));
             }

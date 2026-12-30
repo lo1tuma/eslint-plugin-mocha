@@ -7,3 +7,7 @@ export function expectUpperScope(scope: Readonly<Scope.Scope>): Scope.Scope {
 
     return scope.upper;
 }
+
+export function isTopLevelScope(scope: Readonly<Scope.Scope>): boolean {
+    return scope.variableScope.block.type === 'Program';
+}
