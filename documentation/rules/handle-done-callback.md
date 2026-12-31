@@ -86,6 +86,10 @@ it('foo', function (done) {
 });
 
 it('foo', function (done) {
+    asyncFunction({ hooks: { end: done } });
+});
+
+it('foo', function (done) {
     request.onload = () => {
         done();
     };

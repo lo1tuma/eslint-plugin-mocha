@@ -1,6 +1,7 @@
 import { findVariable } from '@eslint-community/eslint-utils';
 import type { Rule, SourceCode } from 'eslint';
 import { findConstantValue } from '../ast/constant-value.ts';
+import { getContainedValues } from '../ast/contained-values.ts';
 import { isFunction } from '../ast/node-types.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 import { findBoundFunction, findInvokedFunction } from '../tracked-callback-reference-state.ts';
@@ -9,15 +10,8 @@ type CallExpression = Readonly<Parameters<Exclude<Rule.RuleListener['CallExpress
 type NewExpression = Readonly<Parameters<Exclude<Rule.RuleListener['NewExpression'], undefined>>[0]>;
 type Identifier = Extract<Rule.Node, { readonly type: 'Identifier'; }>;
 type AssignmentExpression = Extract<Rule.Node, { readonly type: 'AssignmentExpression'; }>;
-type ObjectExpression = Extract<Rule.Node, { readonly type: 'ObjectExpression'; }>;
 
 const callTypes: ReadonlySet<string | undefined> = new Set([ 'CallExpression', 'NewExpression' ]);
-
-function getPropertyValues(node: Readonly<ObjectExpression>): readonly Rule.Node[] {
-    return node.properties.map(function (property) {
-        return asRuleNode(property.type === 'Property' ? property.value : property.argument);
-    });
-}
 
 function findVariableValue(sourceCode: Readonly<SourceCode>, node: Readonly<Identifier>): Rule.Node | null {
     const variable = findVariable(sourceCode.getScope(node), node.name);
@@ -28,15 +22,7 @@ function findContainedValues(sourceCode: Readonly<SourceCode>, node: Rule.Node):
     if (node.type === 'Identifier') {
         return [ findVariableValue(sourceCode, node) ];
     }
-    if (node.type === 'SpreadElement') {
-        return [ asRuleNode(node.argument) ];
-    }
-    if (node.type === 'ArrayExpression') {
-        return node.elements.map(function (element) {
-            return element === null ? null : asRuleNode(element);
-        });
-    }
-    return node.type === 'ObjectExpression' ? getPropertyValues(node) : [ findBoundFunction(sourceCode, node) ];
+    return [ ...getContainedValues(node).map(asRuleNode), findBoundFunction(sourceCode, node) ];
 }
 
 function addContainedValues(
