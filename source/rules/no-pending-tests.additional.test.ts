@@ -12,7 +12,10 @@ ruleTester.run('no-pending-tests', noPendingTestsRule, {
         'it(1 + title)',
         'it("should run", callback)',
         'it("should run", ...callbacks)',
-        'it(title, undefined)'
+        'it(title, undefined)',
+        'it(title, null)',
+        'it("should run", !callback)',
+        'it("should run", 1)'
     ],
 
     invalid: [
@@ -35,6 +38,16 @@ ruleTester.run('no-pending-tests', noPendingTestsRule, {
             code: 'it("is pending", undefined)',
             errors: [ { message: 'Unexpected pending mocha test.', line: 1, column: 1, endLine: 1, endColumn: 28 } ],
             name: 'reports a pending test with an undefined callback'
+        },
+        {
+            code: 'it("is pending", null)',
+            errors: [ { message: 'Unexpected pending mocha test.', line: 1, column: 1, endLine: 1, endColumn: 23 } ],
+            name: 'reports a pending test with a null callback'
+        },
+        {
+            code: 'it("is pending", void 0)',
+            errors: [ { message: 'Unexpected pending mocha test.', line: 1, column: 1, endLine: 1, endColumn: 25 } ],
+            name: 'reports a pending test with a void callback'
         },
         {
             code: 'it(404)',

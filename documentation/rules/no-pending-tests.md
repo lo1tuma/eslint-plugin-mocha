@@ -30,7 +30,7 @@ This rule supports the following options:
 
 ## Rule Details
 
-This rule looks for `it`, `test`, and `specify` function calls with a title but without a callback. The title must be recognizable as a string: a string literal, a template literal, or a concatenation with one of them. A callback of `undefined` counts as missing.
+This rule looks for `it`, `test`, and `specify` function calls with a title but without a callback. The title must be recognizable as a string: a string literal, a template literal, or a concatenation with one of them. A callback of `undefined`, `null`, or `void 0` counts as missing.
 
 The following patterns are considered warnings:
 
@@ -38,6 +38,7 @@ The following patterns are considered warnings:
 it('foo');
 it(`foo ${bar}`);
 it('foo', undefined);
+it('foo', null);
 specify('foo');
 test('foo');
 
