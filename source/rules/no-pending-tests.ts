@@ -11,7 +11,7 @@ import {
     isIdentifier,
     isStringExpression
 } from '../ast/node-types.ts';
-import { isExplicitUndefined } from '../ast/return-statement.ts';
+import { isNullOrUndefined } from '../ast/return-statement.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 import { isSkipMember, type SkipMember, visitThisSkipCalls } from '../mocha/skip-member.ts';
 import { getRuleOption, type InferSchemaOption } from '../rule-options.ts';
@@ -43,7 +43,7 @@ function isCallbackMissing(node: Readonly<CallExpression>): boolean {
     const [ title, callback ] = node.arguments;
     const hasTitle = title !== undefined && (title.type === 'Literal' || isStringExpression(title));
 
-    return hasTitle && (callback === undefined || isExplicitUndefined(callback));
+    return hasTitle && (callback === undefined || isNullOrUndefined(callback));
 }
 
 function fixPendingTest(
