@@ -1,9 +1,10 @@
 import type { Rule, SourceCode } from 'eslint';
 import { getContainedValues } from '../ast/contained-values.ts';
+import { findCurrentValue } from '../ast/current-value.ts';
 import { getParentNode, isFunction } from '../ast/node-types.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 import { findBoundFunction, findInvokedFunction, type TrackedBinding } from '../tracked-callback-reference-state.ts';
-import { findAssignedPropertyValues, findPropertyValue, findVariableValue } from './local-object-values.ts';
+import { findAssignedPropertyValues, findPropertyValue } from './local-object-values.ts';
 import { isReadableOuterVariable } from './outer-variable.ts';
 
 type CallExpression = Readonly<Parameters<Exclude<Rule.RuleListener['CallExpression'], undefined>>[0]>;
@@ -18,7 +19,7 @@ const callTypes: ReadonlySet<string> = new Set([ 'CallExpression', 'NewExpressio
 
 function findContainedValues(sourceCode: Readonly<SourceCode>, node: Rule.Node): readonly (Rule.Node | null)[] {
     if (node.type === 'Identifier') {
-        return [ findVariableValue(sourceCode, node), ...findAssignedPropertyValues(sourceCode, node) ];
+        return [ findCurrentValue(sourceCode, node), ...findAssignedPropertyValues(sourceCode, node) ];
     }
     if (node.type === 'MemberExpression') {
         return [ findPropertyValue(sourceCode, node) ];
@@ -62,7 +63,7 @@ function isLocalContainer(sourceCode: Readonly<SourceCode>, node: Rule.Node): bo
     if (node.type === 'MemberExpression') {
         return isLocalContainer(sourceCode, asRuleNode(node.object));
     }
-    const value = node.type === 'Identifier' ? findVariableValue(sourceCode, node) : null;
+    const value = findCurrentValue(sourceCode, node);
     return value?.type === 'ObjectExpression' || value?.type === 'ArrayExpression';
 }
 

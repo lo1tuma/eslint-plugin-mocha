@@ -1,8 +1,8 @@
 import { findVariable } from '@eslint-community/eslint-utils';
 import type { Rule, Scope, SourceCode } from 'eslint';
-import { findConstantValue, isNeverReassigned } from '../ast/constant-value.ts';
+import { findCurrentValue, isInDeclaringBlock } from '../ast/current-value.ts';
 import { getParentNode } from '../ast/node-types.ts';
-import { asRuleNode, isRuleNode } from '../ast/rule-node.ts';
+import { asRuleNode } from '../ast/rule-node.ts';
 import { getLastOrThrow } from '../list.ts';
 import { getStaticPropertyName } from '../tracked-callback-reference-state.ts';
 
@@ -11,12 +11,6 @@ type MemberExpression = Extract<Rule.Node, { readonly type: 'MemberExpression'; 
 type ObjectMember = Readonly<Extract<Rule.Node, { readonly type: 'ObjectExpression'; }>['properties'][number]>;
 type Property = Extract<ObjectMember, { readonly type: 'Property'; }>;
 type AssignedProperty = { readonly name: string | undefined; readonly value: Rule.Node; };
-
-function isInDeclaringBlock(variable: Readonly<Scope.Variable>, assignment: Rule.Node): boolean {
-    const { parent: declaration } = getLastOrThrow(variable.defs);
-    return isRuleNode(declaration) &&
-        Object.is(declaration.parent, getParentNode(getParentNode(assignment)));
-}
 
 function findAssignedProperty(
     sourceCode: Readonly<SourceCode>,
@@ -39,22 +33,24 @@ function getAssignedProperties(
     node: Readonly<Identifier>
 ): readonly AssignedProperty[] {
     const variable = findVariable(sourceCode.getScope(node), node.name);
-    if (variable === null || !isNeverReassigned(variable)) {
+    if (variable === null) {
         return [];
     }
-    return variable
-        .references
+    const { references } = variable;
+    const object = findCurrentValue(sourceCode, node);
+    if (object === null) {
+        return [];
+    }
+    return references
+        .filter(function ({ identifier }) {
+            return Object.is(findCurrentValue(sourceCode, asRuleNode(identifier)), object);
+        })
         .map(function ({ identifier }) {
             return findAssignedProperty(sourceCode, variable, asRuleNode(identifier));
         })
         .filter(function isAssigned(property) {
             return property !== null;
         });
-}
-
-export function findVariableValue(sourceCode: Readonly<SourceCode>, node: Readonly<Identifier>): Rule.Node | null {
-    const variable = findVariable(sourceCode.getScope(node), node.name);
-    return variable === null ? null : findConstantValue(variable);
 }
 
 export function findAssignedPropertyValues(
@@ -100,7 +96,7 @@ function getPropertyValues(
         return name === propertyName ? value : [];
     });
     return [
-        ...getLiteralPropertyValues(sourceCode, findVariableValue(sourceCode, object), propertyName),
+        ...getLiteralPropertyValues(sourceCode, findCurrentValue(sourceCode, object), propertyName),
         ...assignedValues
     ];
 }

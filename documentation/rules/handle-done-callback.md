@@ -144,6 +144,7 @@ before(function (done) {
 
 Declaring a nested function that calls `done` does not count unless the current path calls that function or hands it off.
 Storing `done` in a variable outside the test hands it off, as long as something reads that variable.
+A variable may get its function or object later, as long as every assignment is in the block that declares the variable.
 
 When linting TypeScript, a typed `this` parameter is not treated as a `done` callback:
 

@@ -1,6 +1,7 @@
 import { findVariable, getStringIfConstant } from '@eslint-community/eslint-utils';
 import type { Rule, Scope, SourceCode } from 'eslint';
 import { findConstantValue, isNeverReassigned } from './ast/constant-value.ts';
+import { findCurrentValue } from './ast/current-value.ts';
 import { asRuleNode } from './ast/rule-node.ts';
 import { getLastOrThrow } from './list.ts';
 
@@ -42,9 +43,8 @@ type NonEmptyReferenceStates = readonly [Readonly<TrackedReferenceState>, ...Rea
 
 function findAliasedVariable(
     sourceCode: Readonly<SourceCode>,
-    variable: Readonly<Scope.Variable>
+    value: Readonly<Rule.Node> | null
 ): Scope.Variable | null {
-    const value = findConstantValue(variable);
     const aliased = value?.type === 'Identifier' ? findVariable(sourceCode.getScope(value), value.name) : null;
     return aliased !== null && isNeverReassigned(aliased) ? aliased : null;
 }
@@ -57,14 +57,26 @@ function resolveConstantAlias(
     let current: Readonly<Scope.Variable> | null = variable;
     while (current !== null && !visited.has(current)) {
         visited.add(current);
-        current = findAliasedVariable(sourceCode, current);
+        current = findAliasedVariable(sourceCode, findConstantValue(current));
     }
     return getLastOrThrow(Array.from(visited));
 }
 
+function isAssignedOnce(variable: Readonly<Scope.Variable>): boolean {
+    const assignments = variable.references.filter(function (reference) {
+        return reference.isWrite();
+    });
+    return assignments.length === 1;
+}
+
 export function getTrackedBinding(sourceCode: Readonly<SourceCode>, node: IdentifierLike): TrackedBinding {
-    const variable = findVariable(sourceCode.getScope(asRuleNode(node)), node.name);
-    return variable === null ? node.name : resolveConstantAlias(sourceCode, variable);
+    const identifier = asRuleNode(node);
+    const variable = findVariable(sourceCode.getScope(identifier), node.name);
+    if (variable === null) {
+        return node.name;
+    }
+    const value = isAssignedOnce(variable) ? findCurrentValue(sourceCode, identifier) : null;
+    return resolveConstantAlias(sourceCode, findAliasedVariable(sourceCode, value) ?? variable);
 }
 
 function hasPendingPathStates(
