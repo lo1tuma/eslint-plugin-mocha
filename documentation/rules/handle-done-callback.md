@@ -105,6 +105,17 @@ it('foo', function (done) {
     request.send();
 });
 
+let finishTest;
+
+emitter.on('end', function () {
+    finishTest();
+});
+
+it('foo', function (done) {
+    finishTest = done;
+    emitter.start();
+});
+
 it('foo', function (done) {
     const finish = () => {
         cleanup();
@@ -132,6 +143,7 @@ before(function (done) {
 ```
 
 Declaring a nested function that calls `done` does not count unless the current path calls that function or hands it off.
+Storing `done` in a variable outside the test hands it off, as long as something reads that variable.
 
 When linting TypeScript, a typed `this` parameter is not treated as a `done` callback:
 
