@@ -1,6 +1,7 @@
 import { findVariable } from '@eslint-community/eslint-utils';
 import type { Rule, SourceCode } from 'eslint';
 import { isRecord } from '../record.ts';
+import { getContainedValues } from './contained-values.ts';
 import { type Identifier, isCallExpression, isIdentifier, isMemberExpression } from './node-types.ts';
 import { asRuleNode } from './rule-node.ts';
 import type { TraversableNode } from './visit-child-nodes.ts';
@@ -76,18 +77,10 @@ export function isPromiseMethodCall(node: Readonly<TraversableNode>): boolean {
 
 type PromiseCheck = (value: Readonly<TraversableNode>) => boolean;
 
-function hasPromiseInArgument(argument: Readonly<TraversableNode> | null, isPromise: PromiseCheck): boolean {
-    if (argument === null) {
-        return false;
-    }
-    if (argument.type === 'SpreadElement') {
-        return hasPromiseInArgument(argument.argument, isPromise);
-    }
-    return argument.type === 'ArrayExpression'
-        ? argument.elements.some(function (element) {
-            return hasPromiseInArgument(element, isPromise);
-        })
-        : isPromise(argument);
+function hasPromiseInArgument(argument: Readonly<TraversableNode>, isPromise: PromiseCheck): boolean {
+    return isPromise(argument) || getContainedValues(argument).some(function (value) {
+        return hasPromiseInArgument(value, isPromise);
+    });
 }
 
 function receivesPromise(node: Readonly<TraversableNode>, isPromise: PromiseCheck): boolean {
@@ -95,7 +88,7 @@ function receivesPromise(node: Readonly<TraversableNode>, isPromise: PromiseChec
     if (value.type === 'MemberExpression') {
         return receivesPromise(value.object, isPromise);
     }
-    return value.type === 'CallExpression' && (
+    return (value.type === 'CallExpression' || value.type === 'NewExpression') && (
         receivesPromise(value.callee, isPromise) ||
         value.arguments.some(function (argument) {
             return hasPromiseInArgument(argument, isPromise);

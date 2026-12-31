@@ -50,6 +50,26 @@ ruleTester.run('no-async-in-sync-tests', noAsyncInSyncTestsRule, {
         {
             code: 'it("", () => { let task; task = load().then(check); return wait(task); });',
             name: 'allows returning a call that receives an assigned promise'
+        },
+        {
+            code: 'it("", () => { return wait({ timeout: 5, task: load().then(check) }); });',
+            name: 'allows returning a call that receives a promise in an object'
+        },
+        {
+            code: 'it("", () => { return wait({ ...{ task: load().then(check) } }); });',
+            name: 'allows returning a call that receives a promise in a spread object'
+        },
+        {
+            code: 'it("", () => { return wait({ tasks: [ load().then(check) ] }); });',
+            name: 'allows returning a call that receives a promise in a nested array'
+        },
+        {
+            code: 'it("", () => { return new Task(load().then(check)); });',
+            name: 'allows returning an instance that receives a promise'
+        },
+        {
+            code: 'it("", () => { return new Task(load().then(check)).start(); });',
+            name: 'allows returning a method call of an instance that receives a promise'
         }
     ],
     invalid: [
@@ -102,6 +122,16 @@ ruleTester.run('no-async-in-sync-tests', noAsyncInSyncTestsRule, {
             code: 'it("", () => { let count = 0; load().then(check); count++; return count; });',
             errors: [ { messageId, line: 1, column: 31, endLine: 1, endColumn: 49, suggestions: [] } ],
             name: 'reports a promise when a counter is returned'
+        },
+        {
+            code: 'it("", () => { load().then(check); return wait({ task: other }); });',
+            errors: [ { messageId, line: 1, column: 16, endLine: 1, endColumn: 34, suggestions: [] } ],
+            name: 'reports a promise when a call that receives another value in an object is returned'
+        },
+        {
+            code: 'it("", () => { load().then(check); return new Task(other); });',
+            errors: [ { messageId, line: 1, column: 16, endLine: 1, endColumn: 34, suggestions: [] } ],
+            name: 'reports a promise when an instance that receives another value is returned'
         }
     ]
 });
