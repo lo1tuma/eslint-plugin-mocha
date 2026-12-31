@@ -2,6 +2,8 @@ import type { Rule, Scope } from 'eslint';
 import { getLastOrThrow } from '../list.ts';
 import { asRuleNode } from './rule-node.ts';
 
+const declarationTypes: ReadonlySet<string> = new Set([ 'ClassName', 'FunctionName' ]);
+
 export function isNeverReassigned(variable: Readonly<Scope.Variable>): boolean {
     return variable.defs.length === 1 && variable.references.every(function (reference) {
         return reference.init === true || !reference.isWrite();
@@ -9,7 +11,7 @@ export function isNeverReassigned(variable: Readonly<Scope.Variable>): boolean {
 }
 
 export function getDefinedValue(definition: Readonly<Scope.Definition>): Rule.Node | null {
-    if (definition.type === 'FunctionName') {
+    if (declarationTypes.has(definition.type)) {
         return asRuleNode(definition.node);
     }
     if (definition.type !== 'Variable' || definition.node.id.type !== 'Identifier') {

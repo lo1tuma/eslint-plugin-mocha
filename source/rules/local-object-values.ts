@@ -5,12 +5,17 @@ import { getParentNode } from '../ast/node-types.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 import { getLastOrThrow } from '../list.ts';
 import { getStaticPropertyName } from '../tracked-callback-reference-state.ts';
+import { type ClassMember, findAccessibleMembers } from './class-members.ts';
 
 type Identifier = Extract<Rule.Node, { readonly type: 'Identifier'; }>;
 type MemberExpression = Extract<Rule.Node, { readonly type: 'MemberExpression'; }>;
-type ObjectMember = Readonly<Extract<Rule.Node, { readonly type: 'ObjectExpression'; }>['properties'][number]>;
-type Property = Extract<ObjectMember, { readonly type: 'Property'; }>;
+type NewExpression = Extract<Rule.Node, { readonly type: 'NewExpression'; }>;
+type ObjectExpression = Extract<Rule.Node, { readonly type: 'ObjectExpression'; }>;
+type ObjectMember = ClassMember | Readonly<ObjectExpression['properties'][number]>;
+type Property = Exclude<ObjectMember, { readonly type: 'SpreadElement'; }>;
 type AssignedProperty = { readonly name: string | undefined; readonly value: Rule.Node; };
+
+const callableKinds: ReadonlySet<string> = new Set([ 'constructor', 'init', 'method' ]);
 
 function findAssignedProperty(
     sourceCode: Readonly<SourceCode>,
@@ -67,19 +72,19 @@ function isPropertyWithName(
     property: ObjectMember,
     propertyName: string
 ): property is Property {
-    return property.type === 'Property' && getStaticPropertyName(sourceCode, property) === propertyName &&
-        property.kind === 'init';
+    return property.type !== 'SpreadElement' && getStaticPropertyName(sourceCode, property) === propertyName &&
+        (property.type === 'PropertyDefinition' || callableKinds.has(property.kind));
 }
 
-function getLiteralPropertyValues(
+function getDefinedPropertyValues(
     sourceCode: Readonly<SourceCode>,
     object: Readonly<Rule.Node> | null,
     propertyName: string
 ): readonly Rule.Node[] {
-    if (object?.type !== 'ObjectExpression') {
-        return [];
-    }
-    return object.properties.flatMap(function (property) {
+    const properties = object?.type === 'ObjectExpression'
+        ? object.properties
+        : findAccessibleMembers(sourceCode, object);
+    return properties.flatMap(function (property) {
         return isPropertyWithName(sourceCode, property, propertyName) ? asRuleNode(property.value) : [];
     });
 }
@@ -90,13 +95,13 @@ function getPropertyValues(
     propertyName: string
 ): readonly Rule.Node[] {
     if (object?.type !== 'Identifier') {
-        return getLiteralPropertyValues(sourceCode, object, propertyName);
+        return getDefinedPropertyValues(sourceCode, object, propertyName);
     }
     const assignedValues = getAssignedProperties(sourceCode, object).flatMap(function ({ name, value }) {
         return name === propertyName ? value : [];
     });
     return [
-        ...getLiteralPropertyValues(sourceCode, findCurrentValue(sourceCode, object), propertyName),
+        ...getDefinedPropertyValues(sourceCode, findCurrentValue(sourceCode, object), propertyName),
         ...assignedValues
     ];
 }
@@ -113,4 +118,11 @@ export function findPropertyValue(
     const storedObject = object.type === 'MemberExpression' ? findPropertyValue(sourceCode, object) : object;
     const values = getPropertyValues(sourceCode, storedObject, propertyName);
     return values.length === 1 ? getLastOrThrow(values) : null;
+}
+
+export function findConstructors(
+    sourceCode: Readonly<SourceCode>,
+    node: Readonly<NewExpression>
+): readonly Rule.Node[] {
+    return getDefinedPropertyValues(sourceCode, node, 'constructor');
 }
