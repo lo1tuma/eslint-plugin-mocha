@@ -90,6 +90,15 @@ it('foo', function (done) {
 });
 
 it('foo', function (done) {
+    const stream = {
+        end() {
+            done();
+        }
+    };
+    stream.end();
+});
+
+it('foo', function (done) {
     request.onload = () => {
         done();
     };

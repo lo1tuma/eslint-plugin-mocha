@@ -1,26 +1,27 @@
-import { findVariable } from '@eslint-community/eslint-utils';
 import type { Rule, SourceCode } from 'eslint';
-import { findConstantValue } from '../ast/constant-value.ts';
 import { getContainedValues } from '../ast/contained-values.ts';
-import { isFunction } from '../ast/node-types.ts';
+import { getParentNode, isFunction } from '../ast/node-types.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 import { findBoundFunction, findInvokedFunction } from '../tracked-callback-reference-state.ts';
+import { findAssignedPropertyValues, findPropertyValue, findVariableValue } from './local-object-values.ts';
 
 type CallExpression = Readonly<Parameters<Exclude<Rule.RuleListener['CallExpression'], undefined>>[0]>;
 type NewExpression = Readonly<Parameters<Exclude<Rule.RuleListener['NewExpression'], undefined>>[0]>;
-type Identifier = Extract<Rule.Node, { readonly type: 'Identifier'; }>;
 type AssignmentExpression = Extract<Rule.Node, { readonly type: 'AssignmentExpression'; }>;
 
+const containerTypes: ReadonlySet<string | undefined> = new Set([
+    'ArrayExpression',
+    'ObjectExpression',
+    'SpreadElement'
+]);
 const callTypes: ReadonlySet<string | undefined> = new Set([ 'CallExpression', 'NewExpression' ]);
-
-function findVariableValue(sourceCode: Readonly<SourceCode>, node: Readonly<Identifier>): Rule.Node | null {
-    const variable = findVariable(sourceCode.getScope(node), node.name);
-    return variable === null ? null : findConstantValue(variable);
-}
 
 function findContainedValues(sourceCode: Readonly<SourceCode>, node: Rule.Node): readonly (Rule.Node | null)[] {
     if (node.type === 'Identifier') {
-        return [ findVariableValue(sourceCode, node) ];
+        return [ findVariableValue(sourceCode, node), ...findAssignedPropertyValues(sourceCode, node) ];
+    }
+    if (node.type === 'MemberExpression') {
+        return [ findPropertyValue(sourceCode, node) ];
     }
     return [ ...getContainedValues(node).map(asRuleNode), findBoundFunction(sourceCode, node) ];
 }
@@ -70,15 +71,20 @@ function assignsToOtherObject(sourceCode: Readonly<SourceCode>, node: Readonly<A
         !isLocalContainer(sourceCode, asRuleNode(node.left.object));
 }
 
-function findOutermostCondition(node: Rule.Node): Rule.Node {
+function isPartOfParentValue(node: Rule.Node): boolean {
     const { parent } = node;
-    return parent?.type === 'ConditionalExpression' && !Object.is(parent.test, node)
-        ? findOutermostCondition(parent)
-        : node;
+    if (parent?.type === 'ConditionalExpression') {
+        return !Object.is(parent.test, node);
+    }
+    return parent?.type === 'Property' ? Object.is(parent.value, node) : containerTypes.has(parent?.type);
+}
+
+function findOutermostValue(node: Rule.Node): Rule.Node {
+    return isPartOfParentValue(node) ? findOutermostValue(getParentNode(node)) : node;
 }
 
 export function isHandedOffInPlace(sourceCode: Readonly<SourceCode>, node: Rule.Node): boolean {
-    const { parent } = findOutermostCondition(node);
+    const { parent } = findOutermostValue(node);
     if (parent?.type === 'AssignmentExpression') {
         return assignsToOtherObject(sourceCode, parent);
     }
