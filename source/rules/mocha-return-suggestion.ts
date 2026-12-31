@@ -1,7 +1,7 @@
 import { isArrowToken } from '@eslint-community/eslint-utils';
 import type { AST, Rule, SourceCode } from 'eslint';
 import { expectNodeRange } from '../ast/node-location.ts';
-import type { AnyFunction, ReturnStatement } from '../ast/node-types.ts';
+import { type AnyFunction, getParentNode, type ReturnStatement } from '../ast/node-types.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 import { expectReturnedExpression } from '../ast/return-statement.ts';
 import type { TraversableNode } from '../ast/visit-child-nodes.ts';
@@ -44,6 +44,18 @@ function isFinalStatement(
     statement: Readonly<ReturnStatement>
 ): boolean {
     return Object.is(sourceCode.getTokenAfter(statement), sourceCode.getLastToken(callback.body));
+}
+
+const loopTypes: ReadonlySet<string> = new Set([
+    'ForInStatement',
+    'ForOfStatement',
+    'ForStatement',
+    'WhileStatement'
+]);
+
+function isInsideLoop(callback: Readonly<AnyFunction>, node: Readonly<Rule.Node>): boolean {
+    const parent = getParentNode(node);
+    return !Object.is(parent, callback.body) && (loopTypes.has(parent.type) || isInsideLoop(callback, parent));
 }
 
 function replaceFinalReturn(
@@ -95,7 +107,7 @@ export function prepareReturnEdit(
         return expandArrowBody(sourceCode, callback, awaitsResult);
     }
 
-    return isFinalStatement(sourceCode, callback, statement)
+    return isFinalStatement(sourceCode, callback, statement) && !isInsideLoop(callback, asRuleNode(statement))
         ? replaceFinalReturn(sourceCode, statement, awaitsResult)
         : null;
 }
