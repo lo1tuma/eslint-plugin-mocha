@@ -9,8 +9,24 @@ import { getLastOrThrow } from '../list.ts';
 
 type ReturnEdit = Readonly<Rule.Fix>;
 
+const asyncFunctionKeywordCount = 2;
+const declarationKeywords: ReadonlySet<string> = new Set([ 'class', 'function' ]);
+const blockOrContinuationStarts: ReadonlySet<string> = new Set([ '(', '[', '{' ]);
+const continuationTokenTypes: ReadonlySet<string> = new Set([ 'RegularExpression', 'Template' ]);
+
+function startsLikeDeclaration(source: Readonly<SourceCode>, precedingToken: Readonly<AST.Token>): boolean {
+    return source.getTokensAfter(precedingToken, asyncFunctionKeywordCount).some(function (token) {
+        return declarationKeywords.has(token.value);
+    });
+}
+
+function startsLikeBlockOrContinuation(source: Readonly<SourceCode>, precedingToken: Readonly<AST.Token>): boolean {
+    const { type, value } = getLastOrThrow(source.getTokensAfter(precedingToken, 1));
+    return continuationTokenTypes.has(type) || blockOrContinuationStarts.has(value);
+}
+
 function dropReturnToken(source: Readonly<SourceCode>, keyword: Readonly<AST.Token>): ReturnEdit | null {
-    if (getLastOrThrow(source.getTokensAfter(keyword, 1)).value === '(') {
+    if (startsLikeBlockOrContinuation(source, keyword) || startsLikeDeclaration(source, keyword)) {
         return null;
     }
     const [ start, end ] = keyword.range;
@@ -50,11 +66,15 @@ function expandArrowBody(
         filter: isArrowToken,
         count: 1
     }));
+    const addsAwait = shouldAddAwait(awaitsResult, callback.body);
+    if (!addsAwait && startsLikeDeclaration(sourceCode, arrow)) {
+        return null;
+    }
     const first = getLastOrThrow(sourceCode.getTokensAfter(arrow, 1));
     const [ , end ] = expectNodeRange(callback);
     const body = sourceCode.text.slice(first.range[0], end);
     const trivia = sourceCode.text.slice(arrow.range[1], first.range[0]);
-    const prefix = shouldAddAwait(awaitsResult, callback.body) ? 'await ' : '';
+    const prefix = addsAwait ? 'await ' : '';
     return {
         range: [ arrow.range[1], end ],
         text: ` {${trivia === '' ? ' ' : trivia}${prefix}${body}; }`
