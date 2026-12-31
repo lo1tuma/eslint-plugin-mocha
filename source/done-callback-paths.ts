@@ -1,16 +1,15 @@
 import type { Rule, SourceCode } from 'eslint';
 import { asRuleNode } from './ast/rule-node.ts';
 import { applyDestructuredValue, type DestructuringAssignment } from './destructured-bindings.ts';
+import { isOrHoldsCallback } from './held-callback.ts';
 import {
     applyBindingSourceValue,
     applyContainerPropertyAssignment as applyTrackedContainerPropertyAssignment,
     clonePendingPathState,
     createHandledPendingPathState,
     createInitialPendingPathState,
-    getTrackedContainerPropertiesFromExpression,
     haveSamePendingPathStates,
     isTrackedCallbackCallee,
-    isTrackedCallbackExpression,
     mergeIncomingPendingPathStates,
     type PendingPathState,
     type TrackedBinding
@@ -55,18 +54,6 @@ type AnalysisContext = {
     readonly sourceCode: Readonly<SourceCode>;
 };
 
-function isHandledHandoffExpression(
-    sourceCode: Readonly<SourceCode>,
-    node: Readonly<Rule.Node>,
-    state: Readonly<PendingPathState>
-): boolean {
-    if (isTrackedCallbackExpression(sourceCode, node, state)) {
-        return true;
-    }
-
-    return (getTrackedContainerPropertiesFromExpression(sourceCode, node, state)?.size ?? 0) > 0;
-}
-
 function callFinishesPendingPaths(
     sourceCode: Readonly<SourceCode>,
     node: Readonly<CallExpressionNode>,
@@ -78,7 +65,7 @@ function callFinishesPendingPaths(
 
     return node.arguments.some(function (argument) {
         const candidate = argument.type === 'SpreadElement' ? argument.argument : argument;
-        return isHandledHandoffExpression(sourceCode, asRuleNode(candidate), state);
+        return isOrHoldsCallback(sourceCode, asRuleNode(candidate), state);
     });
 }
 
@@ -88,7 +75,7 @@ function handsOffCallback(
     state: Readonly<PendingPathState>
 ): boolean {
     if (operation.type === 'valueHandoff') {
-        return isHandledHandoffExpression(sourceCode, operation.node, state);
+        return isOrHoldsCallback(sourceCode, operation.node, state);
     }
 
     return operation.type === 'callbackHandoff' || callFinishesPendingPaths(sourceCode, operation.node, state);
