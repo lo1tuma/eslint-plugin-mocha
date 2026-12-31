@@ -1,4 +1,4 @@
-import type { Rule } from 'eslint';
+import type { Rule, SourceCode } from 'eslint';
 import { type AnyFunction, isFunction } from '../ast/node-types.ts';
 import { splitReturnValues } from '../ast/return-values.ts';
 import type { TraversableNode } from '../ast/visit-child-nodes.ts';
@@ -18,6 +18,12 @@ type CallbackPath = {
 };
 type IsPromiseValue = (expression: Readonly<TraversableNode>) => boolean;
 type ReportSynchronousExpressions = (callback: Readonly<AnyFunction>, expressions: readonly TraversableNode[]) => void;
+type CompletionTracking = {
+    readonly sourceCode: Readonly<SourceCode>;
+    readonly callbacks: Readonly<WeakSet<Rule.Node>>;
+    readonly isPromiseValue: IsPromiseValue;
+    readonly report: ReportSynchronousExpressions;
+};
 type SynchronousPaths = {
     readonly direct: ReadonlySet<Segment>;
     readonly overridden: ReadonlySet<Segment>;
@@ -126,6 +132,14 @@ function createCallbackPath(isPromiseValue: IsPromiseValue): CallbackPath {
     };
 }
 
+function declaresOnlyUnusedVariables(sourceCode: Readonly<SourceCode>, node: Readonly<Rule.Node>): boolean {
+    return sourceCode.getDeclaredVariables(node).every(function ({ references }) {
+        return references.every(function (reference) {
+            return !reference.isRead();
+        });
+    });
+}
+
 function getCallbackExpressions(
     callback: Readonly<AnyFunction>,
     path: Readonly<CallbackPath>,
@@ -143,10 +157,9 @@ function getCallbackExpressions(
 }
 
 export function trackMochaCompletionPaths(
-    callbacks: Readonly<WeakSet<Rule.Node>>,
-    isPromiseValue: IsPromiseValue,
-    report: ReportSynchronousExpressions
+    completionTracking: Readonly<CompletionTracking>
 ): Rule.RuleListener {
+    const { sourceCode, callbacks, isPromiseValue, report } = completionTracking;
     const callbackPaths = new Map<Rule.CodePath | null, CallbackPath>();
     let currentCodePath: Rule.CodePath | null = null;
 
@@ -165,6 +178,12 @@ export function trackMochaCompletionPaths(
         },
         'ExpressionStatement:exit'(node) {
             callbackPaths.get(currentCodePath)?.recordStatement(node.expression);
+        },
+        'VariableDeclarator:exit'(node) {
+            const value = node.init ?? null;
+            if (value !== null && declaresOnlyUnusedVariables(sourceCode, node)) {
+                callbackPaths.get(currentCodePath)?.recordStatement(value);
+            }
         },
         'ReturnStatement:exit'(node) {
             callbackPaths.get(currentCodePath)?.recordReturn(node.argument ?? null);

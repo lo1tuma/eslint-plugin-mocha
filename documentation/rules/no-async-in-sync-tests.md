@@ -32,11 +32,11 @@ This rule supports the following options:
 
 The rule checks synchronous Mocha tests and hooks for two patterns:
 
-- Promise-based work that is started without being returned.
+- Promise-based work that is started without being returned. A promise in a variable counts when nothing uses that variable.
 - Callback-based work where an inline callback starts with an `err` or `error` parameter.
 - Scheduled async work started via APIs such as `setTimeout`, `queueMicrotask`, or `process.nextTick`.
 
-When TypeScript parser services with type information are available, promise detection uses the exact `PromiseLike` return type of the expression. Without type information, the rule falls back to `.then()`, `.catch()`, and `.finally()` call chains. A returned value then also counts as a promise when it comes from a method such as `Promise.all()`, from a call that receives such a promise, or from a variable that one was assigned to.
+When TypeScript parser services with type information are available, promise detection uses the exact `PromiseLike` return type of the expression. Without type information, the rule falls back to `.then()`, `.catch()`, and `.finally()` call chains. A returned value then also counts as a promise when it comes from a method such as `Promise.all()`, from a call or constructor that receives such a promise, also inside an array or object, or from a variable that one was assigned to.
 
 The following patterns are considered warnings:
 
@@ -52,6 +52,10 @@ it('loads data', function () {
     loadData().then(function (result) {
         expect(result).to.deep.equal({ ok: true });
     });
+});
+
+it('loads data', function () {
+    const loading = loadData().then(check);
 });
 
 before(function () {

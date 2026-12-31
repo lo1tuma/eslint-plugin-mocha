@@ -240,9 +240,14 @@ export const noAsyncInSyncTestsRule: Readonly<Rule.RuleModule> = {
         }
 
         return createMochaVisitors(context, {
-            ...trackMochaCompletionPaths(callbacks, function (expression) {
-                return isReturnedPromise(sourceCode, parserServices, expression);
-            }, reportUnexpectedAsyncOperations),
+            ...trackMochaCompletionPaths({
+                sourceCode,
+                callbacks,
+                isPromiseValue(expression) {
+                    return isReturnedPromise(sourceCode, parserServices, expression);
+                },
+                report: reportUnexpectedAsyncOperations
+            }),
             anyTestEntityCallback({ node, type }) {
                 if (type !== 'suite' && node.async !== true && !hasCallbackParameter(node)) {
                     callbacks.add(node);
