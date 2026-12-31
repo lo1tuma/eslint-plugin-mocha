@@ -32,7 +32,7 @@ This rule supports the following options:
 
 The rule checks synchronous Mocha tests and hooks for two patterns:
 
-- Promise-based work that is started without being returned.
+- Promise-based work that is started without being returned. A promise in a variable counts when nothing uses that variable.
 - Callback-based work where an inline callback starts with an `err` or `error` parameter.
 - Scheduled async work started via APIs such as `setTimeout`, `queueMicrotask`, or `process.nextTick`.
 
@@ -52,6 +52,10 @@ it('loads data', function () {
     loadData().then(function (result) {
         expect(result).to.deep.equal({ ok: true });
     });
+});
+
+it('loads data', function () {
+    const loading = loadData().then(check);
 });
 
 before(function () {
