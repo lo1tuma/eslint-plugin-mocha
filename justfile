@@ -48,9 +48,6 @@ test-bench:
 
 test: test-unit-with-coverage test-bench
 
-coveralls:
-    coveralls < ./target/coverage/lcov.info
-
 pack-preview: compile
     packtory preview
 

@@ -20,7 +20,6 @@
     "ignoreDependencies": [
         "@ls-lint/ls-lint",
         "c8",
-        "coveralls",
         "eslint-doc-generator",
         "jscpd",
         "pr-log"
