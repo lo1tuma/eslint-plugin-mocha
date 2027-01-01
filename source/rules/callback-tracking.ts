@@ -6,7 +6,7 @@ import { reduceWithArgs } from '../list.ts';
 import { isThisSkipCall } from '../mocha/skip-member.ts';
 import { createCallbackAssignmentVisitors } from './callback-assignments.ts';
 import { createCallbackHandoffs } from './callback-handoffs.ts';
-import { createValueHandoffVisitors, getConstructorArguments, isHandedOffInPlace } from './handed-off-values.ts';
+import { createValueHandoffVisitors, findConstructionValues, isHandedOffInPlace } from './handed-off-values.ts';
 import {
     createTrackedCallbackFunction,
     isDirectTrackedCallbackFunction,
@@ -48,6 +48,15 @@ function recordThrowPoint(trackedFunction: Readonly<TrackedCallbackFunction> | u
         const precedingOperations = operationsBySegmentId.get(segment.id)?.length ?? 0;
         tryCompletions.recordThrowPoint(segment, { node, parallelPath, precedingOperations });
     });
+}
+
+function findInheritedCallbackBinding(
+    trackedFunctions: ReadonlyMap<Rule.CodePath | null, TrackedCallbackFunction | undefined>,
+    codePath: Readonly<Rule.CodePath> | null
+): TrackedCallbackFunction['callbackBinding'] | undefined {
+    return codePath?.origin === 'class-field-initializer'
+        ? findInheritedCallbackBinding(trackedFunctions, codePath.upper)
+        : trackedFunctions.get(codePath)?.callbackBinding;
 }
 
 export function createTrackedCallbackVisitors(
@@ -122,7 +131,7 @@ export function createTrackedCallbackVisitors(
             const trackedFunction = createTrackedCallbackFunction({
                 sourceCode: context.sourceCode,
                 trackedCallbackNodes,
-                inheritedCallbackBinding: trackedFunctions.get(codePath.upper)?.callbackBinding,
+                inheritedCallbackBinding: findInheritedCallbackBinding(trackedFunctions, codePath.upper),
                 codePath,
                 node
             });
@@ -192,7 +201,7 @@ export function createTrackedCallbackVisitors(
 
         'NewExpression:exit'(node) {
             recordThrowPoint(trackedFunctions.get(currentCodePath), node);
-            getConstructorArguments(node).forEach(recordValueHandoff);
+            findConstructionValues(context.sourceCode, node).forEach(recordValueHandoff);
         },
 
         'ImportExpression:exit'(node) {

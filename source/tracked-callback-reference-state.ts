@@ -6,13 +6,15 @@ import { asRuleNode } from './ast/rule-node.ts';
 import { getLastOrThrow } from './list.ts';
 
 type MemberExpressionNode = Readonly<Parameters<Exclude<Rule.RuleListener['MemberExpression'], undefined>>[0]>;
-type PropertyNode = Readonly<Parameters<Exclude<Rule.RuleListener['Property'], undefined>>[0]>;
+type PropertyDefinitionNode = Readonly<Parameters<Exclude<Rule.RuleListener['PropertyDefinition'], undefined>>[0]>;
 type IdentifierNode = Readonly<Parameters<Exclude<Rule.RuleListener['Identifier'], undefined>>[0]>;
 type ObjectExpressionNode = Readonly<Parameters<Exclude<Rule.RuleListener['ObjectExpression'], undefined>>[0]>;
 type IdentifierLike = Readonly<Pick<IdentifierNode, 'name' | 'type'>>;
 type MemberExpressionLike = Readonly<Pick<MemberExpressionNode, 'computed' | 'object' | 'property' | 'type'>>;
-type PropertyLike = Readonly<Pick<PropertyNode, 'computed' | 'key' | 'type'>>;
-type PropertyKeyNode = Readonly<MemberExpressionLike['property'] | PropertyLike['key']>;
+type PropertyLike = Readonly<Pick<PropertyDefinitionNode, 'computed' | 'key'>> & {
+    readonly type: 'MethodDefinition' | 'Property' | 'PropertyDefinition';
+};
+type PropertyKeyNode = Readonly<MemberExpressionLike['property']>;
 
 const dynamicPropertyName = '<dynamic>';
 const bindingMethodNames: ReadonlySet<string | undefined> = new Set([ 'bind' ]);

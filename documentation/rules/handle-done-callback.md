@@ -99,6 +99,15 @@ it('foo', function (done) {
 });
 
 it('foo', function (done) {
+    class Listener {
+        end() {
+            done();
+        }
+    }
+    asyncFunction(new Listener());
+});
+
+it('foo', function (done) {
     request.onload = () => {
         done();
     };

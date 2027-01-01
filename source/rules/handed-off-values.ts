@@ -4,11 +4,12 @@ import { findCurrentValue } from '../ast/current-value.ts';
 import { getParentNode, isFunction } from '../ast/node-types.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 import { findBoundFunction, findInvokedFunction, type TrackedBinding } from '../tracked-callback-reference-state.ts';
-import { findAssignedPropertyValues, findPropertyValue } from './local-object-values.ts';
+import { findMemberValues } from './class-members.ts';
+import { findAssignedPropertyValues, findConstructors, findPropertyValue } from './local-object-values.ts';
 import { isReadableOuterVariable } from './outer-variable.ts';
 
 type CallExpression = Readonly<Parameters<Exclude<Rule.RuleListener['CallExpression'], undefined>>[0]>;
-type NewExpression = Readonly<Parameters<Exclude<Rule.RuleListener['NewExpression'], undefined>>[0]>;
+type NewExpression = Extract<Rule.Node, { readonly type: 'NewExpression'; }>;
 
 const containerTypes: ReadonlySet<string> = new Set([
     'ArrayExpression',
@@ -24,7 +25,11 @@ function findContainedValues(sourceCode: Readonly<SourceCode>, node: Rule.Node):
     if (node.type === 'MemberExpression') {
         return [ findPropertyValue(sourceCode, node) ];
     }
-    return [ ...getContainedValues(node).map(asRuleNode), findBoundFunction(sourceCode, node) ];
+    return [
+        ...getContainedValues(node).map(asRuleNode),
+        ...findMemberValues(sourceCode, node),
+        findBoundFunction(sourceCode, node)
+    ];
 }
 
 function addContainedValues(
@@ -55,8 +60,11 @@ export function findCalledOrPassedValues(
     return addContainedValues(sourceCode, [ calledFunction, ...node.arguments.map(asRuleNode) ]);
 }
 
-export function getConstructorArguments(node: NewExpression): readonly Rule.Node[] {
-    return node.arguments.map(asRuleNode);
+export function findConstructionValues(
+    sourceCode: Readonly<SourceCode>,
+    node: NewExpression
+): readonly Rule.Node[] {
+    return [ ...findConstructors(sourceCode, node), ...node.arguments.map(asRuleNode) ];
 }
 
 function isLocalContainer(sourceCode: Readonly<SourceCode>, node: Rule.Node): boolean {
