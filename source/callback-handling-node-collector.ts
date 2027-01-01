@@ -6,17 +6,16 @@ import {
     type CallbackPathState,
     clonePathState,
     collectEntryStates,
-    mergePathStates,
     updatePathState
 } from './callback-handling-state.ts';
 import { enqueueNextSegments } from './segment-queue.ts';
 import type { PathSegment } from './path-steps.ts';
 
 type PathState = CallbackPathState;
-type StateCombination = (states: readonly PathState[]) => readonly PathState[];
+export type StateReduction = (states: readonly PathState[]) => readonly PathState[];
 type PendingSegmentCollection = {
     readonly exitStatesBySegmentId: ReadonlyMap<string, readonly PathState[]>;
-    readonly hasTooManyStates: boolean;
+    readonly stateCount: number;
     readonly pendingSegments: readonly PathSegment[];
     readonly queuedSegmentIds: ReadonlySet<string>;
     readonly reportedNodeSet: WeakSet<Rule.Node>;
@@ -35,7 +34,8 @@ type ReportedNodeSelector = (
     operation: Readonly<CallbackHandlingOperation>
 ) => Rule.Node | undefined;
 type PathAnalysis = {
-    readonly combineStates: StateCombination;
+    readonly reduceStates: StateReduction;
+    readonly stateLimit: number;
     readonly selectReportedNode: ReportedNodeSelector;
 };
 
@@ -89,8 +89,8 @@ function keepDistinctStates(states: readonly PathState[]): readonly PathState[] 
     });
 }
 
-function mergeStates(states: readonly PathState[]): readonly PathState[] {
-    return [ mergePathStates(states) ];
+function keepAllStates(states: readonly PathState[]): readonly PathState[] {
+    return states;
 }
 
 function areStateListsSame(left: readonly PathState[], right: readonly PathState[]): boolean {
@@ -113,7 +113,7 @@ function continueWithExitStates(
     return {
         ...collection,
         exitStatesBySegmentId: new Map([ ...collection.exitStatesBySegmentId, [ segment.id, exitStates ] ]),
-        hasTooManyStates: exitStates.length > separateStateLimit,
+        stateCount: exitStates.length,
         pendingSegments,
         queuedSegmentIds
     };
@@ -125,7 +125,9 @@ function processPendingSegment(
     segment: PathSegment,
     analysis: PathAnalysis
 ): PendingSegmentCollection {
-    const entryStates = analysis.combineStates(collectEntryStates(context, segment, collection.exitStatesBySegmentId));
+    const entryStates = keepDistinctStates(
+        analysis.reduceStates(collectEntryStates(context, segment, collection.exitStatesBySegmentId))
+    );
     const visits = entryStates.map(function (entryState) {
         return collectSegmentReportedNodes(context, entryState, segment, analysis.selectReportedNode);
     });
@@ -140,7 +142,7 @@ function processPendingSegment(
         return visit.exitState;
     });
     const previousExitStates = collection.exitStatesBySegmentId.get(segment.id) ?? [];
-    const exitStates = analysis.combineStates([ ...previousExitStates, ...exitStatesOfVisits ]);
+    const exitStates = keepDistinctStates(analysis.reduceStates([ ...previousExitStates, ...exitStatesOfVisits ]));
 
     return areStateListsSame(previousExitStates, exitStates)
         ? { ...collection, reportedNodes }
@@ -154,7 +156,7 @@ function createPendingSegmentCollection(
 
     return {
         exitStatesBySegmentId: new Map(),
-        hasTooManyStates: false,
+        stateCount: 0,
         pendingSegments: [ context.codePath.initialSegment ],
         queuedSegmentIds,
         reportedNodeSet: new WeakSet(),
@@ -194,7 +196,7 @@ function processPendingSegments(
 ): PendingSegmentCollection {
     let collection = createPendingSegmentCollection(context);
 
-    while (hasPendingSegment(collection) && !collection.hasTooManyStates) {
+    while (hasPendingSegment(collection) && collection.stateCount <= analysis.stateLimit) {
         const [ segment, nextCollection ] = dropPendingSegment(collection);
         collection = processPendingSegment(context, nextCollection, segment, analysis);
     }
@@ -204,10 +206,21 @@ function processPendingSegments(
 
 export function collectCallbackHandlingNodes(
     context: Readonly<CallbackHandlingContext>,
-    selectReportedNode: ReportedNodeSelector
+    selectReportedNode: ReportedNodeSelector,
+    reduceManyStates: StateReduction
 ): readonly Rule.Node[] {
-    const separatePaths = processPendingSegments(context, { combineStates: keepDistinctStates, selectReportedNode });
-    return separatePaths.hasTooManyStates
-        ? processPendingSegments(context, { combineStates: mergeStates, selectReportedNode }).reportedNodes
-        : separatePaths.reportedNodes;
+    const separatePaths = processPendingSegments(context, {
+        reduceStates: keepAllStates,
+        selectReportedNode,
+        stateLimit: separateStateLimit
+    });
+    if (!hasPendingSegment(separatePaths)) {
+        return separatePaths.reportedNodes;
+    }
+    return processPendingSegments(context, {
+        reduceStates: reduceManyStates,
+        selectReportedNode,
+        stateLimit: Number.POSITIVE_INFINITY
+    })
+        .reportedNodes;
 }

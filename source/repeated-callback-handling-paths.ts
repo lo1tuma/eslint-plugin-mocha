@@ -6,6 +6,7 @@ import {
     type CallbackPathState,
     isRepeatedCallbackHandlingCall
 } from './callback-handling-state.ts';
+import { separateReferencePairs } from './callback-reference-pairs.ts';
 
 function getRepeatedCallbackHandlingNode(
     context: Readonly<CallbackHandlingContext>,
@@ -20,5 +21,5 @@ function getRepeatedCallbackHandlingNode(
 export function collectRepeatedCallbackHandlingNodes(
     context: Readonly<CallbackHandlingContext>
 ): readonly Rule.Node[] {
-    return collectCallbackHandlingNodes(context, getRepeatedCallbackHandlingNode);
+    return collectCallbackHandlingNodes(context, getRepeatedCallbackHandlingNode, separateReferencePairs);
 }
