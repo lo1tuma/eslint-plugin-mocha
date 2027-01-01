@@ -5,7 +5,8 @@ import { getParentNode, isFunction } from '../ast/node-types.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 import { findBoundFunction, findInvokedFunction, type TrackedBinding } from '../tracked-callback-reference-state.ts';
 import { findMemberValues } from '../ast/class-members.ts';
-import { findAssignedPropertyValues, findConstructors, findPropertyValue } from './local-object-values.ts';
+import { resolveThisObject } from '../ast/this-object.ts';
+import { findAssignedPropertyValues, findConstructors, findPropertyValues } from './local-object-values.ts';
 import { isReadableOuterVariable } from './outer-variable.ts';
 
 type CallExpression = Readonly<Parameters<Exclude<Rule.RuleListener['CallExpression'], undefined>>[0]>;
@@ -18,12 +19,13 @@ const containerTypes: ReadonlySet<string> = new Set([
 ]);
 const callTypes: ReadonlySet<string> = new Set([ 'CallExpression', 'NewExpression' ]);
 
-function findContainedValues(sourceCode: Readonly<SourceCode>, node: Rule.Node): readonly (Rule.Node | null)[] {
+function findContainedValues(sourceCode: Readonly<SourceCode>, value: Rule.Node): readonly (Rule.Node | null)[] {
+    const node = resolveThisObject(sourceCode, value);
     if (node.type === 'Identifier') {
         return [ findCurrentValue(sourceCode, node), ...findAssignedPropertyValues(sourceCode, node) ];
     }
     if (node.type === 'MemberExpression') {
-        return [ findPropertyValue(sourceCode, node) ];
+        return findPropertyValues(sourceCode, node);
     }
     return [
         ...getContainedValues(node).map(asRuleNode),

@@ -6,6 +6,7 @@ import { findCurrentValue } from './current-value.ts';
 import { getParentNode } from './node-types.ts';
 import { asRuleNode } from './rule-node.ts';
 import { getStaticPropertyName } from './static-property-name.ts';
+import { resolveThisObject } from './this-object.ts';
 
 type MemberExpression = Extract<Rule.Node, { readonly type: 'MemberExpression'; }>;
 type MemberCheck = (member: Readonly<MemberExpression>) => boolean;
@@ -57,7 +58,7 @@ function readProperty(
         ? container.properties.filter(function (property) {
             return property.type === 'Property';
         })
-        : findAccessibleFields(sourceCode, container);
+        : findAccessibleFields(sourceCode, container).toReversed();
     const property = properties.findLast(function (candidate) {
         return getStaticPropertyName(sourceCode, candidate) === propertyName;
     });
@@ -71,19 +72,20 @@ function findValue(
     node: Readonly<Rule.Node>,
     changesValue: MemberCheck
 ): Rule.Node | null {
-    if (node.type === 'Identifier') {
-        return findUnchangedVariableValue(sourceCode, node, changesValue);
+    const value = resolveThisObject(sourceCode, node);
+    if (value.type === 'Identifier') {
+        return findUnchangedVariableValue(sourceCode, value, changesValue);
     }
-    if (node.type !== 'MemberExpression') {
-        return node;
+    if (value.type !== 'MemberExpression') {
+        return value;
     }
-    const propertyName = getStaticPropertyName(sourceCode, node);
+    const propertyName = getStaticPropertyName(sourceCode, value);
 
     function changesProperty(member: Readonly<MemberExpression>): boolean {
         return isWritten(member) && [ propertyName, undefined ].includes(getStaticPropertyName(sourceCode, member));
     }
 
-    const object = findValue(sourceCode, asRuleNode(node.object), changesProperty);
+    const object = findValue(sourceCode, asRuleNode(value.object), changesProperty);
     const container = object?.type === 'Identifier'
         ? findUnchangedVariableValue(sourceCode, object, changesProperty)
         : object;
