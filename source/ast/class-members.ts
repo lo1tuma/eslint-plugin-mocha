@@ -13,7 +13,7 @@ const classTypes: ReadonlySet<string | undefined> = new Set([ 'ClassDeclaration'
 const memberTypes: ReadonlySet<string> = new Set([ 'MethodDefinition', 'PropertyDefinition' ]);
 const thisOwnerTypes: ReadonlySet<string> = new Set([ 'FunctionDeclaration', 'FunctionExpression' ]);
 
-function isClass(node: Readonly<Rule.Node> | null): node is Class {
+export function isClass(node: Readonly<Rule.Node> | null): node is Class {
     return classTypes.has(node?.type);
 }
 
@@ -119,6 +119,13 @@ export function findAccessibleMembers(
 ): readonly ClassMember[] {
     const receiver = object === null ? null : findReceiver(sourceCode, object);
     return receiver === null ? [] : getReceiverMembers(sourceCode, receiver);
+}
+
+export function findAccessibleFields(
+    sourceCode: Readonly<SourceCode>,
+    object: Readonly<Rule.Node>
+): readonly ClassMember[] {
+    return findAccessibleMembers(sourceCode, object).filter(isField);
 }
 
 export function findMemberValues(

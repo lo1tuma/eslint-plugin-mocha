@@ -1,4 +1,5 @@
 import type { Rule, SourceCode } from 'eslint';
+import { findAccessibleFields } from '../ast/class-members.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 import type { CallbackHandlingOperation } from '../callback-handling-state.ts';
 import { getDestructuringAssignments } from '../destructured-bindings.ts';
@@ -60,6 +61,14 @@ export function createCallbackAssignmentVisitors(
                 target: getTrackedBinding(sourceCode, node.id),
                 type: 'bindingAssignment'
             });
+        },
+
+        'ClassDeclaration:exit'(node) {
+            if (findAccessibleFields(sourceCode, node).length > 0) {
+                sourceCode.getDeclaredVariables(node).forEach(function (target) {
+                    recordOperation({ node, source: node, target, type: 'bindingAssignment' });
+                });
+            }
         },
 
         'AssignmentExpression:exit'(node) {
