@@ -4,12 +4,11 @@ import { findCurrentValue, isInDeclaringBlock } from '../ast/current-value.ts';
 import { getParentNode } from '../ast/node-types.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 import { getLastOrThrow } from '../list.ts';
-import { getStaticPropertyName } from '../tracked-callback-reference-state.ts';
-import { type ClassMember, findAccessibleMembers } from './class-members.ts';
+import { getStaticPropertyName } from '../ast/static-property-name.ts';
+import { type ClassMember, findAccessibleMembers } from '../ast/class-members.ts';
 
 type Identifier = Extract<Rule.Node, { readonly type: 'Identifier'; }>;
 type MemberExpression = Extract<Rule.Node, { readonly type: 'MemberExpression'; }>;
-type NewExpression = Extract<Rule.Node, { readonly type: 'NewExpression'; }>;
 type ObjectExpression = Extract<Rule.Node, { readonly type: 'ObjectExpression'; }>;
 type ObjectMember = ClassMember | Readonly<ObjectExpression['properties'][number]>;
 type Property = Exclude<ObjectMember, { readonly type: 'SpreadElement'; }>;
@@ -122,7 +121,7 @@ export function findPropertyValue(
 
 export function findConstructors(
     sourceCode: Readonly<SourceCode>,
-    node: Readonly<NewExpression>
+    node: Readonly<Rule.Node>
 ): readonly Rule.Node[] {
     return getDefinedPropertyValues(sourceCode, node, 'constructor');
 }

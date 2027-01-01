@@ -89,6 +89,12 @@ ruleTester.run('no-done-twice', noDoneTwiceRule, {
 
     invalid: [
         {
+            code:
+                'it("title", function (done) { class Stub { end = done; } const stub = new Stub(); stub.end(); done(); });',
+            errors: [ { message, line: 1, column: 95, endLine: 1, endColumn: 101 } ],
+            name: 'reports a completion after calling the callback in a class field'
+        },
+        {
             code: 'it("title", function (done) { done(); done.call(null); });',
             errors: [ { message, line: 1, column: 39, endLine: 1, endColumn: 54 } ],
             name: 'reports a repeated completion with call()'

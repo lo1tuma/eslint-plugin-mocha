@@ -1,4 +1,5 @@
 import type { Rule, SourceCode } from 'eslint';
+import { findMemberValues, isClass } from './ast/class-members.ts';
 import { getContainedValues } from './ast/contained-values.ts';
 import { findCurrentValue } from './ast/current-value.ts';
 import { asRuleNode } from './ast/rule-node.ts';
@@ -15,15 +16,21 @@ export function isOrHoldsCallback(
 ): boolean {
     const searchedNodes = new Set<Rule.Node>();
 
+    function isCallback(node: Readonly<Rule.Node>): boolean {
+        return isTrackedCallbackExpression(sourceCode, node, state);
+    }
+
     function holdsCallback(node: Readonly<Rule.Node>): boolean {
         if (searchedNodes.has(node)) {
             return false;
         }
         searchedNodes.add(node);
-        const nestedValues = getContainedValues(findCurrentValue(sourceCode, node) ?? node).map(asRuleNode);
+        const value = findCurrentValue(sourceCode, node) ?? node;
+        const memberValues = findMemberValues(sourceCode, value);
         return getTrackedContainerPropertiesFromExpression(sourceCode, node, state) !== undefined ||
-            nestedValues.some(holdsCallback);
+            [ ...getContainedValues(value).map(asRuleNode), ...memberValues ].some(holdsCallback) ||
+            isClass(value) && memberValues.some(isCallback);
     }
 
-    return isTrackedCallbackExpression(sourceCode, expression, state) || holdsCallback(expression);
+    return isCallback(expression) || holdsCallback(expression);
 }

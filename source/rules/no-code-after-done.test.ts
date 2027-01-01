@@ -11,6 +11,10 @@ const typescriptLanguageOptions = { parser: { meta, parseForESLint } };
 ruleTester.run('no-code-after-done', noCodeAfterDoneRule, {
     valid: [
         {
+            code: 'it("title", function (done) { done(); class Stub { static end() {} } });',
+            name: 'allows declaring a class without static fields after a completion'
+        },
+        {
             code: 'it("title", function (done) { done(); done(); done(); });',
             name: 'ignores every repeated call of done'
         },
