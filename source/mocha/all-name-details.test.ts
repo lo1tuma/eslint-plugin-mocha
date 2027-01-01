@@ -16,6 +16,21 @@ suite('all-name-details', function () {
         }));
     });
 
+    test('ignores unknown keys of custom names', function () {
+        const customName = { name: 'custom', type: 'testCase', interface: 'BDD' } as const;
+        const customNameWithUnknownKeys = {
+            ...customName,
+            path: [ 'other' ],
+            modifier: 'exclusive',
+            config: 'timeout'
+        };
+
+        assert.deepStrictEqual(
+            getAllNames([ customNameWithUnknownKeys ], 'BDD'),
+            getAllNames([ customName ], 'BDD')
+        );
+    });
+
     test('filters custom names by the configured interface', function () {
         const names = getAllNames([
             { name: 'custom', type: 'suite', interface: 'BDD' },
