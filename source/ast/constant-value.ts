@@ -8,7 +8,7 @@ export function isNeverReassigned(variable: Readonly<Scope.Variable>): boolean {
     });
 }
 
-function getDefinedValue(definition: Readonly<Scope.Definition>): Rule.Node | null {
+export function getDefinedValue(definition: Readonly<Scope.Definition>): Rule.Node | null {
     if (definition.type === 'FunctionName') {
         return asRuleNode(definition.node);
     }
