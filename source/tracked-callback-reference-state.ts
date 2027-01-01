@@ -5,6 +5,7 @@ import { type ClassMember, findAccessibleFields } from './ast/class-members.ts';
 import { findCurrentValue } from './ast/current-value.ts';
 import { asRuleNode } from './ast/rule-node.ts';
 import { getStaticPropertyName, type MemberExpressionLike } from './ast/static-property-name.ts';
+import { findUnchangedValue } from './ast/unchanged-value.ts';
 import { getLastOrThrow } from './list.ts';
 
 type IdentifierNode = Readonly<Parameters<Exclude<Rule.RuleListener['Identifier'], undefined>>[0]>;
@@ -312,17 +313,6 @@ function getReferencedValue(sourceCode: Readonly<SourceCode>, node: Readonly<Rul
     return boundFunction === null ? node : getReferencedValue(sourceCode, boundFunction);
 }
 
-function findAccessedFieldValue(sourceCode: Readonly<SourceCode>, node: Readonly<Rule.Node>): Rule.Node | null {
-    if (node.type !== 'MemberExpression') {
-        return null;
-    }
-    const propertyName = getStaticPropertyName(sourceCode, node);
-    const accessedField = findAccessibleFields(sourceCode, asRuleNode(node.object)).find(function (field) {
-        return getStaticPropertyName(sourceCode, field) === propertyName;
-    });
-    return accessedField === undefined ? null : asRuleNode(accessedField.value);
-}
-
 function isTrackedReference(
     sourceCode: Readonly<SourceCode>,
     node: Readonly<Rule.Node>,
@@ -341,9 +331,10 @@ export function isTrackedCallbackExpression(
     node: Readonly<Rule.Node>,
     state: Readonly<TrackedReferenceState>
 ): boolean {
-    const fieldValue = findAccessedFieldValue(sourceCode, getReferencedValue(sourceCode, node));
+    const reference = getReferencedValue(sourceCode, node);
+    const propertyValue = reference.type === 'MemberExpression' ? findUnchangedValue(sourceCode, reference) : null;
     return isTrackedReference(sourceCode, node, state) ||
-        fieldValue !== null && isTrackedReference(sourceCode, fieldValue, state);
+        propertyValue !== null && isTrackedReference(sourceCode, propertyValue, state);
 }
 
 export function isTrackedCallbackCallee(

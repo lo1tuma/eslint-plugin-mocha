@@ -3,11 +3,21 @@ import { findMemberValues, isClass } from './ast/class-members.ts';
 import { getContainedValues } from './ast/contained-values.ts';
 import { findCurrentValue } from './ast/current-value.ts';
 import { asRuleNode } from './ast/rule-node.ts';
+import { findUnchangedValue } from './ast/unchanged-value.ts';
 import {
     getTrackedContainerPropertiesFromExpression,
     isTrackedCallbackExpression,
     type TrackedReferenceState
 } from './tracked-callback-reference-state.ts';
+
+function findHeldValues(sourceCode: Readonly<SourceCode>, node: Readonly<Rule.Node>): readonly Rule.Node[] {
+    const value = findCurrentValue(sourceCode, node) ?? node;
+    return [
+        ...getContainedValues(value).map(asRuleNode),
+        ...findMemberValues(sourceCode, value),
+        findUnchangedValue(sourceCode, node) ?? node
+    ];
+}
 
 export function isOrHoldsCallback(
     sourceCode: Readonly<SourceCode>,
@@ -26,10 +36,9 @@ export function isOrHoldsCallback(
         }
         searchedNodes.add(node);
         const value = findCurrentValue(sourceCode, node) ?? node;
-        const memberValues = findMemberValues(sourceCode, value);
         return getTrackedContainerPropertiesFromExpression(sourceCode, node, state) !== undefined ||
-            [ ...getContainedValues(value).map(asRuleNode), ...memberValues ].some(holdsCallback) ||
-            isClass(value) && memberValues.some(isCallback);
+            findHeldValues(sourceCode, node).some(holdsCallback) ||
+            isClass(value) && findMemberValues(sourceCode, value).some(isCallback);
     }
 
     return isCallback(expression) || holdsCallback(expression);
