@@ -1,20 +1,14 @@
-import { findVariable, getStringIfConstant } from '@eslint-community/eslint-utils';
+import { findVariable } from '@eslint-community/eslint-utils';
 import type { Rule, Scope, SourceCode } from 'eslint';
 import { findConstantValue, isNeverReassigned } from './ast/constant-value.ts';
 import { findCurrentValue } from './ast/current-value.ts';
 import { asRuleNode } from './ast/rule-node.ts';
+import { getStaticPropertyName, type MemberExpressionLike } from './ast/static-property-name.ts';
 import { getLastOrThrow } from './list.ts';
 
-type MemberExpressionNode = Readonly<Parameters<Exclude<Rule.RuleListener['MemberExpression'], undefined>>[0]>;
-type PropertyDefinitionNode = Readonly<Parameters<Exclude<Rule.RuleListener['PropertyDefinition'], undefined>>[0]>;
 type IdentifierNode = Readonly<Parameters<Exclude<Rule.RuleListener['Identifier'], undefined>>[0]>;
 type ObjectExpressionNode = Readonly<Parameters<Exclude<Rule.RuleListener['ObjectExpression'], undefined>>[0]>;
 type IdentifierLike = Readonly<Pick<IdentifierNode, 'name' | 'type'>>;
-type MemberExpressionLike = Readonly<Pick<MemberExpressionNode, 'computed' | 'object' | 'property' | 'type'>>;
-type PropertyLike = Readonly<Pick<PropertyDefinitionNode, 'computed' | 'key'>> & {
-    readonly type: 'MethodDefinition' | 'Property' | 'PropertyDefinition';
-};
-type PropertyKeyNode = Readonly<MemberExpressionLike['property']>;
 
 const dynamicPropertyName = '<dynamic>';
 const bindingMethodNames: ReadonlySet<string | undefined> = new Set([ 'bind' ]);
@@ -85,43 +79,6 @@ function hasPendingPathStates(
     states: readonly Readonly<PendingPathState>[]
 ): states is NonEmptyPendingPathStates {
     return states.length > 0;
-}
-
-function getPropertyNode(node: MemberExpressionLike | PropertyLike): PropertyKeyNode {
-    if (node.type === 'MemberExpression') {
-        return node.property;
-    }
-
-    return node.key;
-}
-
-function getComputedPropertyName(
-    sourceCode: Readonly<SourceCode>,
-    node: MemberExpressionLike | PropertyLike
-): string | undefined {
-    return getStringIfConstant(asRuleNode(getPropertyNode(node)), sourceCode.getScope(asRuleNode(node))) ?? undefined;
-}
-
-function getNamedPropertyName(node: MemberExpressionLike | PropertyLike): string | undefined {
-    const keyNode = getPropertyNode(node);
-
-    if (keyNode.type === 'Identifier') {
-        return keyNode.name;
-    }
-    if (keyNode.type === 'Literal' && keyNode.value !== null) {
-        return String(keyNode.value);
-    }
-
-    return undefined;
-}
-
-export function getStaticPropertyName(
-    sourceCode: Readonly<SourceCode>,
-    node: MemberExpressionLike | PropertyLike
-): string | undefined {
-    return node.computed
-        ? getComputedPropertyName(sourceCode, node)
-        : getNamedPropertyName(node);
 }
 
 export function getMemberExpressionBindingAndProperty(

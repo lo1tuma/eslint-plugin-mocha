@@ -1,9 +1,9 @@
 import type { Rule, SourceCode } from 'eslint';
 import { isIdentifier } from './ast/node-types.ts';
 import { asRuleNode } from './ast/rule-node.ts';
+import { getStaticPropertyName } from './ast/static-property-name.ts';
 import {
     clearTrackedBinding,
-    getStaticPropertyName,
     getTrackedBinding,
     getTrackedContainerPropertiesFromExpression,
     type TrackedBinding,

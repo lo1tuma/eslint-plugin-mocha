@@ -1,8 +1,8 @@
 import type { Rule, SourceCode } from 'eslint';
-import { findCurrentValue } from '../ast/current-value.ts';
-import { getParentNode } from '../ast/node-types.ts';
-import { asRuleNode } from '../ast/rule-node.ts';
-import { getStaticPropertyName } from '../tracked-callback-reference-state.ts';
+import { findCurrentValue } from './current-value.ts';
+import { getParentNode } from './node-types.ts';
+import { asRuleNode } from './rule-node.ts';
+import { getStaticPropertyName } from './static-property-name.ts';
 
 type Class = Extract<Rule.Node, { readonly type: 'ClassDeclaration' | 'ClassExpression'; }>;
 type ClassElement = Readonly<Class['body']['body'][number]>;

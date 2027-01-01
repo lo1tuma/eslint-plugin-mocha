@@ -4,8 +4,8 @@ import { findCurrentValue, isInDeclaringBlock } from '../ast/current-value.ts';
 import { getParentNode } from '../ast/node-types.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 import { getLastOrThrow } from '../list.ts';
-import { getStaticPropertyName } from '../tracked-callback-reference-state.ts';
-import { type ClassMember, findAccessibleMembers } from './class-members.ts';
+import { getStaticPropertyName } from '../ast/static-property-name.ts';
+import { type ClassMember, findAccessibleMembers } from '../ast/class-members.ts';
 
 type Identifier = Extract<Rule.Node, { readonly type: 'Identifier'; }>;
 type MemberExpression = Extract<Rule.Node, { readonly type: 'MemberExpression'; }>;

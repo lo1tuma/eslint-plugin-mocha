@@ -4,7 +4,7 @@ import { findCurrentValue } from '../ast/current-value.ts';
 import { getParentNode, isFunction } from '../ast/node-types.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 import { findBoundFunction, findInvokedFunction, type TrackedBinding } from '../tracked-callback-reference-state.ts';
-import { findMemberValues } from './class-members.ts';
+import { findMemberValues } from '../ast/class-members.ts';
 import { findAssignedPropertyValues, findConstructors, findPropertyValue } from './local-object-values.ts';
 import { isReadableOuterVariable } from './outer-variable.ts';
 
