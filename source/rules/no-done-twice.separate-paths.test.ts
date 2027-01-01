@@ -4,8 +4,8 @@ import {
 import { noDoneTwiceRule } from './no-done-twice.ts';
 
 const ruleTester = new RuleTester();
-const separatelyTrackedConditions = 3;
-const tooManyConditions = 5;
+const fewConditions = 3;
+const manyConditions = 6;
 const moveInBranch = 'if (ready()) { finish = done; done = other; } finish(); done();';
 
 function createTest(statements: string): string {
@@ -19,13 +19,11 @@ function createTestWithConditions(count: number, statements: string): string {
     return createTest([ ...conditions, statements ].join(' '));
 }
 
-function resetAliases(count: number): string {
-    return Array
-        .from({ length: count }, function (_value, index) {
-            return `alias${index} = other;`;
-        })
-        .join(' ');
-}
+const resetManyAliases = Array
+    .from({ length: manyConditions }, function (_value, index) {
+        return `alias${index} = other;`;
+    })
+    .join(' ');
 
 ruleTester.run('no-done-twice', noDoneTwiceRule, {
     valid: [
@@ -48,8 +46,15 @@ ruleTester.run('no-done-twice', noDoneTwiceRule, {
             name: 'allows a callback that is moved to a property in every iteration'
         },
         {
-            code: createTestWithConditions(separatelyTrackedConditions, moveInBranch),
+            code: createTestWithConditions(fewConditions, moveInBranch),
             name: 'allows calling both variables after a few other conditional assignments'
+        },
+        {
+            code: createTestWithConditions(
+                manyConditions,
+                `if (ready()) { other(); }\n${resetManyAliases}\n${moveInBranch}`
+            ),
+            name: 'allows calling both variables after many other conditional assignments'
         }
     ],
     invalid: [
@@ -65,11 +70,11 @@ ruleTester.run('no-done-twice', noDoneTwiceRule, {
         },
         {
             code: createTestWithConditions(
-                tooManyConditions,
-                `if (ready()) { other(); }\n${resetAliases(tooManyConditions)}\n${moveInBranch}`
+                manyConditions,
+                `${resetManyAliases}\nif (ready()) { finish = done; } finish(); done();`
             ),
-            errors: [ { messageId: 'unexpectedDoneTwice', line: 3, column: 57, endLine: 3, endColumn: 63 } ],
-            name: 'reports a possible second call when there are too many paths to follow separately'
+            errors: [ { messageId: 'unexpectedDoneTwice', line: 2, column: 43, endLine: 2, endColumn: 49 } ],
+            name: 'reports calling both variables after many other conditional assignments'
         }
     ]
 });

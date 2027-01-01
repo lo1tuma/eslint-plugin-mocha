@@ -2,7 +2,11 @@ import assert from 'node:assert';
 import type { Rule } from 'eslint';
 import { suite, test } from 'mocha';
 import { collectCallbackHandlingNodes } from './callback-handling-node-collector.ts';
-import type { CallbackHandlingOperation } from './callback-handling-state.ts';
+import type {
+    CallbackHandlingContext,
+    CallbackHandlingOperation,
+    CallbackPathState
+} from './callback-handling-state.ts';
 
 type MutableSegment = {
     readonly id: string;
@@ -87,12 +91,78 @@ function createSourceCode(): Rule.RuleContext['sourceCode'] {
     return Object.create(null) as Rule.RuleContext['sourceCode'];
 }
 
+function createSourceCodeWithEmptyScope(): Rule.RuleContext['sourceCode'] {
+    return {
+        getScope() {
+            return { set: new Map(), upper: null };
+        }
+    } as unknown as Rule.RuleContext['sourceCode'];
+}
+
 function bindingAssignment(node: Readonly<Rule.Node>, target: string): CallbackHandlingOperation {
     return {
         node,
         source: null,
         target,
         type: 'bindingAssignment'
+    };
+}
+
+function keepStates(states: readonly CallbackPathState[]): readonly CallbackPathState[] {
+    return states;
+}
+
+function markStatesHandled(states: readonly CallbackPathState[]): readonly CallbackPathState[] {
+    return states.map(function (state) {
+        return { ...state, callbackHandled: true };
+    });
+}
+
+function reportUnhandledState(
+    _context: Readonly<CallbackHandlingContext>,
+    state: Readonly<CallbackPathState>,
+    operation: Readonly<CallbackHandlingOperation>
+): Rule.Node | undefined {
+    return state.callbackHandled ? undefined : operation.node;
+}
+
+const assignedNode = identifier('assigned');
+const lastNode = identifier('last');
+
+function createContextWithConditionalAliases(aliasCount: number): CallbackHandlingContext {
+    const indexes = Array.from({ length: aliasCount }, function (_value, index) {
+        return index;
+    });
+    const edges = indexes.flatMap(function (index): readonly SegmentEdge[] {
+        return [
+            [ `condition${index}`, `assignment${index}` ],
+            [ `condition${index}`, `condition${index + 1}` ],
+            [ `assignment${index}`, `condition${index + 1}` ]
+        ];
+    });
+    const last = `condition${aliasCount}`;
+    const segmentIds = new Set([ ...edges.flat(), 'last' ]);
+    const segments = createSegmentGraph(Array.from(segmentIds), [ ...edges, [ last, 'last' ] ]);
+    const assignments = indexes.map(function (index) {
+        const assignment: CallbackHandlingOperation = {
+            node: assignedNode,
+            source: identifier('done'),
+            target: `alias${index}`,
+            type: 'bindingAssignment'
+        };
+        return [ `assignment${index}`, [ assignment ] ] as const;
+    });
+    const resets = indexes.map(function (index) {
+        return bindingAssignment(lastNode, `alias${index}`);
+    });
+    return {
+        callbackBinding: 'done',
+        codePath: createCodePath(readSegment(segments, 'condition0')),
+        operationsBySegmentId: new Map<string, readonly CallbackHandlingOperation[]>([ ...assignments, [
+            'last',
+            resets
+        ] ]),
+        sourceCode: createSourceCodeWithEmptyScope()
     };
 }
 
@@ -109,7 +179,8 @@ suite('collectCallbackHandlingNodes()', function () {
             },
             function () {
                 return undefined;
-            }
+            },
+            keepStates
         );
 
         assert.deepStrictEqual(result, []);
@@ -133,7 +204,8 @@ suite('collectCallbackHandlingNodes()', function () {
             },
             function (_context, _pathState, operation) {
                 return operation.node;
-            }
+            },
+            keepStates
         );
 
         assert.deepStrictEqual(result, [ firstNode, secondNode ]);
@@ -162,7 +234,8 @@ suite('collectCallbackHandlingNodes()', function () {
             },
             function (_context, _pathState, operation) {
                 return operation.node;
-            }
+            },
+            keepStates
         );
 
         assert.deepStrictEqual(result, [ conditionNode, bodyNode ]);
@@ -200,9 +273,30 @@ suite('collectCallbackHandlingNodes()', function () {
                 }
 
                 return undefined;
-            }
+            },
+            keepStates
         );
 
         assert.strictEqual(rightVisits, 1);
+    });
+
+    test('keeps up to 16 states without reducing them', function () {
+        const result = collectCallbackHandlingNodes(
+            createContextWithConditionalAliases(4),
+            reportUnhandledState,
+            markStatesHandled
+        );
+
+        assert.deepStrictEqual(result, [ assignedNode, lastNode ]);
+    });
+
+    test('reduces the states of every segment when a segment has more than 16', function () {
+        const result = collectCallbackHandlingNodes(
+            createContextWithConditionalAliases(5),
+            reportUnhandledState,
+            markStatesHandled
+        );
+
+        assert.deepStrictEqual(result, []);
     });
 });

@@ -287,7 +287,7 @@ function mergeContainerProperties(
     return containerPropertiesByBinding;
 }
 
-function mergeReferenceStates(
+export function mergeReferenceStates(
     states: readonly Readonly<TrackedReferenceState>[]
 ): TrackedReferenceState {
     return {
@@ -405,11 +405,13 @@ export function getCodeAfterCallbackHandlingNode(
         : undefined;
 }
 
-export function mergePathStates(states: readonly Readonly<CallbackPathState>[]): CallbackPathState {
+export function mergePathStates(
+    states: readonly Readonly<CallbackPathState>[]
+): readonly [CallbackPathState] {
     const handledStates = states.filter(function (state) {
         return state.callbackHandled;
     });
-    return {
+    return [ {
         callbackHandled: handledStates.length > 0,
         handledReferences: mergeReferenceStates(states.map(function (state) {
             return state.handledReferences;
@@ -423,7 +425,7 @@ export function mergePathStates(states: readonly Readonly<CallbackPathState>[]):
         sharedReferences: intersectReferences(states.map(function (state) {
             return state.sharedReferences;
         }))
-    };
+    } ];
 }
 
 export function collectEntryStates(

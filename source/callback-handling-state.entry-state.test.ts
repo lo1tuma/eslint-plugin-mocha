@@ -148,6 +148,20 @@ function createVisitedState(unhandledAliases: readonly string[]): CallbackPathSt
     });
 }
 
+function createStateWithAliasOnSomePaths(): CallbackPathState {
+    const [ mergedState ] = mergePathStates([
+        createPathState({
+            callbackHandled: false,
+            handledAliases: [],
+            handledContainerProperties: [],
+            unhandledAliases: [ 'done', 'finish' ]
+        }),
+        initialState
+    ]);
+
+    return mergedState;
+}
+
 suite('callback handling entry state helpers', function () {
     test('updatePathState() ignores unknown delegate calls', function () {
         const nextState = updatePathState(
@@ -167,7 +181,7 @@ suite('callback handling entry state helpers', function () {
 
     suite('mergePathStates()', function () {
         test('merges tracked container properties', function () {
-            const state = mergePathStates([ 'complete', 'finish' ].map(function (propertyName) {
+            const [ state ] = mergePathStates([ 'complete', 'finish' ].map(function (propertyName) {
                 return createPathState({
                     callbackHandled: false,
                     handledAliases: [],
@@ -183,44 +197,48 @@ suite('callback handling entry state helpers', function () {
         });
 
         test('marks the callback as handled when one state handled it', function () {
-            const state = mergePathStates([ createVisitedState([ 'done' ]), initialState ]);
+            const [ state ] = mergePathStates([ createVisitedState([ 'done' ]), initialState ]);
 
             assert.strictEqual(state.callbackHandled, true);
         });
 
         test('keeps the callback unhandled when no state handled it', function () {
-            const state = mergePathStates([ initialState, initialState ]);
+            const [ state ] = mergePathStates([ initialState, initialState ]);
 
             assert.strictEqual(state.callbackHandled, false);
         });
 
         test('ignores states without a handled callback for the shared handled references', function () {
-            const state = mergePathStates([ createVisitedState([ 'finish' ]), initialState ]);
+            const [ state ] = mergePathStates([ createVisitedState([ 'finish' ]), initialState ]);
 
             assert.deepStrictEqual(state.sharedHandledReferences.aliasBindings, new Set([ 'done' ]));
         });
 
         test('shares only the references that every state has', function () {
-            const state = mergePathStates([ createVisitedState([ 'done', 'finish' ]), initialState ]);
+            const [ state ] = mergePathStates([ createVisitedState([ 'done', 'finish' ]), initialState ]);
 
             assert.deepStrictEqual(state.sharedReferences.aliasBindings, new Set([ 'done' ]));
         });
     });
 
     test('updatePathState() handles only the shared references when a shared reference is called', function () {
-        const mergedState = mergePathStates([
-            createPathState({
-                callbackHandled: false,
-                handledAliases: [],
-                handledContainerProperties: [],
-                unhandledAliases: [ 'done', 'finish' ]
-            }),
-            initialState
-        ]);
-
-        const nextState = updatePathState(createSourceCode(), mergedState, callOperation(identifier('done'), []));
+        const nextState = updatePathState(
+            createSourceCode(),
+            createStateWithAliasOnSomePaths(),
+            callOperation(identifier('done'), [])
+        );
 
         assert.deepStrictEqual(nextState.sharedHandledReferences.aliasBindings, new Set([ 'done' ]));
+    });
+
+    test('updatePathState() handles all references when a reference of some paths is called', function () {
+        const nextState = updatePathState(
+            createSourceCode(),
+            createStateWithAliasOnSomePaths(),
+            callOperation(identifier('finish'), [])
+        );
+
+        assert.deepStrictEqual(nextState.sharedHandledReferences.aliasBindings, new Set([ 'done', 'finish' ]));
     });
 
     test('collectEntryStates() keeps the states of all predecessors separate', function () {
