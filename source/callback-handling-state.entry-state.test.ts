@@ -5,7 +5,8 @@ import {
     type CallbackHandlingContext,
     type CallbackHandlingOperation,
     type CallbackPathState,
-    createEntryState,
+    collectEntryStates,
+    mergePathStates,
     updatePathState
 } from './callback-handling-state.ts';
 
@@ -76,16 +77,6 @@ function identifier(name: string): IdentifierNode {
     return { name, type: 'Identifier' } as unknown as IdentifierNode;
 }
 
-function readStringBindings(bindings: ReadonlySet<unknown>): string[] {
-    return Array.from(bindings, function (binding) {
-        if (typeof binding !== 'string') {
-            throw new TypeError('Expected string binding.');
-        }
-
-        return binding;
-    });
-}
-
 function setParent(node: Readonly<Rule.Node> | null | undefined, parent: Readonly<Rule.Node>): void {
     if (node !== null && node !== undefined) {
         const nodeWithParent = node as Rule.Node & { readonly parent: Rule.Node; };
@@ -141,6 +132,22 @@ function createPathState(overrides: PathStateOptions): CallbackPathState {
     };
 }
 
+const initialState = createPathState({
+    callbackHandled: false,
+    handledAliases: [],
+    handledContainerProperties: [],
+    unhandledAliases: [ 'done' ]
+});
+
+function createVisitedState(unhandledAliases: readonly string[]): CallbackPathState {
+    return createPathState({
+        callbackHandled: true,
+        handledAliases: [ 'done' ],
+        handledContainerProperties: [],
+        unhandledAliases
+    });
+}
+
 suite('callback handling entry state helpers', function () {
     test('updatePathState() ignores unknown delegate calls', function () {
         const nextState = updatePathState(
@@ -158,108 +165,115 @@ suite('callback handling entry state helpers', function () {
         assert.deepStrictEqual(Array.from(nextState.handledReferences.aliasBindings, String), []);
     });
 
-    test('createEntryState() merges tracked container properties from previous states', function () {
-        const start = createSegment('start');
-        const left = createSegment('left');
-        const right = createSegment('right');
-        const end = createSegmentWithPredecessors('end', [ left, right ]);
+    suite('mergePathStates()', function () {
+        test('merges tracked container properties', function () {
+            const state = mergePathStates([ 'complete', 'finish' ].map(function (propertyName) {
+                return createPathState({
+                    callbackHandled: false,
+                    handledAliases: [],
+                    handledContainerProperties: [ [ 'callbacks', [ propertyName ] ] ],
+                    unhandledAliases: [ 'done' ]
+                });
+            }));
 
-        const entryState = createEntryState(
-            createContext(createCodePath(start, [ end ])),
-            asCodePathSegment(end),
-            new Map([
-                [
-                    'left',
-                    createPathState({
-                        callbackHandled: false,
-                        handledAliases: [],
-                        handledContainerProperties: [ [ 'callbacks', [ 'complete' ] ] ],
-                        unhandledAliases: [ 'done' ]
-                    })
-                ],
-                [
-                    'right',
-                    createPathState({
-                        callbackHandled: false,
-                        handledAliases: [],
-                        handledContainerProperties: [ [ 'callbacks', [ 'finish' ] ] ],
-                        unhandledAliases: [ 'done' ]
-                    })
-                ]
-            ])
-        );
+            assert.deepStrictEqual(
+                state.handledReferences.containerPropertiesByBinding.get('callbacks'),
+                new Set([ 'complete', 'finish' ])
+            );
+        });
 
-        assert.deepStrictEqual(
-            Array.from(entryState.handledReferences.containerPropertiesByBinding.get('callbacks') ?? []).toSorted(
-                function (currentValue, nextValue) {
-                    return currentValue.localeCompare(nextValue);
-                }
-            ),
-            [ 'complete', 'finish' ]
-        );
+        test('marks the callback as handled when one state handled it', function () {
+            const state = mergePathStates([ createVisitedState([ 'done' ]), initialState ]);
+
+            assert.strictEqual(state.callbackHandled, true);
+        });
+
+        test('keeps the callback unhandled when no state handled it', function () {
+            const state = mergePathStates([ initialState, initialState ]);
+
+            assert.strictEqual(state.callbackHandled, false);
+        });
+
+        test('ignores states without a handled callback for the shared handled references', function () {
+            const state = mergePathStates([ createVisitedState([ 'finish' ]), initialState ]);
+
+            assert.deepStrictEqual(state.sharedHandledReferences.aliasBindings, new Set([ 'done' ]));
+        });
+
+        test('shares only the references that every state has', function () {
+            const state = mergePathStates([ createVisitedState([ 'done', 'finish' ]), initialState ]);
+
+            assert.deepStrictEqual(state.sharedReferences.aliasBindings, new Set([ 'done' ]));
+        });
     });
 
-    test('createEntryState() returns the initial callback state for initial and predecessor-less segments', function () {
+    test('updatePathState() handles only the shared references when a shared reference is called', function () {
+        const mergedState = mergePathStates([
+            createPathState({
+                callbackHandled: false,
+                handledAliases: [],
+                handledContainerProperties: [],
+                unhandledAliases: [ 'done', 'finish' ]
+            }),
+            initialState
+        ]);
+
+        const nextState = updatePathState(createSourceCode(), mergedState, callOperation(identifier('done'), []));
+
+        assert.deepStrictEqual(nextState.sharedHandledReferences.aliasBindings, new Set([ 'done' ]));
+    });
+
+    test('collectEntryStates() keeps the states of all predecessors separate', function () {
+        const start = createSegment('start');
+        const end = createSegmentWithPredecessors('end', [ createSegment('left'), createSegment('right') ]);
+        const leftState = createVisitedState([ 'left' ]);
+        const rightState = createVisitedState([ 'right' ]);
+
+        const entryStates = collectEntryStates(
+            createContext(createCodePath(start, [ end ])),
+            asCodePathSegment(end),
+            new Map([ [ 'left', [ leftState ] ], [ 'right', [ rightState ] ] ])
+        );
+
+        assert.deepStrictEqual(entryStates, [ leftState, rightState ]);
+    });
+
+    test('collectEntryStates() returns the initial state for a segment without predecessors', function () {
         const start = createSegment('start');
         const orphan = createSegment('orphan');
-        const handlingContext = createContext(createCodePath(start, [ start ]));
 
-        const initialState = createEntryState(handlingContext, asCodePathSegment(start), new Map());
-        const orphanState = createEntryState(handlingContext, asCodePathSegment(orphan), new Map());
+        const entryStates = collectEntryStates(
+            createContext(createCodePath(start, [ orphan ])),
+            asCodePathSegment(orphan),
+            new Map()
+        );
 
-        assert.deepStrictEqual(Array.from(initialState.unhandledReferences.aliasBindings), [ 'done' ]);
-        assert.deepStrictEqual(Array.from(orphanState.unhandledReferences.aliasBindings), [ 'done' ]);
+        assert.deepStrictEqual(entryStates, [ initialState ]);
     });
 
-    test('createEntryState() ignores predecessor states for the initial segment', function () {
-        const previous = createSegment('previous');
-        const start = createSegmentWithPredecessors('start', [ previous ]);
+    test('collectEntryStates() ignores predecessor states for the initial segment', function () {
+        const start = createSegmentWithPredecessors('start', [ createSegment('previous') ]);
 
-        const initialState = createEntryState(
+        const entryStates = collectEntryStates(
             createContext(createCodePath(start, [ start ])),
             asCodePathSegment(start),
-            new Map([
-                [
-                    'previous',
-                    createPathState({
-                        callbackHandled: true,
-                        handledAliases: [ 'done' ],
-                        handledContainerProperties: [],
-                        unhandledAliases: [ 'done', 'finish' ]
-                    })
-                ]
-            ])
+            new Map([ [ 'previous', [ createVisitedState([ 'finish' ]) ] ] ])
         );
 
-        assert.strictEqual(initialState.callbackHandled, false);
-        assert.deepStrictEqual(Array.from(initialState.handledReferences.aliasBindings), []);
-        assert.deepStrictEqual(Array.from(initialState.unhandledReferences.aliasBindings), [ 'done' ]);
+        assert.deepStrictEqual(entryStates, [ initialState ]);
     });
 
-    test('createEntryState() ignores predecessors that were not visited yet', function () {
+    test('collectEntryStates() ignores predecessors that were not visited yet', function () {
         const start = createSegment('start');
-        const left = createSegment('left');
-        const missing = createSegment('missing');
-        const end = createSegmentWithPredecessors('end', [ left, missing ]);
+        const end = createSegmentWithPredecessors('end', [ createSegment('left'), createSegment('missing') ]);
+        const leftState = createVisitedState([ 'finish' ]);
 
-        const entryState = createEntryState(
+        const entryStates = collectEntryStates(
             createContext(createCodePath(start, [ end ])),
             asCodePathSegment(end),
-            new Map([
-                [
-                    'left',
-                    createPathState({
-                        callbackHandled: true,
-                        handledAliases: [ 'done' ],
-                        handledContainerProperties: [],
-                        unhandledAliases: [ 'finish' ]
-                    })
-                ]
-            ])
+            new Map([ [ 'left', [ leftState ] ] ])
         );
 
-        assert.strictEqual(entryState.callbackHandled, true);
-        assert.deepStrictEqual(Array.from(entryState.handledReferences.aliasBindings), [ 'done' ]);
-        assert.deepStrictEqual(readStringBindings(entryState.unhandledReferences.aliasBindings), [ 'finish' ]);
+        assert.deepStrictEqual(entryStates, [ leftState ]);
     });
 });

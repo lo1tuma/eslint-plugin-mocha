@@ -426,28 +426,15 @@ export function mergePathStates(states: readonly Readonly<CallbackPathState>[]):
     };
 }
 
-function mergeIncomingPathStates(
-    callbackBinding: TrackedBinding,
-    previousStates: readonly Readonly<CallbackPathState>[]
-): CallbackPathState {
-    return previousStates.length === 0
-        ? createInitialPathState(callbackBinding)
-        : mergePathStates(previousStates);
-}
-
-export function createEntryState(
+export function collectEntryStates(
     context: Readonly<CallbackHandlingContext>,
     segment: PathSegment,
-    exitStatesBySegmentId: ReadonlyMap<string, Readonly<CallbackPathState>>
-): CallbackPathState {
-    if (segment.id === context.codePath.initialSegment.id) {
-        return createInitialPathState(context.callbackBinding);
-    }
-
-    return mergeIncomingPathStates(
-        context.callbackBinding,
-        segment.prevSegments.flatMap(function (previousSegment) {
+    exitStatesBySegmentId: ReadonlyMap<string, readonly CallbackPathState[]>
+): readonly CallbackPathState[] {
+    const previousStates = segment.id === context.codePath.initialSegment.id
+        ? []
+        : segment.prevSegments.flatMap(function (previousSegment) {
             return exitStatesBySegmentId.get(previousSegment.id) ?? [];
-        })
-    );
+        });
+    return previousStates.length === 0 ? [ createInitialPathState(context.callbackBinding) ] : previousStates;
 }
