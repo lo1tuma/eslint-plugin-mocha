@@ -56,8 +56,10 @@ export function findCalledOrPassedValues(
     node: CallExpression
 ): readonly Rule.Node[] {
     const callee = asRuleNode(node.callee);
-    const calledFunction = findInvokedFunction(sourceCode, callee) ?? callee;
-    return addContainedValues(sourceCode, [ calledFunction, ...node.arguments.map(asRuleNode) ]);
+    const calledFunctions = callee.type === 'Super'
+        ? findConstructors(sourceCode, callee)
+        : [ findInvokedFunction(sourceCode, callee) ?? callee ];
+    return addContainedValues(sourceCode, [ ...calledFunctions, ...node.arguments.map(asRuleNode) ]);
 }
 
 export function findConstructionValues(
