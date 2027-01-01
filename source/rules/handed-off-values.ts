@@ -2,19 +2,19 @@ import type { Rule, SourceCode } from 'eslint';
 import { getContainedValues } from '../ast/contained-values.ts';
 import { getParentNode, isFunction } from '../ast/node-types.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
-import { findBoundFunction, findInvokedFunction } from '../tracked-callback-reference-state.ts';
+import { findBoundFunction, findInvokedFunction, type TrackedBinding } from '../tracked-callback-reference-state.ts';
 import { findAssignedPropertyValues, findPropertyValue, findVariableValue } from './local-object-values.ts';
+import { isReadableOuterVariable } from './outer-variable.ts';
 
 type CallExpression = Readonly<Parameters<Exclude<Rule.RuleListener['CallExpression'], undefined>>[0]>;
 type NewExpression = Readonly<Parameters<Exclude<Rule.RuleListener['NewExpression'], undefined>>[0]>;
-type AssignmentExpression = Extract<Rule.Node, { readonly type: 'AssignmentExpression'; }>;
 
-const containerTypes: ReadonlySet<string | undefined> = new Set([
+const containerTypes: ReadonlySet<string> = new Set([
     'ArrayExpression',
     'ObjectExpression',
     'SpreadElement'
 ]);
-const callTypes: ReadonlySet<string | undefined> = new Set([ 'CallExpression', 'NewExpression' ]);
+const callTypes: ReadonlySet<string> = new Set([ 'CallExpression', 'NewExpression' ]);
 
 function findContainedValues(sourceCode: Readonly<SourceCode>, node: Rule.Node): readonly (Rule.Node | null)[] {
     if (node.type === 'Identifier') {
@@ -66,38 +66,48 @@ function isLocalContainer(sourceCode: Readonly<SourceCode>, node: Rule.Node): bo
     return value?.type === 'ObjectExpression' || value?.type === 'ArrayExpression';
 }
 
-function assignsToOtherObject(sourceCode: Readonly<SourceCode>, node: Readonly<AssignmentExpression>): boolean {
-    return node.operator === '=' && node.left.type === 'MemberExpression' &&
-        !isLocalContainer(sourceCode, asRuleNode(node.left.object));
+function isReadableOutsideOfTest(
+    sourceCode: Readonly<SourceCode>,
+    target: Rule.Node,
+    callbackBinding: TrackedBinding
+): boolean {
+    if (target.type === 'Identifier') {
+        return isReadableOuterVariable(sourceCode, target, callbackBinding);
+    }
+    return target.type === 'MemberExpression' && !isLocalContainer(sourceCode, asRuleNode(target.object));
 }
 
 function isPartOfParentValue(node: Rule.Node): boolean {
-    const { parent } = node;
-    if (parent?.type === 'ConditionalExpression') {
+    const parent = getParentNode(node);
+    if (parent.type === 'ConditionalExpression') {
         return !Object.is(parent.test, node);
     }
-    return parent?.type === 'Property' ? Object.is(parent.value, node) : containerTypes.has(parent?.type);
+    return parent.type === 'Property' ? Object.is(parent.value, node) : containerTypes.has(parent.type);
 }
 
 function findOutermostValue(node: Rule.Node): Rule.Node {
     return isPartOfParentValue(node) ? findOutermostValue(getParentNode(node)) : node;
 }
 
-export function isHandedOffInPlace(sourceCode: Readonly<SourceCode>, node: Rule.Node): boolean {
-    const { parent } = findOutermostValue(node);
-    if (parent?.type === 'AssignmentExpression') {
-        return assignsToOtherObject(sourceCode, parent);
+export function isHandedOffInPlace(
+    sourceCode: Readonly<SourceCode>,
+    node: Rule.Node,
+    callbackBinding: TrackedBinding
+): boolean {
+    const parent = getParentNode(findOutermostValue(node));
+    if (parent.type === 'AssignmentExpression') {
+        return parent.operator === '=' &&
+            isReadableOutsideOfTest(sourceCode, asRuleNode(parent.left), callbackBinding);
     }
-    return callTypes.has(parent?.type);
+    return callTypes.has(parent.type);
 }
 
 export function createValueHandoffVisitors(
-    sourceCode: Readonly<SourceCode>,
-    recordValueHandoff: (value: Rule.Node) => void
+    recordValueInPlace: (value: Rule.Node) => void
 ): Readonly<Rule.RuleListener> {
     function recordEvaluatedValue(node: Rule.Node): void {
-        if (!isFunction(node) && isHandedOffInPlace(sourceCode, node)) {
-            recordValueHandoff(node);
+        if (!isFunction(node)) {
+            recordValueInPlace(node);
         }
     }
 

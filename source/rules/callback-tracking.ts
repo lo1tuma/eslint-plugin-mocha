@@ -90,8 +90,15 @@ export function createTrackedCallbackVisitors(
         }
     }
 
-    function trackMochaCallback(node: Readonly<Rule.Node>): void {
-        trackedCallbackNodes.add(node);
+    function recordValueInPlace(value: Rule.Node): void {
+        const trackedFunction = trackedFunctions.get(currentCodePath);
+
+        if (
+            trackedFunction !== undefined &&
+            isHandedOffInPlace(context.sourceCode, value, trackedFunction.callbackBinding)
+        ) {
+            recordValueHandoff(value);
+        }
     }
 
     function skipsMochaCallback(node: Readonly<Rule.Node>): boolean {
@@ -104,11 +111,11 @@ export function createTrackedCallbackVisitors(
                 return;
             }
 
-            trackMochaCallback(visitorContext.node);
+            trackedCallbackNodes.add(visitorContext.node);
         },
 
         hookCallback(visitorContext) {
-            trackMochaCallback(visitorContext.node);
+            trackedCallbackNodes.add(visitorContext.node);
         },
 
         onCodePathStart(codePath, node) {
@@ -147,9 +154,7 @@ export function createTrackedCallbackVisitors(
                 );
             }
 
-            if (isHandedOffInPlace(context.sourceCode, node)) {
-                recordValueHandoff(node);
-            }
+            recordValueInPlace(node);
         },
 
         onCodePathSegmentStart(segment, node) {
@@ -209,6 +214,6 @@ export function createTrackedCallbackVisitors(
         },
 
         ...createCallbackAssignmentVisitors(context.sourceCode, recordOperation),
-        ...createValueHandoffVisitors(context.sourceCode, recordValueHandoff)
+        ...createValueHandoffVisitors(recordValueInPlace)
     });
 }
