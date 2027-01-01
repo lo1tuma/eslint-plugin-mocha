@@ -364,12 +364,8 @@ function collectTrackedCallbackNames(
     const trackedNames = new Set<string>();
 
     properties.forEach(function collectTrackedCallbackName(property) {
-        const propertyName = getStaticPropertyName(sourceCode, property);
-        const isTrackedCallback = propertyName !== undefined &&
-            isTrackedCallbackExpression(sourceCode, asRuleNode(property.value), state);
-
-        if (isTrackedCallback) {
-            trackedNames.add(propertyName);
+        if (isTrackedCallbackExpression(sourceCode, asRuleNode(property.value), state)) {
+            trackedNames.add(getStaticPropertyName(sourceCode, property) ?? dynamicPropertyName);
         }
     });
 

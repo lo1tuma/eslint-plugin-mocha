@@ -247,7 +247,7 @@ suite('done callback path helpers', function () {
             assert.strictEqual(result, false);
         });
 
-        test('hasUnhandledReturnPath() ignores inline callback containers with dynamic keys', function () {
+        test('hasUnhandledReturnPath() tracks inline callback containers with dynamic keys', function () {
             const start = createSegment('start');
 
             const callbackContainer = objectExpression([ property(identifier('someFunc'), identifier('done'), true) ]);
@@ -264,7 +264,7 @@ suite('done callback path helpers', function () {
 
             const result = analyzeOperations(operationsBySegmentId, createCodePath(start, [ start ]));
 
-            assert.strictEqual(result, true);
+            assert.strictEqual(result, false);
         });
 
         test('hasUnhandledReturnPath() tracks and clears dynamic container properties', function () {

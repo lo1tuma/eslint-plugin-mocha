@@ -23,6 +23,18 @@ ruleTester.run('handle-done-callback', handleDoneCallbackRule, {
             name: 'allows passing the callback in a nested object'
         },
         {
+            code: createTest('run({ hooks: { [name]: done } });'),
+            name: 'allows passing the callback in a nested property with an unknown name'
+        },
+        {
+            code: createTest('const hooks = { [name]: done }; run(hooks);'),
+            name: 'allows passing a stored object with the callback in a property with an unknown name'
+        },
+        {
+            code: createTest('class Stub { [name] = done; } run(new Stub());'),
+            name: 'allows passing an instance with the callback in a field with an unknown name'
+        },
+        {
             code: createTest('run({ hooks: [ , done ] });'),
             name: 'allows passing the callback in an array of an object'
         },
@@ -55,10 +67,6 @@ ruleTester.run('handle-done-callback', handleDoneCallbackRule, {
         {
             code: createTest('run({ hooks: { end: other } });'),
             name: 'reports passing another value in a nested object'
-        },
-        {
-            code: createTest('run({ hooks: { [name]: done } });'),
-            name: 'reports passing the callback in a nested property with an unknown name'
         },
         {
             code: createTest('run({ hooks: { [done]: other } });'),

@@ -30,6 +30,7 @@ ruleTester.run('handle-done-callback', handleDoneCallbackRule, {
         'it("", function (done) { var obj = {}; if (a) { obj.someFunc = done; } else { obj.someFunc = done; } somethingThatCallsSomeFuncOnObj(obj); });',
         'it("", function (done) { somethingThatCallsSomeFuncOnObj({ someFunc: done }); });',
         'it("", function (done) { somethingThatCallsSomeFuncOnObj({ "someFunc": done }); });',
+        'it("", function (done) { somethingThatCallsSomeFuncOnObj({ [someFunc]: done }); });',
         'it("", function (done) { obj.someFunc = done; somethingThatCallsSomeFuncOnObj(obj); });',
         'it("", function (done) { var key = "someFunc"; var obj = {}; obj[key] = done; somethingThatCallsSomeFuncOnObj(obj[key]); });',
         'it("", function (done) { var obj = {}; obj["someFunc"] = done; somethingThatCallsSomeFuncOnObj(obj); });',
@@ -252,16 +253,6 @@ ruleTester.run('handle-done-callback', handleDoneCallbackRule, {
         {
             code: 'it("", function (done) { var obj = {}; if (a) { obj.someFunc = done; } ' +
                 'somethingThatCallsSomeFuncOnObj(obj); });',
-            errors: [ {
-                message: 'Expected "done" callback to be handled.',
-                column: 18,
-                line: 1,
-                endLine: 1,
-                endColumn: 22
-            } ]
-        },
-        {
-            code: 'it("", function (done) { somethingThatCallsSomeFuncOnObj({ [someFunc]: done }); });',
             errors: [ {
                 message: 'Expected "done" callback to be handled.',
                 column: 18,
