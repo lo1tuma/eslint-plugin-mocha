@@ -98,6 +98,15 @@ suite('done callback path helpers', function () {
             );
         });
 
+        test('getMemberExpressionBindingAndProperty() separates private from public properties', function () {
+            const privateMember = memberExpression(identifier('obj'), privateIdentifier('done'));
+
+            assert.deepStrictEqual(
+                getMemberExpressionBindingAndProperty(createSourceCode(), privateMember),
+                { binding: 'obj', propertyName: '#done' }
+            );
+        });
+
         test('getMemberExpressionBindingAndProperty() ignores unresolved properties', function () {
             const sourceCode = createSourceCode();
 
@@ -106,9 +115,9 @@ suite('done callback path helpers', function () {
                 getMemberExpressionBindingAndProperty(sourceCode, computedMember),
                 { binding: 'obj', propertyName: undefined }
             );
-            const privateMember = memberExpression(identifier('obj'), privateIdentifier('done'));
+            const unsupportedMember = memberExpression(identifier('obj'), callExpression(identifier('key'), []));
             assert.deepStrictEqual(
-                getMemberExpressionBindingAndProperty(sourceCode, privateMember),
+                getMemberExpressionBindingAndProperty(sourceCode, unsupportedMember),
                 { binding: 'obj', propertyName: undefined }
             );
             const factoryMember = memberExpression(callExpression(identifier('factory'), []), identifier('done'));

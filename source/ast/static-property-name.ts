@@ -31,6 +31,9 @@ function getNamedPropertyName(node: MemberExpressionLike | PropertyLike): string
     if (keyNode.type === 'Identifier') {
         return keyNode.name;
     }
+    if (keyNode.type === 'PrivateIdentifier') {
+        return `#${keyNode.name}`;
+    }
     if (keyNode.type === 'Literal' && keyNode.value !== null) {
         return String(keyNode.value);
     }
