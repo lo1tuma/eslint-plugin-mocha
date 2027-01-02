@@ -76,7 +76,7 @@ export const noNestedSuitesRule: Readonly<Rule.RuleModule> = {
                         suggest: suggestHoistingSuite(context, suite, suites)
                     });
                 }
-                suites.push(suite);
+                suites.push(visitorContext.modifier === null ? suite : null);
             },
 
             'suite:exit'() {
