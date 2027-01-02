@@ -8,25 +8,23 @@
 
 <!-- end auto-generated rule header -->
 
-Mocha proposes hooks that allow code to be run before or after every or all tests. This helps define a common setup or teardown process for every test. These hooks are not useful when there is only one direct child test or suite at the same level, because it is usually clearer to move the setup or teardown closer to that child.
+Mocha proposes hooks that allow code to be run before or after every or all tests. This helps define a common setup or teardown process for every test. These hooks are not useful when they apply to only one test or suite, because it is usually clearer to move the setup or teardown closer to it.
 
 ## Rule Details
 
-This rule looks for every call to `before`, `after`, `beforeEach` and `afterEach` and reports them when the surrounding suite level has only one direct child test or direct child suite.
+This rule looks for every call to `before`, `after`, `beforeEach` and `afterEach` and reports them when the surrounding suite contains only one test or suite. Everything inside nested suites counts too, so a hook next to a single suite with tests is allowed.
 
 The following patterns are considered warnings:
 
 ```js
 describe('foo', function () {
-    before(function () {/* ... */}); // Not allowed because there is only one direct child suite next to this hook.
+    before(function () {/* ... */}); // Not allowed because the suite contains only one empty suite.
 
-    describe('bar', function () {
-        /* ... */
-    });
+    describe('bar', function () {});
 });
 
 describe('foo', function () {
-    after(function () {/* ... */}); // Not allowed because there is only one direct child test next to this hook.
+    after(function () {/* ... */}); // Not allowed because the suite contains only one test.
 
     it('should XYZ', function () {
         /* ... */
@@ -34,7 +32,7 @@ describe('foo', function () {
 });
 
 describe('foo', function () {
-    beforeEach(function () {/* ... */}); // Not allowed because there are no direct child tests or suites next to this hook.
+    beforeEach(function () {/* ... */}); // Not allowed because the suite contains no tests or suites.
 });
 ```
 
@@ -62,6 +60,16 @@ describe('foo', function () {
 
     describe('bar', function () {
         /* ... */
+    });
+});
+
+describe('foo', function () {
+    before(function () {/* ... */});
+
+    describe('bar', function () {
+        it('should XYZ', function () {
+            /* ... */
+        });
     });
 });
 ```
