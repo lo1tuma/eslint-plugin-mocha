@@ -8,12 +8,15 @@ import {
     type MemberExpression,
     writesProperty
 } from './assigned-properties.ts';
-import { findAccessibleFields } from './class-members.ts';
+import { type ClassMember, findAccessibleFields } from './class-members.ts';
 import { isNeverReassigned } from './constant-value.ts';
 import { findCurrentValue } from './current-value.ts';
 import { asRuleNode } from './rule-node.ts';
 import { getStaticPropertyName } from './static-property-name.ts';
 import { resolveThisObject } from './this-object.ts';
+
+type ObjectExpression = Extract<Rule.Node, { readonly type: 'ObjectExpression'; }>;
+type Property = Extract<ObjectExpression['properties'][number], { readonly type: 'Property'; }>;
 
 function findIdentifiedVariable(
     sourceCode: Readonly<SourceCode>,
@@ -36,17 +39,23 @@ function findConstant(sourceCode: Readonly<SourceCode>, value: Readonly<Rule.Nod
     return variable === null || isNeverReassigned(variable) ? value : null;
 }
 
+function getValueProperties(
+    sourceCode: Readonly<SourceCode>,
+    container: Readonly<Rule.Node>
+): readonly (ClassMember | Property)[] {
+    return container.type === 'ObjectExpression'
+        ? container.properties.filter(function (property) {
+            return property.type === 'Property';
+        })
+        : findAccessibleFields(sourceCode, container).toReversed();
+}
+
 function readProperty(
     sourceCode: Readonly<SourceCode>,
     container: Readonly<Rule.Node>,
     propertyName: string | undefined
 ): Rule.Node | null {
-    const properties = container.type === 'ObjectExpression'
-        ? container.properties.filter(function (property) {
-            return property.type === 'Property';
-        })
-        : findAccessibleFields(sourceCode, container).toReversed();
-    const property = properties.findLast(function (candidate) {
+    const property = getValueProperties(sourceCode, container).findLast(function (candidate) {
         return getStaticPropertyName(sourceCode, candidate) === propertyName;
     });
     return property === undefined ? null : findConstant(sourceCode, asRuleNode(property.value));
@@ -66,10 +75,12 @@ function readUnchangedProperty(
 function findAssignedValue(
     sourceCode: Readonly<SourceCode>,
     member: Readonly<MemberExpression>,
-    changesProperty: MemberCheck
+    storedObject: Readonly<Rule.Node> | null
 ): Rule.Node | null {
-    const object = asRuleNode(member.object);
-    const property = object.type === 'Identifier'
+    const changesProperty = writesProperty(sourceCode, getStaticPropertyName(sourceCode, member));
+    const readObject = resolveThisObject(sourceCode, asRuleNode(member.object));
+    const object = readObject.type === 'Identifier' ? readObject : storedObject;
+    const property = object?.type === 'Identifier'
         ? findSettledProperties(sourceCode, object, member, changesProperty)?.at(-1)
         : undefined;
     return property === undefined ? null : findConstant(sourceCode, property.value);
@@ -88,9 +99,8 @@ function findValue(
         return value;
     }
     const propertyName = getStaticPropertyName(sourceCode, value);
-    const changesProperty = writesProperty(sourceCode, propertyName);
-    const object = findValue(sourceCode, asRuleNode(value.object), changesProperty);
-    return findAssignedValue(sourceCode, value, changesProperty) ??
+    const object = findValue(sourceCode, asRuleNode(value.object), writesProperty(sourceCode, propertyName));
+    return findAssignedValue(sourceCode, value, object) ??
         readUnchangedProperty(sourceCode, object, propertyName);
 }
 
@@ -98,12 +108,22 @@ export function findUnchangedValue(sourceCode: Readonly<SourceCode>, node: Reado
     return findValue(sourceCode, node, isWritten);
 }
 
-export function findAddedValues(sourceCode: Readonly<SourceCode>, node: Readonly<Rule.Node>): readonly Rule.Node[] {
-    const properties = node.type === 'Identifier'
-        ? findSettledProperties(sourceCode, node, node, isWritten) ?? []
-        : [];
-    const valuesByName = new Map(properties.map(function ({ name, value }) {
-        return [ name, value ];
-    }));
+export function findPropertyValuesAfterChanges(
+    sourceCode: Readonly<SourceCode>,
+    node: Readonly<Rule.Node>
+): readonly Rule.Node[] {
+    const assignedProperties = node.type === 'Identifier'
+        ? findSettledProperties(sourceCode, node, node, isWritten)
+        : null;
+    const definedProperties = assignedProperties === null
+        ? []
+        : getValueProperties(sourceCode, findCurrentValue(sourceCode, node) ?? node);
+    const valuesByName = new Map<unknown, Rule.Node>();
+    definedProperties.forEach(function (property) {
+        valuesByName.set(getStaticPropertyName(sourceCode, property) ?? property, asRuleNode(property.value));
+    });
+    assignedProperties?.forEach(function ({ name, value }) {
+        valuesByName.set(name, value);
+    });
     return Array.from(valuesByName.values());
 }

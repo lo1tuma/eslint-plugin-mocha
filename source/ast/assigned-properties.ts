@@ -105,6 +105,51 @@ function isInSameFunction(
     return Object.is(sourceCode.getScope(first).variableScope, sourceCode.getScope(second).variableScope);
 }
 
+function isInside(
+    sourceCode: Readonly<SourceCode>,
+    node: Readonly<Rule.Node>,
+    container: Readonly<Rule.Node>
+): boolean {
+    return sourceCode.getAncestors(node).includes(container);
+}
+
+function findUses(
+    sourceCode: Readonly<SourceCode>,
+    object: Readonly<Identifier>
+): readonly Rule.Node[] {
+    const assignedObjects = new Set(
+        getAssignedProperties(sourceCode, object).map(function (property) {
+            return property.object;
+        })
+    );
+    const references = findVariable(sourceCode.getScope(object), object.name)?.references ?? [];
+    return references
+        .filter(function (reference) {
+            return reference.isRead();
+        })
+        .map(function ({ identifier }) {
+            return asRuleNode(identifier);
+        })
+        .filter(function (identifier) {
+            return !assignedObjects.has(identifier);
+        });
+}
+
+function findEarliestReads(
+    sourceCode: Readonly<SourceCode>,
+    object: Readonly<Identifier>,
+    node: Readonly<Rule.Node>
+): readonly Rule.Node[] {
+    const uses = findUses(sourceCode, object);
+    const definition = findCurrentValue(sourceCode, object);
+    if (definition === null || !isInside(sourceCode, node, definition)) {
+        return [ node ];
+    }
+    return uses.filter(function (use) {
+        return !isInside(sourceCode, use, definition);
+    });
+}
+
 export function findSettledProperties(
     sourceCode: Readonly<SourceCode>,
     object: Readonly<Identifier>,
@@ -120,13 +165,17 @@ export function findSettledProperties(
     const properties = getAssignedProperties(sourceCode, object).filter(function (property) {
         return changedObjects.has(property.object);
     });
+    const reads = findEarliestReads(sourceCode, object, node);
+
+    function isAssignedBeforeReads(property: AssignedProperty): boolean {
+        return reads.every(function (read) {
+            return isEvaluatedBefore(property.value, read);
+        });
+    }
+
     const isSettled = properties.every(function (property) {
         return property.name !== undefined &&
-            (isEvaluatedBefore(property.value, node) || isInSameFunction(sourceCode, property.object, node));
+            (isAssignedBeforeReads(property) || isInSameFunction(sourceCode, property.object, node));
     });
-    return isSettled && changedObjects.size === properties.length
-        ? properties.filter(function ({ value }) {
-            return isEvaluatedBefore(value, node);
-        })
-        : null;
+    return isSettled && changedObjects.size === properties.length ? properties.filter(isAssignedBeforeReads) : null;
 }

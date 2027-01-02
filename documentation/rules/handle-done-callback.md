@@ -158,6 +158,7 @@ Methods of a local class count when they are called or when an instance is hande
 The same applies to a field that holds `done` itself.
 An object that holds `done` can be used in nested functions.
 Its functions may be added or replaced later, as long as every assignment is in the block that declares the object and comes before the nested function.
+When a method of the object uses such a function, the assignment must come before the first use of the object.
 Inside a method, `this` is the object or an instance of the class that contains the method, or of one of its local child classes.
 When a class extends a class that is not defined in the same file, calling a method that is missing in the file counts as handing off the instance.
 
