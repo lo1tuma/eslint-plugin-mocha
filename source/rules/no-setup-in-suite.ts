@@ -5,7 +5,7 @@ import { type CallExpression, isFunction, type MemberExpression } from '../ast/n
 import { isSuiteConfigCall } from '../mocha/config-call.ts';
 import { reformatLastPathSegmentWithCallExpressions } from '../mocha/name-details.ts';
 import { convertNameToPathArray, isSamePath } from '../mocha/path.ts';
-import { getRuleOption } from '../rule-options.ts';
+import type { RuleContextWithOption } from '../rule-options.d.ts';
 import { suggestMovingSuiteSetup } from './suite-setup-suggestion.ts';
 import {
     allowMochaCallOptionSchema,
@@ -71,8 +71,8 @@ export const noSetupInSuiteRule: Readonly<Rule.RuleModule> = {
         },
         languages: [ 'js/js' ]
     },
-    create(context) {
-        const { allow } = getRuleOption<ResolvedAllowMochaCallOption>(context);
+    create(context: RuleContextWithOption<ResolvedAllowMochaCallOption>) {
+        const { allow } = context.options[0];
         const allowedCalls = allow.map(normalizeAllowedCall);
         const state = { suiteCallbacks: new WeakSet<Rule.Node>(), handled: new WeakSet<Rule.Node>() };
 

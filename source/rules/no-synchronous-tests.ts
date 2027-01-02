@@ -4,7 +4,7 @@ import { type AnyFunction, isBlockStatement } from '../ast/node-types.ts';
 import { isExplicitUndefined } from '../ast/return-statement.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 import { hasCallbackParameter } from '../mocha/callback-parameter.ts';
-import { getRuleOption, type InferSchemaOption } from '../rule-options.ts';
+import type { InferSchemaOption, RuleContextWithOption } from '../rule-options.d.ts';
 import { findReturnsWithResult } from './mocha-returned-results.ts';
 
 const asyncMethods = [ 'async', 'callback', 'promise' ] as const;
@@ -62,8 +62,8 @@ export const noSynchronousTestsRule: Readonly<Rule.RuleModule> = {
         },
         languages: [ 'js/js' ]
     },
-    create(context) {
-        const { allowedAsyncMethods } = getRuleOption<ResolvedOption>(context);
+    create(context: RuleContextWithOption<ResolvedOption>) {
+        const { allowedAsyncMethods } = context.options[0];
         const asyncChecks = allowedAsyncMethods.map<AsyncCheck>(function (method) {
             return asyncChecksByMethod[method];
         });

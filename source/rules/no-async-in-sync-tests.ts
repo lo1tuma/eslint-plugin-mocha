@@ -12,7 +12,7 @@ import { type AnyFunction, isFunction } from '../ast/node-types.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 import { type TraversableNode, visitWithoutNestedFunctions } from '../ast/visit-child-nodes.ts';
 import { getIdentifierCallbackParameter, hasCallbackParameter } from '../mocha/callback-parameter.ts';
-import { getRuleOption, type InferSchemaOption } from '../rule-options.ts';
+import type { InferSchemaOption, RuleContextWithOption } from '../rule-options.d.ts';
 import { trackMochaCompletionPaths } from './mocha-completion-paths.ts';
 import { isScheduledAsyncCall } from './mocha-scheduled-async-call.ts';
 
@@ -212,9 +212,9 @@ export const noAsyncInSyncTestsRule: Readonly<Rule.RuleModule> = {
         },
         languages: [ 'js/js' ]
     },
-    create(context) {
+    create(context: RuleContextWithOption<ResolvedOption>) {
         const { sourceCode } = context;
-        const { allowedAsyncMethods } = getRuleOption<ResolvedOption>(context);
+        const { allowedAsyncMethods } = context.options[0];
         const allowedAsyncMethodSet = new Set(allowedAsyncMethods);
         const parserServices = getParserServicesWithTypeInformation(sourceCode);
         const callbacks = new WeakSet<Rule.Node>();
