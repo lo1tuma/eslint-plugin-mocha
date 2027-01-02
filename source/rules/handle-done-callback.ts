@@ -1,6 +1,6 @@
 import type { Rule } from 'eslint';
 import { hasUnhandledReturnPath } from '../done-callback-paths.ts';
-import { getRuleOption, type InferSchemaOption } from '../rule-options.ts';
+import type { InferSchemaOption, RuleContextWithOption } from '../rule-options.ts';
 import { createTrackedCallbackVisitors } from './callback-tracking.ts';
 import { type DirectTrackedCallbackFunction, isDirectTrackedCallbackFunction } from './tracked-callback-function.ts';
 
@@ -57,8 +57,8 @@ export const handleDoneCallbackRule: Readonly<Rule.RuleModule> = {
         },
         languages: [ 'js/js' ]
     },
-    create(context) {
-        const { ignorePending } = getRuleOption<ResolvedOption>(context);
+    create(context: RuleContextWithOption<ResolvedOption>) {
+        const { ignorePending } = context.options[0];
         return createTrackedCallbackVisitors(context, {
             ignorePending,
             onTrackedFunctionEnd(trackedFunction) {

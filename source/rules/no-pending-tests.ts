@@ -14,7 +14,7 @@ import {
 import { isNullOrUndefined } from '../ast/return-statement.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 import { isSkipMember, type SkipMember, visitThisSkipCalls } from '../mocha/skip-member.ts';
-import { getRuleOption, type InferSchemaOption } from '../rule-options.ts';
+import type { InferSchemaOption, RuleContextWithOption } from '../rule-options.ts';
 import { removeMochaModifier } from './remove-mocha-modifier.ts';
 
 const optionSchema = {
@@ -198,8 +198,8 @@ export const noPendingTestsRule: Rule.RuleModule = {
         },
         languages: [ 'js/js' ]
     },
-    create(context) {
-        const configuration = getRuleOption<ResolvedOption>(context);
+    create(context: RuleContextWithOption<ResolvedOption>) {
+        const configuration = context.options[0];
 
         return createMochaVisitors(context, {
             testCase(visitorContext) {

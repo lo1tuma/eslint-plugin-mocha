@@ -2,7 +2,7 @@ import type { Rule } from 'eslint';
 import { getInterface } from '../settings.ts';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
 import { isTopLevelScope } from '../ast/scope.ts';
-import { getRuleOption, type InferSchemaOption } from '../rule-options.ts';
+import type { InferSchemaOption, RuleContextWithOption } from '../rule-options.ts';
 import { getMochaStatement, suggestWrappingStatements } from './mocha-structure-suggestion.ts';
 
 const defaultSuiteLimit = 1;
@@ -36,9 +36,9 @@ export const maxTopLevelSuitesRule: Readonly<Rule.RuleModule> = {
         },
         languages: [ 'js/js' ]
     },
-    create(context) {
+    create(context: RuleContextWithOption<ResolvedOption>) {
         const topLevelSuites: Rule.Node[] = [];
-        const { limit: suiteLimit } = getRuleOption<ResolvedOption>(context);
+        const { limit: suiteLimit } = context.options[0];
 
         return createMochaVisitors(context, {
             suite(visitorContext) {

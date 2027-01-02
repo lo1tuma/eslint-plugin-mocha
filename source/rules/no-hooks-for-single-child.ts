@@ -1,7 +1,7 @@
 import type { Rule } from 'eslint';
 import { createMochaVisitors, type VisitorContext } from '../ast/mocha-visitors.ts';
 import { getLastOrThrow } from '../list.ts';
-import { getRuleOption } from '../rule-options.ts';
+import type { RuleContextWithOption } from '../rule-options.ts';
 import { createHookInlining } from './inline-mocha-hooks.ts';
 import {
     allowMochaCallOptionSchema,
@@ -33,8 +33,8 @@ export const noHooksForSingleChildRule: Readonly<Rule.RuleModule> = {
         },
         languages: [ 'js/js' ]
     },
-    create(context) {
-        const { allow } = getRuleOption<ResolvedAllowMochaCallOption>(context);
+    create(context: RuleContextWithOption<ResolvedAllowMochaCallOption>) {
+        const { allow } = context.options[0];
         const allowedHooks = new Set(allow.map(normalizeMochaCallName));
         const inlining = createHookInlining(context, allowedHooks);
         let layers: readonly Layer[] = [ emptyLayer ];

@@ -2,7 +2,7 @@ import type { Rule } from 'eslint';
 import { createMochaVisitors, type VisitorContext } from './ast/mocha-visitors.ts';
 import { type CallExpression, isCallExpression } from './ast/node-types.ts';
 import { getTitleDescription } from './title-description.ts';
-import { getRuleOption, type InferSchemaOption } from './rule-options.ts';
+import type { InferSchemaOption, RuleContextWithOption } from './rule-options.ts';
 
 type NormalizedOptions = {
     readonly pattern: RegExp;
@@ -79,8 +79,8 @@ function createTitlePatternRule(
             messages,
             schema: [ optionSchema ]
         },
-        create(context) {
-            const options = getRuleOption<ResolvedOption>(context);
+        create(context: RuleContextWithOption<ResolvedOption>) {
+            const options = context.options[0];
             const { pattern, message } = normalizeOptions(options);
 
             function checkTitle(visitorContext: Readonly<VisitorContext>): void {

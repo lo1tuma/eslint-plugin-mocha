@@ -5,7 +5,7 @@ import {
     getStaticNumericConfigValue,
     visitMochaContextConfigCalls
 } from '../mocha/config-call.ts';
-import { getRuleOption } from '../rule-options.ts';
+import type { RuleContextWithOption } from '../rule-options.ts';
 import { suggestConfiguredBound, useConfiguredBound } from './mocha-config-suggestion.ts';
 import { createLimitCheck, type NumericLimit } from './numeric-limit.ts';
 import {
@@ -93,8 +93,8 @@ export function createSimpleNumericMochaConfigLimitRule<MessageId extends string
             hasSuggestions: true,
             schema: [ numericMochaConfigLimitOptionSchema ]
         },
-        create(context) {
-            const option = getRuleOption<NumericMochaConfigLimitOption>(context);
+        create(context: RuleContextWithOption<NumericMochaConfigLimitOption>) {
+            const option = context.options[0];
             const checkConfigCall = createConfigCallCheck(context, ruleDefinition.messageIds, option);
 
             return createMochaVisitors(context, {

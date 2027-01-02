@@ -6,7 +6,7 @@ import {
     isDisabledTimeoutValue,
     visitMochaContextConfigCalls
 } from '../mocha/config-call.ts';
-import { getRuleOption, type InferSchemaOption } from '../rule-options.ts';
+import type { InferSchemaOption, RuleContextWithOption } from '../rule-options.ts';
 import { suggestConfiguredBound, useConfiguredBound } from './mocha-config-suggestion.ts';
 import { createLimitCheck, type LimitViolation } from './numeric-limit.ts';
 import {
@@ -114,8 +114,8 @@ export const limitTimeoutRule: Readonly<Rule.RuleModule> = {
         },
         languages: [ 'js/js' ]
     },
-    create(context) {
-        const checkTimeoutCall = createTimeoutCallCheck(context, getRuleOption<Option>(context));
+    create(context: RuleContextWithOption<Option>) {
+        const checkTimeoutCall = createTimeoutCallCheck(context, context.options[0]);
 
         return createMochaVisitors(context, {
             config(visitorContext) {

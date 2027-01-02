@@ -8,7 +8,7 @@ import {
     type Program
 } from '../ast/node-types.ts';
 import { getLastOrThrow } from '../list.ts';
-import { getRuleOption, type InferSchemaOption } from '../rule-options.ts';
+import type { InferSchemaOption, RuleContextWithOption } from '../rule-options.ts';
 import { suggestStructure } from './consistent-structure-suggestion.ts';
 import {
     getTopLevelMochaExpression as getDirectTopLevelMochaExpression,
@@ -364,10 +364,8 @@ export const consistentStructureRule: Readonly<Rule.RuleModule> = {
         },
         languages: [ 'js/js' ]
     },
-    create(context) {
-        const { order, disallowDuplicateHooks, disallowMixedTestsAndSuites, hookOrder } = getRuleOption<
-            ResolvedOption
-        >(context);
+    create(context: RuleContextWithOption<ResolvedOption>) {
+        const { order, disallowDuplicateHooks, disallowMixedTestsAndSuites, hookOrder } = context.options[0];
         let layers: readonly StructureLayer[] = [ createStructureLayer(context.sourceCode.ast) ];
 
         function registerStructure(visitorContext: Readonly<VisitorContext>, currentKind: StructureEntityKind): void {

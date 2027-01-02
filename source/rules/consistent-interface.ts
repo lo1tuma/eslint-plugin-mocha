@@ -4,7 +4,7 @@ import { createMochaVisitorsForAllInterfaces } from '../ast/mocha-visitors.ts';
 import { expectNodeLocation, expectNodeRange } from '../ast/node-location.ts';
 import { getParentNode } from '../ast/node-types.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
-import { getRuleOption, type InferSchemaOption } from '../rule-options.ts';
+import type { InferSchemaOption, RuleContextWithOption } from '../rule-options.ts';
 import { getLastOrThrow } from '../list.ts';
 import { builtinNames } from '../mocha/descriptors.ts';
 import { getInterface } from '../settings.ts';
@@ -273,8 +273,8 @@ export const consistentInterfaceRule: Readonly<Rule.RuleModule> = {
         },
         languages: [ 'js/js' ]
     },
-    create(context) {
-        const { interface: interfaceToUse } = getRuleOption<ResolvedOption>(context);
+    create(context: RuleContextWithOption<ResolvedOption>) {
+        const { interface: interfaceToUse } = context.options[0];
         const configuredMochaInterface = getInterface(context.settings);
 
         return {

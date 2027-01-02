@@ -3,7 +3,7 @@ import type { Rule } from 'eslint';
 import type { Except } from 'type-fest';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
 import { type CallExpression, isCallExpression } from '../ast/node-types.ts';
-import { getRuleOption, type InferSchemaOption } from '../rule-options.ts';
+import type { InferSchemaOption, RuleContextWithOption } from '../rule-options.ts';
 
 const ERROR_MESSAGE = 'Unexpected empty test description.';
 const optionSchema = {
@@ -58,8 +58,8 @@ export const noEmptyTitleRule: Readonly<Rule.RuleModule> = {
         },
         languages: [ 'js/js' ]
     },
-    create(context) {
-        const { message: customMessage } = getRuleOption<Option>(context);
+    create(context: RuleContextWithOption<Option>) {
+        const { message: customMessage } = context.options[0];
 
         function isNonEmptyDescription(mochaCallExpression: CallExpression): boolean {
             const description = mochaCallExpression.arguments[0];
