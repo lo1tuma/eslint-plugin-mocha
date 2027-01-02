@@ -1,3 +1,94 @@
+## eslint-plugin-mocha 12.1.0 (January 2, 2027)
+
+### Bug Fixes
+
+* Fix crash in `valid-test-title` and `valid-suite-title` with an empty `message` ([#831](https://github.com/lo1tuma/eslint-plugin-mocha/pull/831))
+* Keep statements separate in `consistent-interface`, `no-exports`, and `no-root-hooks` edits ([#830](https://github.com/lo1tuma/eslint-plugin-mocha/pull/830))
+* Recognize stored `done.bind()` in nested functions in `handle-done-callback` ([#828](https://github.com/lo1tuma/eslint-plugin-mocha/pull/828))
+* Keep skipped tests skipped in `no-nested-suites` suggestions ([#827](https://github.com/lo1tuma/eslint-plugin-mocha/pull/827))
+* Keep statements separate in `consistent-structure` and `no-nested-suites` suggestions ([#826](https://github.com/lo1tuma/eslint-plugin-mocha/pull/826))
+* Follow objects that change after they are created in `handle-done-callback` ([#823](https://github.com/lo1tuma/eslint-plugin-mocha/pull/823))
+* Recognize functions added to objects in `handle-done-callback` ([#821](https://github.com/lo1tuma/eslint-plugin-mocha/pull/821))
+* Follow calls to unknown parent classes in `handle-done-callback` ([#819](https://github.com/lo1tuma/eslint-plugin-mocha/pull/819))
+* Follow `this` in object methods and parent classes in `handle-done-callback` ([#818](https://github.com/lo1tuma/eslint-plugin-mocha/pull/818))
+* Recognize `done` in objects used in nested functions ([#817](https://github.com/lo1tuma/eslint-plugin-mocha/pull/817))
+* Follow private methods in `handle-done-callback` ([#816](https://github.com/lo1tuma/eslint-plugin-mocha/pull/816))
+* Ignore unknown keys in `additionalCustomNames` ([#815](https://github.com/lo1tuma/eslint-plugin-mocha/pull/815))
+* Fix false reports of `no-done-twice` in tests with many different paths ([#812](https://github.com/lo1tuma/eslint-plugin-mocha/pull/812))
+* Recognize `done` in class fields ([#814](https://github.com/lo1tuma/eslint-plugin-mocha/pull/814))
+* Follow class methods in `handle-done-callback` ([#808](https://github.com/lo1tuma/eslint-plugin-mocha/pull/808))
+* Follow variables that are assigned more than once in `handle-done-callback` ([#807](https://github.com/lo1tuma/eslint-plugin-mocha/pull/807))
+* Accept `done` stored in a variable outside the test in `handle-done-callback` ([#806](https://github.com/lo1tuma/eslint-plugin-mocha/pull/806))
+* Fix false reports of `no-done-twice` when `done` moves to another variable on some paths ([#805](https://github.com/lo1tuma/eslint-plugin-mocha/pull/805))
+* Fix suggestions of `no-return-and-done` and `no-return-from-async` to keep a `return` that ends a loop ([#798](https://github.com/lo1tuma/eslint-plugin-mocha/pull/798))
+* Fix suggestions of `no-return-and-done` that change or break the surrounding code ([#799](https://github.com/lo1tuma/eslint-plugin-mocha/pull/799))
+* Follow functions stored in local objects in `handle-done-callback` ([#801](https://github.com/lo1tuma/eslint-plugin-mocha/pull/801))
+* Recognize `done` in nested objects and arrays in `handle-done-callback` ([#800](https://github.com/lo1tuma/eslint-plugin-mocha/pull/800))
+* Report pending tests with a `null` or `void` callback in `no-pending-tests` ([#802](https://github.com/lo1tuma/eslint-plugin-mocha/pull/802))
+* Report promises in unused variables and accept promises passed in objects in `no-async-in-sync-tests` ([#803](https://github.com/lo1tuma/eslint-plugin-mocha/pull/803))
+* Recognize constructors, event handlers and bound functions as hand-offs of `done` in `handle-done-callback` ([#795](https://github.com/lo1tuma/eslint-plugin-mocha/pull/795))
+* Report code after `done` when a name refers to `done` on some paths in `no-code-after-done` ([#794](https://github.com/lo1tuma/eslint-plugin-mocha/pull/794))
+* Report pending tests with template literal or concatenated titles in `no-pending-tests` ([#793](https://github.com/lo1tuma/eslint-plugin-mocha/pull/793))
+* Recognize chained configuration calls in `limit-retries`, `limit-slow`, `limit-timeout` and `no-setup-in-suite` ([#792](https://github.com/lo1tuma/eslint-plugin-mocha/pull/792))
+* Recognize combined and wrapped promises in `no-async-in-sync-tests` ([#791](https://github.com/lo1tuma/eslint-plugin-mocha/pull/791))
+* Report values returned from nested statements in `no-return-and-done` and `no-return-from-async` ([#790](https://github.com/lo1tuma/eslint-plugin-mocha/pull/790))
+* Accept `this.skip()` as completion in `handle-done-callback` ([#789](https://github.com/lo1tuma/eslint-plugin-mocha/pull/789))
+* Report functions that call each other without reaching `done` in `handle-done-callback` ([#788](https://github.com/lo1tuma/eslint-plugin-mocha/pull/788))
+* Recognize indirect `done` calls and named callbacks in `handle-done-callback`, `no-done-twice` and `no-code-after-done` ([#783](https://github.com/lo1tuma/eslint-plugin-mocha/pull/783))
+* Fix false reports around `try` statements in `handle-done-callback`, `no-done-twice` and `no-code-after-done` ([#782](https://github.com/lo1tuma/eslint-plugin-mocha/pull/782))
+* Fix false reports for arrow functions returning a promise in `no-async-in-sync-tests` ([#781](https://github.com/lo1tuma/eslint-plugin-mocha/pull/781))
+* Report tests and suites inside top-level blocks in `no-top-level-tests` and `max-top-level-suites` ([#778](https://github.com/lo1tuma/eslint-plugin-mocha/pull/778))
+* Ignore suites in `no-async-and-done` ([#780](https://github.com/lo1tuma/eslint-plugin-mocha/pull/780))
+* Fix detection of asynchronous tests in `no-synchronous-tests` ([#779](https://github.com/lo1tuma/eslint-plugin-mocha/pull/779))
+* Fix `done` alias tracking in `handle-done-callback`, `no-done-twice` and `no-code-after-done` ([#777](https://github.com/lo1tuma/eslint-plugin-mocha/pull/777))
+* Fix endless loop in `no-code-after-done` and `no-done-twice` ([#773](https://github.com/lo1tuma/eslint-plugin-mocha/pull/773))
+* Detect async work on synchronous paths in `no-async-in-sync-tests` ([#761](https://github.com/lo1tuma/eslint-plugin-mocha/pull/761))
+* Preserve directive prologues in Mocha editor suggestions ([#760](https://github.com/lo1tuma/eslint-plugin-mocha/pull/760))
+* Match Mocha callback mode for default and rest parameters ([#759](https://github.com/lo1tuma/eslint-plugin-mocha/pull/759))
+* Preserve lexical scope for direct `eval()` in `no-mocha-arrows` ([#756](https://github.com/lo1tuma/eslint-plugin-mocha/pull/756))
+* Preserve statement boundaries in `no-setup-in-suite` suggestions ([#758](https://github.com/lo1tuma/eslint-plugin-mocha/pull/758))
+* Preserve root hook bindings in `no-root-hooks` ([#757](https://github.com/lo1tuma/eslint-plugin-mocha/pull/757))
+* Read promise-like types through getAwaitedType when the checker has no getPromisedTypeOfPromise ([#753](https://github.com/lo1tuma/eslint-plugin-mocha/pull/753))
+* Detect statically equal titles in `no-identical-title` ([#745](https://github.com/lo1tuma/eslint-plugin-mocha/pull/745))
+* Resolve wrapped Mocha calls and chained configuration calls ([#746](https://github.com/lo1tuma/eslint-plugin-mocha/pull/746))
+* Track suite callback bodies in `no-setup-in-suite` ([#744](https://github.com/lo1tuma/eslint-plugin-mocha/pull/744))
+* Guard `no-pending-tests` alias suggestions ([#743](https://github.com/lo1tuma/eslint-plugin-mocha/pull/743))
+* Preserve lexical bindings in `no-mocha-arrows` ([#742](https://github.com/lo1tuma/eslint-plugin-mocha/pull/742))
+* Keep `no-async-suite` fixes syntactically valid ([#741](https://github.com/lo1tuma/eslint-plugin-mocha/pull/741))
+* Preserve line comments in `no-mocha-arrows` block fixes ([#740](https://github.com/lo1tuma/eslint-plugin-mocha/pull/740))
+* Report aliased `.only` calls in `no-exclusive-tests` ([#739](https://github.com/lo1tuma/eslint-plugin-mocha/pull/739))
+* Skip `no-mocha-arrows` autofix for callbacks that use `super` ([#738](https://github.com/lo1tuma/eslint-plugin-mocha/pull/738))
+* 🐛 Fix no-mocha-arrows autofix for parenthesized concise bodies ([#728](https://github.com/lo1tuma/eslint-plugin-mocha/pull/728))
+
+### Enhancements
+
+* Add Mocha rule suggestions and harden existing fixes ([#747](https://github.com/lo1tuma/eslint-plugin-mocha/pull/747))
+
+### Dependency Upgrades
+
+* Update ESLint presets and remove arrow-fixer and settings suppressions ([#770](https://github.com/lo1tuma/eslint-plugin-mocha/pull/770))
+* ⬆️ Update Linting-related dependencies ([#613](https://github.com/lo1tuma/eslint-plugin-mocha/pull/613))
+* Update Packtory and enforce package checks ([#669](https://github.com/lo1tuma/eslint-plugin-mocha/pull/669))
+* ⬆️ Update dependency globals to v17.15.1 ([#769](https://github.com/lo1tuma/eslint-plugin-mocha/pull/769), [#725](https://github.com/lo1tuma/eslint-plugin-mocha/pull/725), [#695](https://github.com/lo1tuma/eslint-plugin-mocha/pull/695), [#656](https://github.com/lo1tuma/eslint-plugin-mocha/pull/656), [#627](https://github.com/lo1tuma/eslint-plugin-mocha/pull/627), [#593](https://github.com/lo1tuma/eslint-plugin-mocha/pull/593), [#592](https://github.com/lo1tuma/eslint-plugin-mocha/pull/592), [#569](https://github.com/lo1tuma/eslint-plugin-mocha/pull/569))
+* ⬆️ Update dependency type-fest to v6 ([#712](https://github.com/lo1tuma/eslint-plugin-mocha/pull/712), [#639](https://github.com/lo1tuma/eslint-plugin-mocha/pull/639), [#623](https://github.com/lo1tuma/eslint-plugin-mocha/pull/623))
+* ⬆️ Update dependency @types/estree to v1.0.11 ([#722](https://github.com/lo1tuma/eslint-plugin-mocha/pull/722), [#690](https://github.com/lo1tuma/eslint-plugin-mocha/pull/690))
+
+### Code Refactoring
+
+* Type ESLint rule options in their rule contexts ([#820](https://github.com/lo1tuma/eslint-plugin-mocha/pull/820))
+* Reuse checked AST conversion for references and member expressions ([#785](https://github.com/lo1tuma/eslint-plugin-mocha/pull/785))
+* Avoid duplicate TypeScript checker lookups in `no-async-in-sync-tests` ([#776](https://github.com/lo1tuma/eslint-plugin-mocha/pull/776))
+* Speed up Mocha rule analysis and benchmark all rules with TypeScript ([#774](https://github.com/lo1tuma/eslint-plugin-mocha/pull/774))
+* Separate Mocha call recognition from reference discovery ([#772](https://github.com/lo1tuma/eslint-plugin-mocha/pull/772))
+* Fix lint errors in Mocha rule edits ([#754](https://github.com/lo1tuma/eslint-plugin-mocha/pull/754))
+
+### Build-Related
+
+* Fix lint and surviving mutants in `no-mocha-arrows` ([#771](https://github.com/lo1tuma/eslint-plugin-mocha/pull/771))
+* Stop counting repeated `RuleTester` cases as killed mutants ([#766](https://github.com/lo1tuma/eslint-plugin-mocha/pull/766))
+* Update `@enormora/tsconfig-node` to `0.0.3` ([#710](https://github.com/lo1tuma/eslint-plugin-mocha/pull/710))
+* Adopt `@enormora/tsconfig-node` ([#709](https://github.com/lo1tuma/eslint-plugin-mocha/pull/709))
+
 ## eslint-plugin-mocha 12.0.2 (August 3, 2026)
 
 ### Bug Fixes
