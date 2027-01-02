@@ -13,8 +13,13 @@ export type CustomNameConfig = Pick<NameDetailsConfig, 'interface'> & {
 };
 
 function nameConfigToNameDetails(nameConfig: Readonly<CustomNameConfig>): Readonly<NameDetailsConfig> {
-    const { name, ...rest } = nameConfig;
-    return { path: convertNameToPathArray(name), modifier: null, config: null, ...rest };
+    return {
+        path: convertNameToPathArray(nameConfig.name),
+        interface: nameConfig.interface,
+        type: nameConfig.type,
+        modifier: null,
+        config: null
+    };
 }
 
 function hasMatchingInterface(
