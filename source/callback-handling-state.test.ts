@@ -331,7 +331,7 @@ suite('callback handling state helpers', function () {
                 );
             });
 
-            test('updatePathState() keeps only static callback properties from object containers', function () {
+            test('updatePathState() keeps static and dynamic callback properties from object containers', function () {
                 const sourceCode = createSourceCode();
                 const callbackContainer = objectExpression([
                     property(literal('complete'), identifier('done'), true),
@@ -353,7 +353,7 @@ suite('callback handling state helpers', function () {
                     readSortedStrings(
                         nextState.unhandledReferences.containerPropertiesByBinding.get('callbacks') ?? []
                     ),
-                    [ 'alias', 'complete' ]
+                    [ '<dynamic>', 'alias', 'complete' ]
                 );
             });
 
