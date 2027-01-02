@@ -153,6 +153,7 @@ before(function (done) {
 
 Declaring a nested function that calls `done` does not count unless the current path calls that function or hands it off.
 Storing `done` in a variable outside the test hands it off, as long as something reads that variable.
+A variable that holds `done.bind(...)` counts as `done`, also in nested functions.
 A variable may get its function or object later, as long as every assignment is in the block that declares the variable.
 Methods of a local class count when they are called or when an instance is handed off, including private methods and methods inherited from another local class.
 The same applies to a field that holds `done` itself.

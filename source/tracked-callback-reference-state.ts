@@ -41,12 +41,41 @@ type ContainerPropertyAssignment = {
 type NonEmptyPendingPathStates = readonly [Readonly<PendingPathState>, ...Readonly<PendingPathState>[]];
 type NonEmptyReferenceStates = readonly [Readonly<TrackedReferenceState>, ...Readonly<TrackedReferenceState>[]];
 
+function findMethodOwner(
+    sourceCode: Readonly<SourceCode>,
+    node: Readonly<Rule.Node>,
+    methodNames: ReadonlySet<string | undefined>
+): Rule.Node | null {
+    return node.type === 'MemberExpression' && methodNames.has(getStaticPropertyName(sourceCode, node))
+        ? asRuleNode(node.object)
+        : null;
+}
+
+export function findBoundFunction(sourceCode: Readonly<SourceCode>, node: Readonly<Rule.Node>): Rule.Node | null {
+    return node.type === 'CallExpression'
+        ? findMethodOwner(sourceCode, asRuleNode(node.callee), bindingMethodNames)
+        : null;
+}
+
+function findNeverReassignedVariable(
+    sourceCode: Readonly<SourceCode>,
+    value: Readonly<Rule.Node>
+): Scope.Variable | null {
+    const aliased = value.type === 'Identifier' ? findVariable(sourceCode.getScope(value), value.name) : null;
+    return aliased !== null && isNeverReassigned(aliased) ? aliased : null;
+}
+
 function findAliasedVariable(
     sourceCode: Readonly<SourceCode>,
     value: Readonly<Rule.Node> | null
 ): Scope.Variable | null {
-    const aliased = value?.type === 'Identifier' ? findVariable(sourceCode.getScope(value), value.name) : null;
-    return aliased !== null && isNeverReassigned(aliased) ? aliased : null;
+    if (value === null) {
+        return null;
+    }
+    const boundFunction = findBoundFunction(sourceCode, value);
+    return boundFunction === null
+        ? findNeverReassignedVariable(sourceCode, value)
+        : findAliasedVariable(sourceCode, boundFunction);
 }
 
 function resolveConstantAlias(
@@ -283,22 +312,6 @@ function isTrackedPropertyAccess(
     }
 
     return properties.has(bindingAndProperty.propertyName);
-}
-
-function findMethodOwner(
-    sourceCode: Readonly<SourceCode>,
-    node: Readonly<Rule.Node>,
-    methodNames: ReadonlySet<string | undefined>
-): Rule.Node | null {
-    return node.type === 'MemberExpression' && methodNames.has(getStaticPropertyName(sourceCode, node))
-        ? asRuleNode(node.object)
-        : null;
-}
-
-export function findBoundFunction(sourceCode: Readonly<SourceCode>, node: Readonly<Rule.Node>): Rule.Node | null {
-    return node.type === 'CallExpression'
-        ? findMethodOwner(sourceCode, asRuleNode(node.callee), bindingMethodNames)
-        : null;
 }
 
 export function findInvokedFunction(sourceCode: Readonly<SourceCode>, callee: Readonly<Rule.Node>): Rule.Node | null {

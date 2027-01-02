@@ -81,6 +81,24 @@ ruleTester.run('handle-done-callback', handleDoneCallbackRule, {
             name: 'allows calling a bound callback'
         },
         {
+            code: 'it("title", function (done) { const finish = done.bind(null); run(() => { finish(); }); });',
+            name: 'allows calling a stored bound callback in a nested function'
+        },
+        {
+            code: 'it("title", function (done) { const finish = done.bind(null); run(() => { run(finish); }); });',
+            name: 'allows passing a stored bound callback in a nested function'
+        },
+        {
+            code:
+                'it("title", function (done) { const finish = done.bind(null).bind(null); run(() => { finish(); }); });',
+            name: 'allows calling a callback that was bound twice in a nested function'
+        },
+        {
+            code:
+                'it("title", function (done) { const first = done.bind(null); const second = first; run(() => { second(); }); });',
+            name: 'allows calling another name of a bound callback in a nested function'
+        },
+        {
             code: 'it("title", function (done) { (0, done)(); });',
             name: 'allows completing through a sequence expression'
         },
@@ -104,6 +122,22 @@ ruleTester.run('handle-done-callback', handleDoneCallbackRule, {
     ],
 
     invalid: [
+        {
+            code: 'it("title", function (done) { const finish = other.bind(null); run(() => { finish(); }); });',
+            errors: [ { message, line: 1, column: 23, endLine: 1, endColumn: 27 } ],
+            name: 'reports calling another bound function in a nested function'
+        },
+        {
+            code: 'it("title", function (done) { const finish = done.bind(null); run(() => { finish; }); });',
+            errors: [ { message, line: 1, column: 23, endLine: 1, endColumn: 27 } ],
+            name: 'reports a stored bound callback that is never called'
+        },
+        {
+            code:
+                'it("title", function (done) { done = other; const finish = done.bind(null); run(() => { finish(); }); });',
+            errors: [ { message, line: 1, column: 23, endLine: 1, endColumn: 27 } ],
+            name: 'reports calling a bound function that replaced the callback'
+        },
         {
             code: 'it("title", function (done) { function finish() { done(); } function finish() { } run(finish); });',
             errors: [ { message, line: 1, column: 23, endLine: 1, endColumn: 27 } ],
