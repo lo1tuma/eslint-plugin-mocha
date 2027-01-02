@@ -122,6 +122,33 @@ ruleTester.run('no-nested-suites', noNestedSuitesRule, {
             name: 'moves nested suites after the outermost suite and joins all titles'
         },
         {
+            code: 'xdescribe("outer", () => { describe("inner", () => {}); });',
+            errors: [ {
+                message: 'Unexpected suite nested within another suite.',
+                line: 1,
+                column: 28,
+                endLine: 1,
+                endColumn: 55,
+                suggestions: []
+            } ],
+            name: 'keeps a suite inside a skipped suite'
+        },
+        {
+            code: 'describe("outer", () => { xdescribe("inner", () => {}); });',
+            errors: [ {
+                message: 'Unexpected suite nested within another suite.',
+                line: 1,
+                column: 27,
+                endLine: 1,
+                endColumn: 55,
+                suggestions: [ {
+                    desc: 'Move suite to the top level and keep its full title.',
+                    output: 'describe("outer", () => {  });\nxdescribe("outer inner", () => {});'
+                } ]
+            } ],
+            name: 'moves a skipped suite out of a suite that runs'
+        },
+        {
             code: 'describe("outer", () => { register(() => { describe("inner", () => {}); }); });',
             errors: [ {
                 message: 'Unexpected suite nested within another suite.',
