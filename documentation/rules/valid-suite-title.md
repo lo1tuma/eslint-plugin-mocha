@@ -21,7 +21,7 @@ rules: {
 ```
 
 - `pattern` is the regular expression used to validate suite titles
-- `message` is the custom error message shown when a title does not match
+- `message` is the custom error message shown when a title does not match. An empty message uses the default one.
 
 The following patterns are considered warnings with the example configuration above:
 

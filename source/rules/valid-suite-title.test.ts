@@ -77,6 +77,14 @@ ruleTester.run('valid-suite-title', validSuiteTitleRule, {
 
     invalid: [
         {
+            code: 'describe("a", function () {});',
+            options: [ { pattern: 'required', message: '' } ],
+            errors: [
+                { message: 'Invalid "describe()" description found.', line: 1, column: 1, endLine: 1, endColumn: 30 }
+            ],
+            name: 'uses the default message when the configured message is empty'
+        },
+        {
             code: 'describe("this is a test", function () { });',
             options: [ { pattern: '^[A-Z]' } ],
             errors: [
