@@ -63,12 +63,13 @@ function dropHiddenMembers(
 
 function getReceiverMembers(
     sourceCode: Readonly<SourceCode>,
-    receiver: Receiver
+    receiver: Receiver,
+    initializedField: ClassMember | null
 ): readonly ClassMember[] {
     const { classNode, isInstance } = receiver;
     const membersByClass = findClassHierarchy(sourceCode, classNode, []).map(function (node) {
         return node.body.body.filter(isMember).toReversed().filter(function (member) {
-            return member.static !== isInstance;
+            return member.static !== isInstance && member !== initializedField;
         });
     });
     const members = isInstance ? putFieldsFirst(membersByClass.flat()) : membersByClass.flatMap(putFieldsFirst);
@@ -85,28 +86,53 @@ function findThisMember(node: Readonly<Rule.Node>): ClassMember | null {
     return thisOwnerTypes.has(node.type) || parent.type === 'Program' ? null : findThisMember(parent);
 }
 
-function findThisReceiver(node: Readonly<Rule.Node>): Receiver | null {
+function findDeclaringClass(member: ClassMember): Rule.Node {
+    return getParentNode(getParentNode(asRuleNode(member)));
+}
+
+function findDirectSubclasses(sourceCode: Readonly<SourceCode>, node: Readonly<Rule.Node>): readonly Rule.Node[] {
+    const declaration = node.type === 'ClassDeclaration' ? node : getParentNode(node);
+    const references = sourceCode.getDeclaredVariables(declaration).flatMap(function (variable) {
+        return variable.references;
+    });
+    return references
+        .map(function (reference) {
+            return getParentNode(asRuleNode(reference.identifier));
+        })
+        .filter(isClass);
+}
+
+function addSubclasses(sourceCode: Readonly<SourceCode>, classes: readonly Rule.Node[]): readonly Rule.Node[] {
+    const subclasses = classes.flatMap(function (node) {
+        return findDirectSubclasses(sourceCode, node);
+    });
+    const knownClasses = Array.from(new Set([ ...classes, ...subclasses ]));
+    return knownClasses.length === classes.length ? classes : addSubclasses(sourceCode, knownClasses);
+}
+
+function findMembersOfThis(sourceCode: Readonly<SourceCode>, node: Readonly<Rule.Node>): readonly ClassMember[] {
     const member = findThisMember(node);
-    return member === null
-        ? null
-        : { classNode: getParentNode(getParentNode(asRuleNode(member))), isInstance: !member.static };
+    if (member === null) {
+        return [];
+    }
+    const initializedField = isField(member) ? member : null;
+    return addSubclasses(sourceCode, [ findDeclaringClass(member) ]).flatMap(function (classNode) {
+        return getReceiverMembers(sourceCode, { classNode, isInstance: !member.static }, initializedField);
+    });
 }
 
 function findSuperReceiver(sourceCode: Readonly<SourceCode>, node: Readonly<Rule.Node>): Receiver | null {
-    const receiver = findThisReceiver(node);
-    if (receiver === null) {
+    const member = findThisMember(node);
+    if (member === null) {
         return null;
     }
-    const [ , parentClass = null ] = findClassHierarchy(sourceCode, receiver.classNode, []);
-    return { classNode: parentClass, isInstance: receiver.isInstance };
+    const [ , parentClass = null ] = findClassHierarchy(sourceCode, findDeclaringClass(member), []);
+    return { classNode: parentClass, isInstance: !member.static };
 }
 
 function findReceiver(sourceCode: Readonly<SourceCode>, object: Readonly<Rule.Node>): Receiver | null {
     if (object.type === 'NewExpression') {
         return { classNode: resolveClass(sourceCode, asRuleNode(object.callee)), isInstance: true };
-    }
-    if (object.type === 'ThisExpression') {
-        return findThisReceiver(object);
     }
     return object.type === 'Super'
         ? findSuperReceiver(sourceCode, object)
@@ -117,8 +143,11 @@ export function findAccessibleMembers(
     sourceCode: Readonly<SourceCode>,
     object: Readonly<Rule.Node> | null
 ): readonly ClassMember[] {
+    if (object?.type === 'ThisExpression') {
+        return findMembersOfThis(sourceCode, object);
+    }
     const receiver = object === null ? null : findReceiver(sourceCode, object);
-    return receiver === null ? [] : getReceiverMembers(sourceCode, receiver);
+    return receiver === null ? [] : getReceiverMembers(sourceCode, receiver, null);
 }
 
 export function findAccessibleFields(
@@ -132,7 +161,7 @@ export function findMemberValues(
     sourceCode: Readonly<SourceCode>,
     node: Readonly<Rule.Node>
 ): readonly Rule.Node[] {
-    const createdMembers = getReceiverMembers(sourceCode, { classNode: node, isInstance: true });
+    const createdMembers = getReceiverMembers(sourceCode, { classNode: node, isInstance: true }, null);
     return [ ...findAccessibleMembers(sourceCode, node), ...createdMembers ].map(function (member) {
         return asRuleNode(member.value);
     });

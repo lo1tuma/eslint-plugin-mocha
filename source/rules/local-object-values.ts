@@ -3,9 +3,9 @@ import type { Rule, Scope, SourceCode } from 'eslint';
 import { findCurrentValue, isInDeclaringBlock } from '../ast/current-value.ts';
 import { getParentNode } from '../ast/node-types.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
-import { getLastOrThrow } from '../list.ts';
 import { getStaticPropertyName } from '../ast/static-property-name.ts';
 import { type ClassMember, findAccessibleMembers } from '../ast/class-members.ts';
+import { resolveThisObject } from '../ast/this-object.ts';
 
 type Identifier = Extract<Rule.Node, { readonly type: 'Identifier'; }>;
 type MemberExpression = Extract<Rule.Node, { readonly type: 'MemberExpression'; }>;
@@ -69,7 +69,7 @@ export function findAssignedPropertyValues(
 function isPropertyWithName(
     sourceCode: Readonly<SourceCode>,
     property: ObjectMember,
-    propertyName: string
+    propertyName: string | undefined
 ): property is Property {
     return property.type !== 'SpreadElement' && getStaticPropertyName(sourceCode, property) === propertyName &&
         (property.type === 'PropertyDefinition' || callableKinds.has(property.kind));
@@ -78,7 +78,7 @@ function isPropertyWithName(
 function getDefinedPropertyValues(
     sourceCode: Readonly<SourceCode>,
     object: Readonly<Rule.Node> | null,
-    propertyName: string
+    propertyName: string | undefined
 ): readonly Rule.Node[] {
     const properties = object?.type === 'ObjectExpression'
         ? object.properties
@@ -90,10 +90,10 @@ function getDefinedPropertyValues(
 
 function getPropertyValues(
     sourceCode: Readonly<SourceCode>,
-    object: Readonly<Rule.Node> | null,
-    propertyName: string
+    object: Readonly<Rule.Node>,
+    propertyName: string | undefined
 ): readonly Rule.Node[] {
-    if (object?.type !== 'Identifier') {
+    if (object.type !== 'Identifier') {
         return getDefinedPropertyValues(sourceCode, object, propertyName);
     }
     const assignedValues = getAssignedProperties(sourceCode, object).flatMap(function ({ name, value }) {
@@ -105,18 +105,19 @@ function getPropertyValues(
     ];
 }
 
-export function findPropertyValue(
+export function findPropertyValues(
     sourceCode: Readonly<SourceCode>,
     node: Readonly<MemberExpression>
-): Rule.Node | null {
+): readonly Rule.Node[] {
     const propertyName = getStaticPropertyName(sourceCode, node);
-    if (propertyName === undefined) {
-        return null;
-    }
-    const object = asRuleNode(node.object);
-    const storedObject = object.type === 'MemberExpression' ? findPropertyValue(sourceCode, object) : object;
-    const values = getPropertyValues(sourceCode, storedObject, propertyName);
-    return values.length === 1 ? getLastOrThrow(values) : null;
+    const object = resolveThisObject(sourceCode, asRuleNode(node.object));
+    const storedObjects = object.type === 'MemberExpression' ? findPropertyValues(sourceCode, object) : [ object ];
+    return storedObjects.flatMap(function (storedObject) {
+        const values = getPropertyValues(sourceCode, storedObject, propertyName);
+        return values.filter(function isPossibleValue() {
+            return propertyName !== undefined && (values.length === 1 || storedObject.type === 'ThisExpression');
+        });
+    });
 }
 
 export function findConstructors(

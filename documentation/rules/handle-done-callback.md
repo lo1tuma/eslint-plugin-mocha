@@ -157,6 +157,7 @@ A variable may get its function or object later, as long as every assignment is 
 Methods of a local class count when they are called or when an instance is handed off, including private methods and methods inherited from another local class.
 The same applies to a field that holds `done` itself.
 An object that holds `done` can be used in nested functions, as long as none of its properties is replaced.
+Inside a method, `this` is the object or an instance of the class that contains the method, or of one of its local child classes.
 
 When linting TypeScript, a typed `this` parameter is not treated as a `done` callback:
 
