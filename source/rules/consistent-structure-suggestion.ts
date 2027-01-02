@@ -9,6 +9,7 @@ import {
     isFunction,
     isIdentifier
 } from '../ast/node-types.ts';
+import { expectNodeRange } from '../ast/node-location.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 import { type TraversableNode, visitWithoutNestedFunctions } from '../ast/visit-child-nodes.ts';
 import { getLastOrThrow } from '../list.ts';
@@ -16,6 +17,7 @@ import { builtinNames } from '../mocha/descriptors.ts';
 import {
     getMochaStatement,
     getStatementWithComments,
+    getTakenOverSemicolon,
     getTrailingLineBreak,
     suggestWrappingStatements
 } from './mocha-structure-suggestion.ts';
@@ -162,6 +164,10 @@ ${source.getText(earlierBody)}
 ${source.getText(laterBody)}
 }`
                 ),
+                fixer.insertTextAfter(
+                    earlier.statement,
+                    getTakenOverSemicolon(source, later.statement, earlier.statement)
+                ),
                 fixer.remove(later.statement)
             ];
         }
@@ -195,15 +201,21 @@ function orderEntities(group: readonly Entity[]): readonly Entity[] {
     });
 }
 
-function getReorderedText(source: Readonly<SourceCode>, ordered: readonly Entity[]): string {
+function getReorderedText(
+    source: Readonly<SourceCode>,
+    group: readonly Entity[],
+    ordered: readonly Entity[]
+): string {
     const last = getLastOrThrow(ordered).statement;
-    const [ , end ] = getStatementWithComments(source, last);
-    const text = ordered
-        .map(function (entity) {
-            return source.text.slice(...getStatementWithComments(source, entity.statement));
-        })
-        .join('\n');
-    return text + getTrailingLineBreak(source, last, end);
+    const [ lastStart, end ] = getStatementWithComments(source, last);
+    const [ , lastStatementEnd ] = expectNodeRange(last);
+    const texts = ordered.slice(0, -1).map(function (entity) {
+        return source.text.slice(...getStatementWithComments(source, entity.statement));
+    });
+    const lastText = source.text.slice(lastStart, lastStatementEnd) +
+        getTakenOverSemicolon(source, getLastOrThrow(group).statement, last) +
+        source.text.slice(lastStatementEnd, end);
+    return [ ...texts, lastText ].join('\n') + getTrailingLineBreak(source, last, end);
 }
 
 function suggestReordering(
@@ -226,7 +238,7 @@ function suggestReordering(
     return [ {
         desc: 'Reorder Mocha declarations.',
         fix(fixer) {
-            return fixer.replaceTextRange([ start, end ], getReorderedText(source, ordered));
+            return fixer.replaceTextRange([ start, end ], getReorderedText(source, group, ordered));
         }
     } ];
 }
