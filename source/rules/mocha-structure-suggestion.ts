@@ -121,6 +121,27 @@ export function getTrailingLineBreak(source: Readonly<SourceCode>, statement: Ru
     return endsWithLineComment ? '\n' : '';
 }
 
+function endsWithSemicolon(source: Readonly<SourceCode>, statement: Rule.Node): boolean {
+    return source.getText(statement).endsWith(';');
+}
+
+export function getTakenOverSemicolon(
+    source: Readonly<SourceCode>,
+    previousLast: Rule.Node,
+    newLast: Rule.Node
+): string {
+    return endsWithSemicolon(source, previousLast) && !endsWithSemicolon(source, newLast) ? ';' : '';
+}
+
+const continuingStart = /^[(+\-/[`]/u;
+const statementBoundaries: ReadonlySet<string> = new Set([ ';', '{' ]);
+
+function getSeparatorAfterRemoval(source: Readonly<SourceCode>, statement: Rule.Node): string {
+    const previous = getLastOrThrow(source.getTokensBefore(statement, 1));
+    const next = getLastOrThrow(source.getTokensAfter(statement, 1));
+    return continuingStart.test(next.value) && !statementBoundaries.has(previous.value) ? ';' : '';
+}
+
 type WrapOptions = {
     readonly interfaceName: string;
     readonly title: string;
@@ -217,7 +238,7 @@ function makeMovedText(
 ): string {
     const [ start, trailingEnd ] = getStatementWithComments(source, statement);
     const [ , end ] = expectNodeRange(statement);
-    const terminator = source.getText(statement).endsWith(';') ? '' : ';';
+    const terminator = endsWithSemicolon(source, statement) ? '' : ';';
     const trailing = source.text.slice(end, trailingEnd);
     return renameTitle(source, statement, title, [ start, end ]) + terminator + trailing +
         getTrailingLineBreak(source, statement, trailingEnd);
@@ -239,7 +260,7 @@ export function suggestMovingStatement(
         desc: options.desc,
         fix(fixer) {
             return [
-                fixer.removeRange(removeRange),
+                fixer.replaceTextRange(removeRange, getSeparatorAfterRemoval(source, statement)),
                 fixer.insertTextAfterRange([ insertAfter, insertAfter ], `\n${moved}`)
             ];
         }
