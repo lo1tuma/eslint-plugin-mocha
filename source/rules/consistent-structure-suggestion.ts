@@ -9,7 +9,6 @@ import {
     isFunction,
     isIdentifier
 } from '../ast/node-types.ts';
-import { expectNodeRange } from '../ast/node-location.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 import { type TraversableNode, visitWithoutNestedFunctions } from '../ast/visit-child-nodes.ts';
 import { getLastOrThrow } from '../list.ts';
@@ -18,6 +17,7 @@ import {
     getMochaStatement,
     getStatementWithComments,
     getTakenOverSemicolon,
+    getTextWithTerminator,
     getTrailingLineBreak,
     suggestWrappingStatements
 } from './mocha-structure-suggestion.ts';
@@ -207,14 +207,12 @@ function getReorderedText(
     ordered: readonly Entity[]
 ): string {
     const last = getLastOrThrow(ordered).statement;
-    const [ lastStart, end ] = getStatementWithComments(source, last);
-    const [ , lastStatementEnd ] = expectNodeRange(last);
+    const [ , end ] = getStatementWithComments(source, last);
     const texts = ordered.slice(0, -1).map(function (entity) {
         return source.text.slice(...getStatementWithComments(source, entity.statement));
     });
-    const lastText = source.text.slice(lastStart, lastStatementEnd) +
-        getTakenOverSemicolon(source, getLastOrThrow(group).statement, last) +
-        source.text.slice(lastStatementEnd, end);
+    const semicolon = getTakenOverSemicolon(source, getLastOrThrow(group).statement, last);
+    const lastText = getTextWithTerminator(source, last, semicolon);
     return [ ...texts, lastText ].join('\n') + getTrailingLineBreak(source, last, end);
 }
 

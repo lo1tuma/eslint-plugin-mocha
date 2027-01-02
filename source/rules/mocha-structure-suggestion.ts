@@ -1,5 +1,5 @@
 import { findVariable } from '@eslint-community/eslint-utils';
-import type { Rule, SourceCode } from 'eslint';
+import type { AST, Rule, SourceCode } from 'eslint';
 import type { BlockStatement, ImportDeclaration, Program } from 'estree';
 import { expectNodeLocation, expectNodeRange, getBodyInsertionPoint } from '../ast/node-location.ts';
 import {
@@ -10,6 +10,11 @@ import {
     isLiteral
 } from '../ast/node-types.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
+import {
+    continuesPreviousStatement,
+    endsWithSemicolon,
+    getSeparatorAfterRemoval
+} from '../ast/statement-separator.ts';
 import type { TraversableNode } from '../ast/visit-child-nodes.ts';
 import { getLastOrThrow } from '../list.ts';
 import { getReferencesInRange, isWithinRange, retainsReferenceBinding } from '../ast/scoped-references.ts';
@@ -121,10 +126,6 @@ export function getTrailingLineBreak(source: Readonly<SourceCode>, statement: Ru
     return endsWithLineComment ? '\n' : '';
 }
 
-function endsWithSemicolon(source: Readonly<SourceCode>, statement: Rule.Node): boolean {
-    return source.getText(statement).endsWith(';');
-}
-
 export function getTakenOverSemicolon(
     source: Readonly<SourceCode>,
     previousLast: Rule.Node,
@@ -133,13 +134,41 @@ export function getTakenOverSemicolon(
     return endsWithSemicolon(source, previousLast) && !endsWithSemicolon(source, newLast) ? ';' : '';
 }
 
-const continuingStart = /^[(+\-/[`]/u;
-const statementBoundaries: ReadonlySet<string> = new Set([ ';', '{' ]);
+export function getTextWithTerminator(
+    source: Readonly<SourceCode>,
+    statement: Rule.Node,
+    terminator: string
+): string {
+    const [ start, end ] = getStatementWithComments(source, statement);
+    const [ , statementEnd ] = expectNodeRange(statement);
+    return source.text.slice(start, statementEnd) + terminator + source.text.slice(statementEnd, end);
+}
 
-function getSeparatorAfterRemoval(source: Readonly<SourceCode>, statement: Rule.Node): string {
-    const previous = getLastOrThrow(source.getTokensBefore(statement, 1));
-    const next = getLastOrThrow(source.getTokensAfter(statement, 1));
-    return continuingStart.test(next.value) && !statementBoundaries.has(previous.value) ? ';' : '';
+function getFirstTokenAfterDirectives(
+    source: Readonly<SourceCode>,
+    body: Readonly<BlockStatement>
+): AST.Token | null {
+    const { offset } = getBodyInsertionPoint(source, body);
+    return source.getFirstToken(body, {
+        filter(token) {
+            return token.range[0] >= offset;
+        }
+    });
+}
+
+export function insertStatementsAfterDirectives(
+    source: Readonly<SourceCode>,
+    fixer: Readonly<Rule.RuleFixer>,
+    body: Readonly<BlockStatement>,
+    statements: readonly Rule.Node[]
+): Rule.Fix {
+    const last = getLastOrThrow(statements);
+    const needsSemicolon = !endsWithSemicolon(source, last) &&
+        continuesPreviousStatement(getFirstTokenAfterDirectives(source, body));
+    const texts = statements.map(function (statement) {
+        return getTextWithTerminator(source, statement, needsSemicolon && statement === last ? ';' : '');
+    });
+    return insertSetupAfterDirectives(source, fixer, body, texts.join('\n'));
 }
 
 type WrapOptions = {
