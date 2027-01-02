@@ -156,7 +156,8 @@ Storing `done` in a variable outside the test hands it off, as long as something
 A variable may get its function or object later, as long as every assignment is in the block that declares the variable.
 Methods of a local class count when they are called or when an instance is handed off, including private methods and methods inherited from another local class.
 The same applies to a field that holds `done` itself.
-An object that holds `done` can be used in nested functions, as long as none of its properties is replaced.
+An object that holds `done` can be used in nested functions.
+Its functions may be added or replaced later, as long as every assignment is in the block that declares the object and comes before the nested function.
 Inside a method, `this` is the object or an instance of the class that contains the method, or of one of its local child classes.
 When a class extends a class that is not defined in the same file, calling a method that is missing in the file counts as handing off the instance.
 

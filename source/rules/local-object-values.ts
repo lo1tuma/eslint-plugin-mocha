@@ -1,7 +1,11 @@
-import { findVariable } from '@eslint-community/eslint-utils';
-import type { Rule, Scope, SourceCode } from 'eslint';
-import { findCurrentValue, isInDeclaringBlock } from '../ast/current-value.ts';
-import { getParentNode } from '../ast/node-types.ts';
+import type { Rule, SourceCode } from 'eslint';
+import {
+    type AssignedProperty,
+    findSettledProperties,
+    getAssignedProperties,
+    writesProperty
+} from '../ast/assigned-properties.ts';
+import { findCurrentValue } from '../ast/current-value.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 import { getStaticPropertyName } from '../ast/static-property-name.ts';
 import { type ClassMember, findAccessibleMembers } from '../ast/class-members.ts';
@@ -12,58 +16,18 @@ type MemberExpression = Extract<Rule.Node, { readonly type: 'MemberExpression'; 
 type ObjectExpression = Extract<Rule.Node, { readonly type: 'ObjectExpression'; }>;
 type ObjectMember = ClassMember | Readonly<ObjectExpression['properties'][number]>;
 type Property = Exclude<ObjectMember, { readonly type: 'SpreadElement'; }>;
-type AssignedProperty = { readonly name: string | undefined; readonly value: Rule.Node; };
 
 const callableKinds: ReadonlySet<string> = new Set([ 'constructor', 'init', 'method' ]);
 
-function findAssignedProperty(
-    sourceCode: Readonly<SourceCode>,
-    variable: Readonly<Scope.Variable>,
-    object: Rule.Node
-): AssignedProperty | null {
-    const assignment = getParentNode(getParentNode(object));
-    if (assignment.type !== 'AssignmentExpression' || assignment.left.type !== 'MemberExpression') {
-        return null;
-    }
-    const { left, operator, right } = assignment;
-    const property = { name: getStaticPropertyName(sourceCode, left), value: asRuleNode(right) };
-    return operator === '=' && Object.is(left.object, object) && isInDeclaringBlock(variable, assignment)
-        ? property
-        : null;
-}
-
-function getAssignedProperties(
-    sourceCode: Readonly<SourceCode>,
-    node: Readonly<Identifier>
-): readonly AssignedProperty[] {
-    const variable = findVariable(sourceCode.getScope(node), node.name);
-    if (variable === null) {
-        return [];
-    }
-    const { references } = variable;
-    const object = findCurrentValue(sourceCode, node);
-    if (object === null) {
-        return [];
-    }
-    return references
-        .filter(function ({ identifier }) {
-            return Object.is(findCurrentValue(sourceCode, asRuleNode(identifier)), object);
-        })
-        .map(function ({ identifier }) {
-            return findAssignedProperty(sourceCode, variable, asRuleNode(identifier));
-        })
-        .filter(function isAssigned(property) {
-            return property !== null;
-        });
+function getValue(property: AssignedProperty): Rule.Node {
+    return property.value;
 }
 
 export function findAssignedPropertyValues(
     sourceCode: Readonly<SourceCode>,
     node: Readonly<Identifier>
 ): readonly Rule.Node[] {
-    return getAssignedProperties(sourceCode, node).map(function ({ value }) {
-        return value;
-    });
+    return getAssignedProperties(sourceCode, node).map(getValue);
 }
 
 function isPropertyWithName(
@@ -88,21 +52,31 @@ function getDefinedPropertyValues(
     });
 }
 
-function getPropertyValues(
+function findVariablePropertyValues(
     sourceCode: Readonly<SourceCode>,
-    object: Readonly<Rule.Node>,
-    propertyName: string | undefined
+    object: Readonly<Identifier>,
+    node: Readonly<MemberExpression>
 ): readonly Rule.Node[] {
-    if (object.type !== 'Identifier') {
-        return getDefinedPropertyValues(sourceCode, object, propertyName);
+    const propertyName = getStaticPropertyName(sourceCode, node);
+    const definedValues = getDefinedPropertyValues(sourceCode, findCurrentValue(sourceCode, object), propertyName);
+    const properties = findSettledProperties(sourceCode, object, node, writesProperty(sourceCode, propertyName));
+    if (properties !== null) {
+        return [ ...definedValues, ...properties.map(getValue) ].slice(-1);
     }
     const assignedValues = getAssignedProperties(sourceCode, object).flatMap(function ({ name, value }) {
         return name === propertyName ? value : [];
     });
-    return [
-        ...getDefinedPropertyValues(sourceCode, findCurrentValue(sourceCode, object), propertyName),
-        ...assignedValues
-    ];
+    return [ ...definedValues, ...assignedValues ];
+}
+
+function getPropertyValues(
+    sourceCode: Readonly<SourceCode>,
+    object: Readonly<Rule.Node>,
+    node: Readonly<MemberExpression>
+): readonly Rule.Node[] {
+    return object.type === 'Identifier'
+        ? findVariablePropertyValues(sourceCode, object, node)
+        : getDefinedPropertyValues(sourceCode, object, getStaticPropertyName(sourceCode, node));
 }
 
 export function findPropertyValues(
@@ -113,7 +87,7 @@ export function findPropertyValues(
     const object = resolveThisObject(sourceCode, asRuleNode(node.object));
     const storedObjects = object.type === 'MemberExpression' ? findPropertyValues(sourceCode, object) : [ object ];
     return storedObjects.flatMap(function (storedObject) {
-        const values = getPropertyValues(sourceCode, storedObject, propertyName);
+        const values = getPropertyValues(sourceCode, storedObject, node);
         return values.filter(function isPossibleValue() {
             return propertyName !== undefined && (values.length === 1 || storedObject.type === 'ThisExpression');
         });
