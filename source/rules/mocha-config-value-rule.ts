@@ -5,7 +5,7 @@ import {
     getStaticNumericConfigValue,
     visitMochaContextConfigCalls
 } from '../mocha/config-call.ts';
-import type { RuleContextWithOption } from '../rule-options.ts';
+import type { RuleContextWithOption } from '../rule-options.d.ts';
 import { suggestConfiguredBound, useConfiguredBound } from './mocha-config-suggestion.ts';
 import { createLimitCheck, type NumericLimit } from './numeric-limit.ts';
 import {

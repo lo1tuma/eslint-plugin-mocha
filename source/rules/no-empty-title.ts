@@ -3,7 +3,7 @@ import type { Rule } from 'eslint';
 import type { Except } from 'type-fest';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
 import { type CallExpression, isCallExpression } from '../ast/node-types.ts';
-import type { InferSchemaOption, RuleContextWithOption } from '../rule-options.ts';
+import type { InferSchemaOption, RuleContextWithOption } from '../rule-options.d.ts';
 
 const ERROR_MESSAGE = 'Unexpected empty test description.';
 const optionSchema = {

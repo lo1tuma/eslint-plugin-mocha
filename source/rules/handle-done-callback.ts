@@ -1,6 +1,6 @@
 import type { Rule } from 'eslint';
 import { hasUnhandledReturnPath } from '../done-callback-paths.ts';
-import type { InferSchemaOption, RuleContextWithOption } from '../rule-options.ts';
+import type { InferSchemaOption, RuleContextWithOption } from '../rule-options.d.ts';
 import { createTrackedCallbackVisitors } from './callback-tracking.ts';
 import { type DirectTrackedCallbackFunction, isDirectTrackedCallbackFunction } from './tracked-callback-function.ts';
 

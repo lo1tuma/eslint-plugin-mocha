@@ -1,7 +1,7 @@
 import type { Rule } from 'eslint';
 import { createMochaVisitors, type VisitorContext } from '../ast/mocha-visitors.ts';
 import { getLastOrThrow } from '../list.ts';
-import type { RuleContextWithOption } from '../rule-options.ts';
+import type { RuleContextWithOption } from '../rule-options.d.ts';
 import { createHookInlining } from './inline-mocha-hooks.ts';
 import {
     allowMochaCallOptionSchema,

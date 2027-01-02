@@ -1,6 +1,6 @@
 import type { Rule } from 'eslint';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
-import type { RuleContextWithOption } from '../rule-options.ts';
+import type { RuleContextWithOption } from '../rule-options.d.ts';
 import { createHookInlining } from './inline-mocha-hooks.ts';
 import {
     allowMochaCallOptionSchema,

@@ -2,7 +2,7 @@ import type { Rule } from 'eslint';
 import { createMochaVisitors, type VisitorContext } from './ast/mocha-visitors.ts';
 import { type CallExpression, isCallExpression } from './ast/node-types.ts';
 import { getTitleDescription } from './title-description.ts';
-import type { InferSchemaOption, RuleContextWithOption } from './rule-options.ts';
+import type { InferSchemaOption, RuleContextWithOption } from './rule-options.d.ts';
 
 type NormalizedOptions = {
     readonly pattern: RegExp;

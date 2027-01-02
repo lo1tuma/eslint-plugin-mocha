@@ -8,7 +8,7 @@ import {
     type Program
 } from '../ast/node-types.ts';
 import { getLastOrThrow } from '../list.ts';
-import type { InferSchemaOption, RuleContextWithOption } from '../rule-options.ts';
+import type { InferSchemaOption, RuleContextWithOption } from '../rule-options.d.ts';
 import { suggestStructure } from './consistent-structure-suggestion.ts';
 import {
     getTopLevelMochaExpression as getDirectTopLevelMochaExpression,

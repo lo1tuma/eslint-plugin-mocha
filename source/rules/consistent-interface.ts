@@ -4,7 +4,7 @@ import { createMochaVisitorsForAllInterfaces } from '../ast/mocha-visitors.ts';
 import { expectNodeLocation, expectNodeRange } from '../ast/node-location.ts';
 import { getParentNode } from '../ast/node-types.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
-import type { InferSchemaOption, RuleContextWithOption } from '../rule-options.ts';
+import type { InferSchemaOption, RuleContextWithOption } from '../rule-options.d.ts';
 import { getLastOrThrow } from '../list.ts';
 import { builtinNames } from '../mocha/descriptors.ts';
 import { getInterface } from '../settings.ts';

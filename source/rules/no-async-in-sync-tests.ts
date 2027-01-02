@@ -12,7 +12,7 @@ import { type AnyFunction, isFunction } from '../ast/node-types.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 import { type TraversableNode, visitWithoutNestedFunctions } from '../ast/visit-child-nodes.ts';
 import { getIdentifierCallbackParameter, hasCallbackParameter } from '../mocha/callback-parameter.ts';
-import type { InferSchemaOption, RuleContextWithOption } from '../rule-options.ts';
+import type { InferSchemaOption, RuleContextWithOption } from '../rule-options.d.ts';
 import { trackMochaCompletionPaths } from './mocha-completion-paths.ts';
 import { isScheduledAsyncCall } from './mocha-scheduled-async-call.ts';
 

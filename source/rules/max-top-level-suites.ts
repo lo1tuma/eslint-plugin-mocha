@@ -2,7 +2,7 @@ import type { Rule } from 'eslint';
 import { getInterface } from '../settings.ts';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
 import { isTopLevelScope } from '../ast/scope.ts';
-import type { InferSchemaOption, RuleContextWithOption } from '../rule-options.ts';
+import type { InferSchemaOption, RuleContextWithOption } from '../rule-options.d.ts';
 import { getMochaStatement, suggestWrappingStatements } from './mocha-structure-suggestion.ts';
 
 const defaultSuiteLimit = 1;

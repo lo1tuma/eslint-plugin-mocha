@@ -5,7 +5,7 @@ import { type CallExpression, isFunction, type MemberExpression } from '../ast/n
 import { isSuiteConfigCall } from '../mocha/config-call.ts';
 import { reformatLastPathSegmentWithCallExpressions } from '../mocha/name-details.ts';
 import { convertNameToPathArray, isSamePath } from '../mocha/path.ts';
-import type { RuleContextWithOption } from '../rule-options.ts';
+import type { RuleContextWithOption } from '../rule-options.d.ts';
 import { suggestMovingSuiteSetup } from './suite-setup-suggestion.ts';
 import {
     allowMochaCallOptionSchema,

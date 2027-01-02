@@ -1,4 +1,4 @@
-import type { InferSchemaOption } from '../rule-options.ts';
+import type { FromSchema } from 'json-schema-to-ts';
 
 export const allowMochaCallOptionSchema = {
     type: 'object',
@@ -13,7 +13,7 @@ export const allowMochaCallOptionSchema = {
     additionalProperties: false
 } as const;
 
-type AllowMochaCallOption = InferSchemaOption<typeof allowMochaCallOptionSchema>;
+type AllowMochaCallOption = FromSchema<typeof allowMochaCallOptionSchema>;
 export type ResolvedAllowMochaCallOption = AllowMochaCallOption & { readonly allow: readonly string[]; };
 
 export const defaultAllowMochaCallOption: ResolvedAllowMochaCallOption = { allow: [] };

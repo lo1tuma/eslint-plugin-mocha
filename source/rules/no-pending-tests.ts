@@ -14,7 +14,7 @@ import {
 import { isNullOrUndefined } from '../ast/return-statement.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 import { isSkipMember, type SkipMember, visitThisSkipCalls } from '../mocha/skip-member.ts';
-import type { InferSchemaOption, RuleContextWithOption } from '../rule-options.ts';
+import type { InferSchemaOption, RuleContextWithOption } from '../rule-options.d.ts';
 import { removeMochaModifier } from './remove-mocha-modifier.ts';
 
 const optionSchema = {

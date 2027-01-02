@@ -6,7 +6,7 @@ import {
     isDisabledTimeoutValue,
     visitMochaContextConfigCalls
 } from '../mocha/config-call.ts';
-import type { InferSchemaOption, RuleContextWithOption } from '../rule-options.ts';
+import type { InferSchemaOption, RuleContextWithOption } from '../rule-options.d.ts';
 import { suggestConfiguredBound, useConfiguredBound } from './mocha-config-suggestion.ts';
 import { createLimitCheck, type LimitViolation } from './numeric-limit.ts';
 import {
