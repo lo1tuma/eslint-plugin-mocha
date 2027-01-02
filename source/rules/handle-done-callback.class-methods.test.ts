@@ -19,6 +19,14 @@ function createTest(statements: string): string {
 ruleTester.run('handle-done-callback', handleDoneCallbackRule, {
     valid: [
         {
+            code: createTest('class Stub { start() { this.#end(); } #end() { done(); } } new Stub().start();'),
+            name: 'allows a method that calls a private method'
+        },
+        {
+            code: createTest('class Stub { static start() { this.#end(); } static #end() { done(); } } Stub.start();'),
+            name: 'allows a static method that calls a private static method'
+        },
+        {
             code: createTest('class Stub { end() { done(); } } const stub = new Stub(); stub.end();'),
             name: 'allows calling a method that completes'
         },
@@ -76,6 +84,10 @@ ruleTester.run('handle-done-callback', handleDoneCallbackRule, {
         }
     ],
     invalid: [
+        {
+            code: createTest('class Stub { start() { this.end(); } #end() { done(); } end() {} } new Stub().start();'),
+            name: 'reports calling a public method with the name of the completing private method'
+        },
         {
             code: createTest('class Stub { end() { done(); } }'),
             name: 'reports an unused class with a method that completes'
