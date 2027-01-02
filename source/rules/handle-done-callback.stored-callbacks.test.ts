@@ -19,6 +19,14 @@ function createTest(statements: string): string {
 ruleTester.run('handle-done-callback', handleDoneCallbackRule, {
     valid: [
         {
+            code: createTest('const callbacks = [ done ]; run(() => { run(callbacks); });'),
+            name: 'allows passing an array with the callback in a nested function'
+        },
+        {
+            code: createTest('const hooks = { end: done }; hooks.count = 1; run(() => { run(hooks); });'),
+            name: 'allows passing an object in a nested function after another property was added'
+        },
+        {
             code: createTest('const hooks = { end: done }; run(() => hooks.end());'),
             name: 'allows calling the callback of an object in a nested function'
         },
@@ -107,10 +115,6 @@ ruleTester.run('handle-done-callback', handleDoneCallbackRule, {
         {
             code: createTest('const hooks = { end: done }; hooks[name] = other; run(() => hooks.end());'),
             name: 'reports calling a callback in a nested function after an unknown property was replaced'
-        },
-        {
-            code: createTest('const hooks = { end: done }; hooks.count = 1; run(() => { run(hooks); });'),
-            name: 'reports passing an object in a nested function after one of its properties was replaced'
         },
         {
             code: createTest('const hooks = { end: done }; hooks.end++; run(() => hooks.end());'),
