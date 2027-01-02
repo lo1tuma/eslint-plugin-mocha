@@ -2,6 +2,7 @@ import type { AST, Rule, SourceCode } from 'eslint';
 import type { ImportDeclaration } from 'estree';
 import { expectNodeLocation, expectNodeRange } from '../ast/node-location.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
+import { getSeparatorAfterRemoval } from '../ast/statement-separator.ts';
 import { getLastOrThrow } from '../list.ts';
 
 export type ImportDeclarationNode = Readonly<ImportDeclaration>;
@@ -17,7 +18,10 @@ function removeFullImportDeclaration(
     const nextTokenOffset = trailingSource.search(/\S/u);
     const nextRangeStart = range[1] + Math.max(nextTokenOffset, 0);
 
-    return fixer.removeRange([ range[0], nextRangeStart ]);
+    return fixer.replaceTextRange(
+        [ range[0], nextRangeStart ],
+        getSeparatorAfterRemoval(sourceCode, asRuleNode(importDeclaration))
+    );
 }
 
 function hasTrailingComment(source: Readonly<SourceCode>, declaration: Readonly<ImportDeclarationNode>): boolean {

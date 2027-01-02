@@ -16,7 +16,7 @@ import { builtinNames } from '../mocha/descriptors.ts';
 import {
     getMochaStatement,
     getStatementWithComments,
-    insertSetupAfterDirectives
+    insertStatementsAfterDirectives
 } from './mocha-structure-suggestion.ts';
 
 type RootHook = {
@@ -95,11 +95,6 @@ function suggestScopingRootHooks(
     const ranges = statements.map(function (statement) {
         return getStatementWithComments(sourceCode, statement);
     });
-    const text = ranges
-        .map(function (range) {
-            return sourceCode.text.slice(...range);
-        })
-        .join('\n');
     return [ {
         messageId: 'scopeRootHooks',
         fix(fixer) {
@@ -107,7 +102,7 @@ function suggestScopingRootHooks(
                 ...ranges.map(function (range) {
                     return fixer.removeRange(range);
                 }),
-                insertSetupAfterDirectives(sourceCode, fixer, body, text)
+                insertStatementsAfterDirectives(sourceCode, fixer, body, statements)
             ];
         }
     } ];

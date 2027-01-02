@@ -2,6 +2,7 @@ import type { Rule } from 'eslint';
 import { createMochaVisitors } from '../ast/mocha-visitors.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 import { expectNodeRange } from '../ast/node-location.ts';
+import { getSeparatorAfterRemoval } from '../ast/statement-separator.ts';
 
 type ExportNamedDeclarationNode = Readonly<Parameters<NonNullable<Rule.RuleListener['ExportNamedDeclaration']>>[0]>;
 type ExportDefaultDeclarationNode = Readonly<Parameters<NonNullable<Rule.RuleListener['ExportDefaultDeclaration']>>[0]>;
@@ -46,7 +47,10 @@ function suggestForNamedExport(
         return [ {
             messageId: 'removeExportStatement',
             fix(fixer) {
-                return fixer.removeRange(expectNodeRange(node));
+                return fixer.replaceTextRange(
+                    expectNodeRange(node),
+                    getSeparatorAfterRemoval(sourceCode, asRuleNode(node))
+                );
             }
         } ];
     }
