@@ -1,31 +1,19 @@
 import { findVariable } from '@eslint-community/eslint-utils';
 import type { Rule, Scope, SourceCode } from 'eslint';
+import {
+    findChangingReferences,
+    findSettledProperties,
+    isWritten,
+    type MemberCheck,
+    type MemberExpression,
+    writesProperty
+} from './assigned-properties.ts';
 import { findAccessibleFields } from './class-members.ts';
 import { isNeverReassigned } from './constant-value.ts';
 import { findCurrentValue } from './current-value.ts';
-import { getParentNode } from './node-types.ts';
 import { asRuleNode } from './rule-node.ts';
 import { getStaticPropertyName } from './static-property-name.ts';
 import { resolveThisObject } from './this-object.ts';
-
-type MemberExpression = Extract<Rule.Node, { readonly type: 'MemberExpression'; }>;
-type MemberCheck = (member: Readonly<MemberExpression>) => boolean;
-
-const storingTypes: ReadonlySet<string> = new Set([ 'AssignmentExpression', 'VariableDeclarator' ]);
-
-function isWritten(member: Readonly<Rule.Node>): boolean {
-    const parent = getParentNode(member);
-    if (parent.type === 'MemberExpression') {
-        return isWritten(parent);
-    }
-    if (parent.type === 'UnaryExpression') {
-        return parent.operator === 'delete';
-    }
-    if (parent.type === 'AssignmentExpression') {
-        return Object.is(parent.left, member);
-    }
-    return parent.type === 'UpdateExpression';
-}
 
 function findIdentifiedVariable(
     sourceCode: Readonly<SourceCode>,
@@ -39,14 +27,13 @@ function findUnchangedVariableValue(
     node: Readonly<Rule.Node>,
     changesValue: MemberCheck
 ): Rule.Node | null {
-    const references = findIdentifiedVariable(sourceCode, node)?.references ?? [];
-    const isChanged = references.some(function (reference) {
-        const parent = getParentNode(asRuleNode(reference.identifier));
-        return parent.type === 'MemberExpression'
-            ? changesValue(parent)
-            : storingTypes.has(parent.type) && reference.isRead();
-    });
-    return isChanged ? null : findCurrentValue(sourceCode, node);
+    const changes = findChangingReferences(findIdentifiedVariable(sourceCode, node), changesValue);
+    return changes.length > 0 ? null : findCurrentValue(sourceCode, node);
+}
+
+function findConstant(sourceCode: Readonly<SourceCode>, value: Readonly<Rule.Node>): Rule.Node | null {
+    const variable = findIdentifiedVariable(sourceCode, value);
+    return variable === null || isNeverReassigned(variable) ? value : null;
 }
 
 function readProperty(
@@ -62,9 +49,30 @@ function readProperty(
     const property = properties.findLast(function (candidate) {
         return getStaticPropertyName(sourceCode, candidate) === propertyName;
     });
-    const value = property === undefined ? null : asRuleNode(property.value);
-    const variable = value === null ? null : findIdentifiedVariable(sourceCode, value);
-    return variable === null || isNeverReassigned(variable) ? value : null;
+    return property === undefined ? null : findConstant(sourceCode, asRuleNode(property.value));
+}
+
+function readUnchangedProperty(
+    sourceCode: Readonly<SourceCode>,
+    object: Readonly<Rule.Node> | null,
+    propertyName: string | undefined
+): Rule.Node | null {
+    const container = object?.type === 'Identifier'
+        ? findUnchangedVariableValue(sourceCode, object, writesProperty(sourceCode, propertyName))
+        : object;
+    return container === null ? null : readProperty(sourceCode, container, propertyName);
+}
+
+function findAssignedValue(
+    sourceCode: Readonly<SourceCode>,
+    member: Readonly<MemberExpression>,
+    changesProperty: MemberCheck
+): Rule.Node | null {
+    const object = asRuleNode(member.object);
+    const property = object.type === 'Identifier'
+        ? findSettledProperties(sourceCode, object, member, changesProperty)?.at(-1)
+        : undefined;
+    return property === undefined ? null : findConstant(sourceCode, property.value);
 }
 
 function findValue(
@@ -80,18 +88,22 @@ function findValue(
         return value;
     }
     const propertyName = getStaticPropertyName(sourceCode, value);
-
-    function changesProperty(member: Readonly<MemberExpression>): boolean {
-        return isWritten(member) && [ propertyName, undefined ].includes(getStaticPropertyName(sourceCode, member));
-    }
-
+    const changesProperty = writesProperty(sourceCode, propertyName);
     const object = findValue(sourceCode, asRuleNode(value.object), changesProperty);
-    const container = object?.type === 'Identifier'
-        ? findUnchangedVariableValue(sourceCode, object, changesProperty)
-        : object;
-    return container === null ? null : readProperty(sourceCode, container, propertyName);
+    return findAssignedValue(sourceCode, value, changesProperty) ??
+        readUnchangedProperty(sourceCode, object, propertyName);
 }
 
 export function findUnchangedValue(sourceCode: Readonly<SourceCode>, node: Readonly<Rule.Node>): Rule.Node | null {
     return findValue(sourceCode, node, isWritten);
+}
+
+export function findAddedValues(sourceCode: Readonly<SourceCode>, node: Readonly<Rule.Node>): readonly Rule.Node[] {
+    const properties = node.type === 'Identifier'
+        ? findSettledProperties(sourceCode, node, node, isWritten) ?? []
+        : [];
+    const valuesByName = new Map(properties.map(function ({ name, value }) {
+        return [ name, value ];
+    }));
+    return Array.from(valuesByName.values());
 }
