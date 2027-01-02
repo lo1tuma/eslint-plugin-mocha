@@ -60,6 +60,14 @@ ruleTester.run('valid-test-title', validTestTitleRule, {
 
     invalid: [
         {
+            code: 'it("a", function () {});',
+            options: [ { pattern: 'required', message: '' } ],
+            errors: [
+                { message: 'Invalid "it()" description found.', line: 1, column: 1, endLine: 1, endColumn: 24 }
+            ],
+            name: 'uses the default message when the configured message is empty'
+        },
+        {
             code: 'it("does something", function() { });',
             errors: [
                 { message: 'Invalid "it()" description found.', line: 1, column: 1, endLine: 1, endColumn: 37 }

@@ -41,7 +41,7 @@ function normalizeOptions(options: Readonly<ResolvedOption>): Readonly<Normalize
     const { pattern: stringPattern, message } = options;
     const pattern = new RegExp(stringPattern, 'u');
 
-    return { pattern, message };
+    return { pattern, message: message === '' ? undefined : message };
 }
 
 function hasValidOrNoDescription(
