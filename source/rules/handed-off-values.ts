@@ -4,12 +4,13 @@ import { findCurrentValue } from '../ast/current-value.ts';
 import { getParentNode, isFunction } from '../ast/node-types.ts';
 import { asRuleNode } from '../ast/rule-node.ts';
 import { findBoundFunction, findInvokedFunction, type TrackedBinding } from '../tracked-callback-reference-state.ts';
-import { findMemberValues } from '../ast/class-members.ts';
+import { findMemberValues, findValuesOfThis, hasUnknownParentClass } from '../ast/class-members.ts';
 import { resolveThisObject } from '../ast/this-object.ts';
 import { findAssignedPropertyValues, findConstructors, findPropertyValues } from './local-object-values.ts';
 import { isReadableOuterVariable } from './outer-variable.ts';
 
 type CallExpression = Readonly<Parameters<Exclude<Rule.RuleListener['CallExpression'], undefined>>[0]>;
+type MemberExpression = Extract<Rule.Node, { readonly type: 'MemberExpression'; }>;
 type NewExpression = Extract<Rule.Node, { readonly type: 'NewExpression'; }>;
 
 const containerTypes: ReadonlySet<string> = new Set([
@@ -19,13 +20,23 @@ const containerTypes: ReadonlySet<string> = new Set([
 ]);
 const callTypes: ReadonlySet<string> = new Set([ 'CallExpression', 'NewExpression' ]);
 
+function findCalledMethods(sourceCode: Readonly<SourceCode>, node: MemberExpression): readonly Rule.Node[] {
+    const methods = findPropertyValues(sourceCode, node);
+    const object = asRuleNode(node.object);
+    const instance = findCurrentValue(sourceCode, object) ?? object;
+    if (methods.length > 0 || !hasUnknownParentClass(sourceCode, instance)) {
+        return methods;
+    }
+    return instance.type === 'Super' ? findValuesOfThis(sourceCode, instance) : [ instance ];
+}
+
 function findContainedValues(sourceCode: Readonly<SourceCode>, value: Rule.Node): readonly (Rule.Node | null)[] {
     const node = resolveThisObject(sourceCode, value);
     if (node.type === 'Identifier') {
         return [ findCurrentValue(sourceCode, node), ...findAssignedPropertyValues(sourceCode, node) ];
     }
     if (node.type === 'MemberExpression') {
-        return findPropertyValues(sourceCode, node);
+        return findCalledMethods(sourceCode, node);
     }
     return [
         ...getContainedValues(node).map(asRuleNode),

@@ -11,6 +11,7 @@ type Receiver = { readonly classNode: Rule.Node | null; readonly isInstance: boo
 
 const classTypes: ReadonlySet<string | undefined> = new Set([ 'ClassDeclaration', 'ClassExpression' ]);
 const memberTypes: ReadonlySet<string> = new Set([ 'MethodDefinition', 'PropertyDefinition' ]);
+const thisTypes: ReadonlySet<string> = new Set([ 'Super', 'ThisExpression' ]);
 const thisOwnerTypes: ReadonlySet<string> = new Set([ 'FunctionDeclaration', 'FunctionExpression' ]);
 
 export function isClass(node: Readonly<Rule.Node> | null): node is Class {
@@ -34,14 +35,21 @@ function findSuperclass(sourceCode: Readonly<SourceCode>, node: Readonly<Class>)
     return superclass === null ? null : resolveClass(sourceCode, asRuleNode(superclass));
 }
 
-function findClassHierarchy(
+function addParentClasses(
     sourceCode: Readonly<SourceCode>,
     node: Readonly<Rule.Node> | null,
     subclasses: readonly Class[]
 ): readonly Class[] {
     return isClass(node) && !subclasses.includes(node)
-        ? findClassHierarchy(sourceCode, findSuperclass(sourceCode, node), [ ...subclasses, node ])
+        ? addParentClasses(sourceCode, findSuperclass(sourceCode, node), [ ...subclasses, node ])
         : subclasses;
+}
+
+function findClassHierarchy(
+    sourceCode: Readonly<SourceCode>,
+    node: Readonly<Rule.Node> | null
+): readonly Class[] {
+    return addParentClasses(sourceCode, node, []);
 }
 
 function putFieldsFirst(members: readonly ClassMember[]): readonly ClassMember[] {
@@ -67,7 +75,7 @@ function getReceiverMembers(
     initializedField: ClassMember | null
 ): readonly ClassMember[] {
     const { classNode, isInstance } = receiver;
-    const membersByClass = findClassHierarchy(sourceCode, classNode, []).map(function (node) {
+    const membersByClass = findClassHierarchy(sourceCode, classNode).map(function (node) {
         return node.body.body.filter(isMember).toReversed().filter(function (member) {
             return member.static !== isInstance && member !== initializedField;
         });
@@ -126,8 +134,32 @@ function findSuperReceiver(sourceCode: Readonly<SourceCode>, node: Readonly<Rule
     if (member === null) {
         return null;
     }
-    const [ , parentClass = null ] = findClassHierarchy(sourceCode, findDeclaringClass(member), []);
+    const [ , parentClass = null ] = findClassHierarchy(sourceCode, findDeclaringClass(member));
     return { classNode: parentClass, isInstance: !member.static };
+}
+
+export function findValuesOfThis(
+    sourceCode: Readonly<SourceCode>,
+    node: Readonly<Rule.Node>
+): readonly Rule.Node[] {
+    return findMembersOfThis(sourceCode, node).map(function (member) {
+        return asRuleNode(member.value);
+    });
+}
+
+function findClassOf(sourceCode: Readonly<SourceCode>, object: Readonly<Rule.Node>): Rule.Node {
+    if (object.type === 'NewExpression') {
+        return resolveClass(sourceCode, asRuleNode(object.callee));
+    }
+    const member = thisTypes.has(object.type) ? findThisMember(object) : null;
+    return member === null ? object : findDeclaringClass(member);
+}
+
+export function hasUnknownParentClass(sourceCode: Readonly<SourceCode>, object: Readonly<Rule.Node>): boolean {
+    return findClassHierarchy(sourceCode, findClassOf(sourceCode, object)).some(function (classNode) {
+        const superclass = findSuperclass(sourceCode, classNode);
+        return superclass !== null && !isClass(superclass);
+    });
 }
 
 function findReceiver(sourceCode: Readonly<SourceCode>, object: Readonly<Rule.Node>): Receiver | null {
